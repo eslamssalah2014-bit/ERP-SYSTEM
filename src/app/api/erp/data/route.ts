@@ -69,6 +69,29 @@ function saveLocalDepreciationSettings(settings: any[]) {
   }
 }
 
+// Requirement 9: Persistent Storage for User Permissions Matrix
+const USER_PERMISSIONS_FILE = path.join(DATA_DIR, "user_permissions.json");
+
+function loadLocalUserPermissions(): Record<string, string[]> {
+  try {
+    ensureDataDir();
+    if (fs.existsSync(USER_PERMISSIONS_FILE)) {
+      const content = fs.readFileSync(USER_PERMISSIONS_FILE, "utf-8");
+      return JSON.parse(content) || {};
+    }
+  } catch (_) {}
+  return {};
+}
+
+function saveLocalUserPermissions(perms: Record<string, string[]>) {
+  try {
+    ensureDataDir();
+    fs.writeFileSync(USER_PERMISSIONS_FILE, JSON.stringify(perms, null, 2), "utf-8");
+  } catch (err) {
+    console.warn("Could not save to local user_permissions.json:", err);
+  }
+}
+
 
 // UUID Validator & Sanitizer (RFC 4122 compliant + Nil UUID + flexible hex groups)
 export function isValidUUID(str: any): boolean {
@@ -588,7 +611,7 @@ export function mapBranch(b: any) {
   };
 }
 
-export function mapUser(u: any) {
+export function mapUser(u: any, permissions: string[] = []) {
   if (!u) return null;
   return {
     id: u.id,
@@ -599,6 +622,8 @@ export function mapUser(u: any) {
     branchId: u.branch_id || undefined,
     avatarUrl: u.avatar_url || undefined,
     isActive: Boolean(u.is_active),
+    createdAt: u.created_at,
+    permissions: permissions || [],
   };
 }
 
@@ -1420,7 +1445,10 @@ export async function GET() {
     const branches = (branchesRes.data || []).map(mapBranch).filter(Boolean);
 
     // Map Users
-    const users = (usersRes.data || []).map(mapUser).filter(Boolean);
+    const localUserPermissions = loadLocalUserPermissions();
+    const users = (usersRes.data || []).map((u: any) =>
+      mapUser(u, localUserPermissions[u.id] || [])
+    ).filter(Boolean);
 
     // Build warehouse stock map per product
     const stockMap: { [productId: string]: { [whId: string]: number } } = {};
@@ -1679,6 +1707,7 @@ export async function GET() {
         organization,
         branches,
         users,
+        userPermissions: localUserPermissions,
         products,
         categories,
         customerCategories,
@@ -4669,7 +4698,17 @@ export async function POST(request: Request) {
         if (!validId) return noCacheResponse({ success: false, message: "Valid asset ID is required" }, 400);
 
         const locals = loadLocalFixedAssets();
-        const existing = locals.find(a => a.id === validId) || {};
+        let existing = locals.find(a => a.id === validId) || {};
+        if (!existing.id || !existing.asset_type) {
+          try {
+            const { data: dbAsset } = await supabaseAdmin.from("fixed_assets").select("*").eq("id", validId).maybeSingle();
+            if (dbAsset) existing = { ...dbAsset, ...existing, asset_type: dbAsset.asset_type || existing.asset_type };
+          } catch (_) {}
+        }
+
+        const resolvedAssetType = assetType !== undefined 
+          ? (assetType === "opening" ? "opening" : "purchased")
+          : (existing.asset_type || existing.assetType || "purchased");
 
         const updatedRecord = {
           ...existing,
@@ -4678,7 +4717,7 @@ export async function POST(request: Request) {
           branch_id: existing.branch_id || DEFAULT_BRANCH_ID,
           code: code !== undefined ? String(code).trim() : (existing.code || `AST-${validId.slice(0, 8).toUpperCase()}`),
           name: name !== undefined ? String(name).trim() : existing.name,
-          asset_type: assetType !== undefined ? assetType : (existing.asset_type || "purchased"),
+          asset_type: resolvedAssetType,
           account_id: accountId !== undefined ? cleanUUID(accountId, null) : existing.account_id,
           accumulated_account_id: accumulatedAccountId !== undefined ? cleanUUID(accumulatedAccountId, null) : existing.accumulated_account_id,
           expense_account_id: expenseAccountId !== undefined ? cleanUUID(expenseAccountId, null) : existing.expense_account_id,
@@ -4853,6 +4892,241 @@ export async function POST(request: Request) {
         } catch (_) {}
 
         return noCacheResponse({ success: true, id: validId });
+      }
+
+      // ==========================================
+      // USER MANAGEMENT & PERMISSIONS (REQUIREMENT 9)
+      // ==========================================
+      case "create_user": {
+        const { id, organizationId, email, name, role, branchId, avatarUrl, isActive, password, permissions } = payload;
+        if (!email || !name) {
+          return noCacheResponse({ success: false, message: "Email and name are required" }, 400);
+        }
+
+        const validId: string = cleanUUID(id, generateId()) || generateId();
+        const validOrgId = cleanUUID(organizationId, DEFAULT_ORG_ID);
+        const validBranchId = cleanUUID(branchId, null);
+
+        // Optional: Create in Supabase Auth if password provided
+        if (password) {
+          try {
+            await supabaseAdmin.auth.admin.createUser({
+              id: validId || undefined,
+              email: email.trim().toLowerCase(),
+              password: password,
+              email_confirm: true,
+              user_metadata: { name: name.trim(), role: role || "accountant" },
+            });
+          } catch (authErr: any) {
+            console.warn("Notice: Supabase Auth admin user creation returned:", authErr?.message || authErr);
+          }
+        }
+
+        const insertRow: any = {
+          id: validId,
+          organization_id: validOrgId,
+          email: email.trim().toLowerCase(),
+          name: name.trim(),
+          role: role || "accountant",
+          branch_id: validBranchId,
+          avatar_url: avatarUrl || null,
+          is_active: isActive !== false,
+          created_at: new Date().toISOString(),
+        };
+
+        const { data: newUser, error: userErr } = await supabaseAdmin
+          .from("users")
+          .insert(insertRow)
+          .select()
+          .single();
+
+        if (userErr) throw userErr;
+
+        // Persist granular permissions
+        if (permissions && Array.isArray(permissions)) {
+          const allPerms = loadLocalUserPermissions();
+          allPerms[validId] = permissions;
+          saveLocalUserPermissions(allPerms);
+        }
+
+        // Audit Trail (strictly excluding password)
+        try {
+          await supabaseAdmin.from("audit_logs").insert({
+            organization_id: validOrgId,
+            action: "create_user",
+            entity_type: "users",
+            entity_id: validId,
+            details: JSON.stringify({ email: insertRow.email, name: insertRow.name, role: insertRow.role }),
+            created_at: new Date().toISOString(),
+          });
+        } catch (_) {}
+
+        return noCacheResponse({
+          success: true,
+          data: mapUser(newUser, permissions || []),
+        });
+      }
+
+      case "update_user": {
+        const rawId = extractEntityId(payload);
+        const validId = cleanUUID(rawId, rawId || null);
+        if (!validId) return noCacheResponse({ success: false, message: "Valid user ID required" }, 400);
+        const targetUserId: string = validId;
+
+        const { email, name, role, branchId, avatarUrl, isActive, permissions } = payload;
+        const updateRow: any = {};
+        if (email !== undefined) updateRow.email = email.trim().toLowerCase();
+        if (name !== undefined) updateRow.name = name.trim();
+        if (role !== undefined) updateRow.role = role;
+        if (branchId !== undefined) updateRow.branch_id = cleanUUID(branchId, null);
+        if (avatarUrl !== undefined) updateRow.avatar_url = avatarUrl || null;
+        if (isActive !== undefined) updateRow.is_active = Boolean(isActive);
+
+        const { data: updatedUser, error: updateErr } = await supabaseAdmin
+          .from("users")
+          .update(updateRow)
+          .eq("id", targetUserId)
+          .select()
+          .single();
+
+        if (updateErr) throw updateErr;
+
+        const allPerms = loadLocalUserPermissions();
+        if (permissions && Array.isArray(permissions)) {
+          allPerms[targetUserId] = permissions;
+          saveLocalUserPermissions(allPerms);
+        }
+
+        // Audit Trail
+        try {
+          await supabaseAdmin.from("audit_logs").insert({
+            organization_id: updatedUser?.organization_id || DEFAULT_ORG_ID,
+            action: "update_user",
+            entity_type: "users",
+            entity_id: targetUserId,
+            details: JSON.stringify({ name: updateRow.name, role: updateRow.role, isActive: updateRow.is_active }),
+            created_at: new Date().toISOString(),
+          });
+        } catch (_) {}
+
+        return noCacheResponse({
+          success: true,
+          data: mapUser(updatedUser, allPerms[targetUserId] || []),
+        });
+      }
+
+      case "delete_user": {
+        const rawId = extractEntityId(payload);
+        const validId = cleanUUID(rawId, rawId || null);
+        if (!validId) return noCacheResponse({ success: false, message: "Valid user ID required" }, 400);
+        const targetUserId: string = validId;
+
+        // Safety: Check if user is super_admin
+        const { data: existingUser } = await supabaseAdmin
+          .from("users")
+          .select("role, email")
+          .eq("id", targetUserId)
+          .maybeSingle();
+
+        if (existingUser?.role === "super_admin" || existingUser?.role === "tenant_admin") {
+          const { count } = await supabaseAdmin
+            .from("users")
+            .select("id", { count: "exact", head: true })
+            .in("role", ["super_admin", "tenant_admin"]);
+
+          if (count && count <= 1) {
+            return noCacheResponse({
+              success: false,
+              message: "لا يمكن حذف المسؤول الأخير لمنع إغلاق النظام",
+            }, 400);
+          }
+        }
+
+        const { error: delErr } = await supabaseAdmin
+          .from("users")
+          .delete()
+          .eq("id", targetUserId);
+
+        if (delErr) throw delErr;
+
+        // Clean up local permissions
+        try {
+          const allPerms = loadLocalUserPermissions();
+          delete allPerms[targetUserId];
+          saveLocalUserPermissions(allPerms);
+        } catch (_) {}
+
+        // Audit Trail
+        try {
+          await supabaseAdmin.from("audit_logs").insert({
+            organization_id: DEFAULT_ORG_ID,
+            action: "delete_user",
+            entity_type: "users",
+            entity_id: targetUserId,
+            details: JSON.stringify({ email: existingUser?.email, role: existingUser?.role }),
+            created_at: new Date().toISOString(),
+          });
+        } catch (_) {}
+
+        return noCacheResponse({ success: true, id: targetUserId });
+      }
+
+      case "reset_user_password": {
+        const { id, newPassword } = payload;
+        const validId = cleanUUID(id, null);
+        if (!validId || !newPassword) {
+          return noCacheResponse({ success: false, message: "User ID and new password are required" }, 400);
+        }
+        const targetUserId: string = validId;
+
+        try {
+          await supabaseAdmin.auth.admin.updateUserById(targetUserId, {
+            password: newPassword,
+          });
+        } catch (err: any) {
+          console.warn("Supabase Auth admin password reset attempt:", err?.message || err);
+        }
+
+        // Audit Trail (never log password)
+        try {
+          await supabaseAdmin.from("audit_logs").insert({
+            organization_id: DEFAULT_ORG_ID,
+            action: "reset_password",
+            entity_type: "users",
+            entity_id: targetUserId,
+            details: JSON.stringify({ note: "Password reset executed by administrator" }),
+            created_at: new Date().toISOString(),
+          });
+        } catch (_) {}
+
+        return noCacheResponse({ success: true, message: "تم تحديث كلمة المرور بنجاح" });
+      }
+
+      case "save_user_permissions": {
+        const { userId, permissions } = payload;
+        const validId = cleanUUID(userId, null);
+        if (!validId || !Array.isArray(permissions)) {
+          return noCacheResponse({ success: false, message: "Valid userId and permissions array required" }, 400);
+        }
+        const targetUserId: string = validId;
+
+        const allPerms = loadLocalUserPermissions();
+        allPerms[targetUserId] = permissions;
+        saveLocalUserPermissions(allPerms);
+
+        // Also record to audit_logs dual layer
+        try {
+          await supabaseAdmin.from("audit_logs").insert({
+            organization_id: DEFAULT_ORG_ID,
+            action: "update_permissions",
+            entity_type: "user_permissions",
+            entity_id: targetUserId,
+            details: JSON.stringify({ permissionsCount: permissions.length }),
+            created_at: new Date().toISOString(),
+          });
+        } catch (_) {}
+
+        return noCacheResponse({ success: true, userId: targetUserId, permissions });
       }
 
       default:

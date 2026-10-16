@@ -11,10 +11,11 @@ import {
   Calendar, FileText, User, Layers, Loader2, RefreshCw
 } from "lucide-react";
 import { CheckRecord, CheckStatus } from "@/types/erp";
+import SearchableSelect, { SearchableOption } from "@/components/ui/SearchableSelect";
 
 export default function CheckStatusManagerPage() {
   const {
-    checks, treasuryAccounts, accounts, updateCheckStatus,
+    checks, treasuryAccounts, accounts, costCenters, updateCheckStatus,
     organization, locale, hasPermission, isLoadingData
   } = useERP();
 
@@ -30,9 +31,22 @@ export default function CheckStatusManagerPage() {
   const [actionType, setActionType] = useState<"under_collection" | "collected" | "bounced">("under_collection");
   const [targetBankOrTreasuryId, setTargetBankOrTreasuryId] = useState("");
   const [collectionBank, setCollectionBank] = useState("");
+  const [statusCostCenterId, setStatusCostCenterId] = useState("");
   const [actionNotes, setActionNotes] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  // Cost Center options (Requirement 12 C)
+  const costCenterOptions = React.useMemo<SearchableOption[]>(() => {
+    return (costCenters || []).map(cc => ({
+      value: cc.id,
+      label: isAr ? cc.nameAr : (cc.nameEn || cc.nameAr),
+      code: cc.code,
+      subtitle: isAr ? "مركز تكلفة تحليلي" : "Cost Center",
+      badge: isAr ? "مركز تكلفة" : "CC",
+      badgeColor: "bg-amber-500/10 text-amber-400 border border-amber-500/20"
+    }));
+  }, [costCenters, isAr]);
 
   // Source bank names ONLY from Chart of Accounts & Treasury accounts
   const availableBanks = React.useMemo(() => {
@@ -72,6 +86,7 @@ export default function CheckStatusManagerPage() {
     setActionType(type);
     setActionError(null);
     setActionNotes("");
+    setStatusCostCenterId(chk.costCenterId || "");
     setTargetBankOrTreasuryId(treasuryAccounts[0]?.id || "");
     setCollectionBank(chk.collectionBank || availableBanks[0] || "");
     setIsActionModalOpen(true);
@@ -93,11 +108,17 @@ export default function CheckStatusManagerPage() {
         selectedCheck.id,
         actionType as CheckStatus,
         actionType === "collected" ? targetBankOrTreasuryId : undefined,
-        collectionBank.trim()
+        collectionBank.trim(),
+        statusCostCenterId || undefined
       );
 
       // Update local selection
-      setSelectedCheck(prev => prev ? { ...prev, status: actionType as CheckStatus, collectionBank: collectionBank.trim() } : null);
+      setSelectedCheck(prev => prev ? {
+        ...prev,
+        status: actionType as CheckStatus,
+        collectionBank: collectionBank.trim(),
+        costCenterId: statusCostCenterId || prev.costCenterId
+      } : null);
       setIsActionModalOpen(false);
     } catch (err: any) {
       console.error("Failed to update check status:", err);
@@ -254,6 +275,17 @@ export default function CheckStatusManagerPage() {
                   <span className="text-slate-500 block">{isAr ? "بنك التحصيل / المقاصة:" : "Collection Bank:"}</span>
                   <div className="font-semibold text-emerald-400 mt-1">{selectedCheck.collectionBank || (isAr ? "لم يحدد بعد" : "Not specified")}</div>
                 </div>
+
+                <div>
+                  <span className="text-slate-500 block">{isAr ? "مركز التكلفة المرتبط:" : "Assigned Cost Center:"}</span>
+                  <div className="font-semibold text-amber-300 mt-1">
+                    {selectedCheck.costCenterId ? (
+                      costCenters.find(c => c.id === selectedCheck.costCenterId)?.nameAr || (isAr ? "مركز تكلفة محدد" : "Assigned")
+                    ) : (
+                      isAr ? "غير محدد" : "None"
+                    )}
+                  </div>
+                </div>
               </div>
 
               {/* Lifecycle Actions */}
@@ -404,6 +436,19 @@ export default function CheckStatusManagerPage() {
               </select>
             </div>
           )}
+
+          {/* Requirement 12 C: Cost Center in Cheque Status Changes */}
+          <div>
+            <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "مركز التكلفة (اختياري / تحليلي):" : "Cost Center (Optional / Analytical):"}</label>
+            <SearchableSelect
+              options={costCenterOptions}
+              value={statusCostCenterId}
+              onChange={val => setStatusCostCenterId(val)}
+              placeholder={isAr ? "-- اختر مركز التكلفة المرتبط بالإجراء --" : "-- Select Cost Center --"}
+              searchPlaceholder={isAr ? "بحث بكود أو اسم مركز التكلفة..." : "Search cost centers..."}
+              clearable={true}
+            />
+          </div>
 
           <div>
             <label className="block text-slate-400 mb-1">{isAr ? "ملاحظات وتفاصيل الإجراء:" : "Action Notes:"}</label>

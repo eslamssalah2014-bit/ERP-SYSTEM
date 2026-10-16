@@ -8,13 +8,29 @@ import Modal from "@/components/ui/Modal";
 import JournalVoucherPrintModal from "@/components/ui/JournalVoucherPrintModal";
 import TableSkeleton from "@/components/ui/TableSkeleton";
 import { JournalLine, JournalEntry } from "@/types/erp";
+import SearchableSelect, { SearchableOption } from "@/components/ui/SearchableSelect";
 import {
   FileText, Plus, Search, CheckCircle2, AlertTriangle,
   Trash2, Scale, Loader2, AlertCircle, Printer, Clock, ShieldCheck
 } from "lucide-react";
 
 export default function JournalPage() {
-  const { journalEntries, accounts, addJournalEntry, organization, activeBranchId, currentUser, locale, showToast, isLoadingData } = useERP();
+  const {
+    journalEntries,
+    accounts,
+    customers,
+    suppliers,
+    treasuryAccounts,
+    fixedAssets,
+    costCenters,
+    addJournalEntry,
+    organization,
+    activeBranchId,
+    currentUser,
+    locale,
+    showToast,
+    isLoadingData
+  } = useERP();
   const isAr = locale === "ar";
 
   const monthlyNumbers = useMemo(() => computeMonthlyJournalNumbers(journalEntries), [journalEntries]);
@@ -31,11 +47,124 @@ export default function JournalPage() {
     { accountId: accounts[1]?.id || "", accountCode: accounts[1]?.code || "", accountName: accounts[1]?.nameAr || "", debit: 0, credit: 1000, description: "" },
   ]);
 
+  // Main Ledger Account Options (Requirement 6 & 7)
+  const accountOptions = useMemo<SearchableOption[]>(() => {
+    return accounts.map(a => ({
+      value: a.id,
+      label: isAr ? a.nameAr : a.nameEn,
+      code: a.code,
+      subtitle: `${isAr ? "طبيعة الحساب: " : "Nature: "}${a.nature === "debit" ? (isAr ? "مدين" : "Debit") : (isAr ? "دائن" : "Credit")}`,
+      badge: isAr ? (a.nature === "debit" ? "مدين" : "دائن") : a.nature,
+      badgeColor: a.nature === "debit" ? "bg-emerald-500/10 text-emerald-400" : "bg-sky-500/10 text-sky-400"
+    }));
+  }, [accounts, isAr]);
+
+  // Dynamic Subaccount Options based on Main Account (Requirement 7)
+  const getSubaccountOptionsForLine = (accountId: string): SearchableOption[] => {
+    if (!accountId) return [];
+    const acc = accounts.find(a => a.id === accountId);
+    if (!acc) return [];
+
+    const code = acc.code || "";
+    const name = acc.nameAr || "";
+
+    // 1. Customers / Debtors (Accounts Receivable)
+    if (code.startsWith("1102") || name.includes("عملاء") || name.includes("مدينون")) {
+      return (customers || []).map(c => ({
+        value: `cust_${c.id}`,
+        label: isAr ? c.nameAr : (c.nameEn || c.nameAr),
+        code: c.code || "CUST",
+        subtitle: isAr ? `حساب عميل فرعي (${c.mobile || c.taxNumber || ""})` : "Customer Subsidiary Ledger",
+        badge: isAr ? "عميل" : "Customer",
+        badgeColor: "bg-blue-500/10 text-blue-400 border border-blue-500/20",
+      }));
+    }
+
+    // 2. Suppliers / Creditors (Accounts Payable)
+    if (code.startsWith("2101") || name.includes("مورد") || name.includes("دائنون")) {
+      return (suppliers || []).map(s => ({
+        value: `supp_${s.id}`,
+        label: isAr ? s.nameAr : (s.nameEn || s.nameAr),
+        code: s.code || "SUPP",
+        subtitle: isAr ? `حساب مورد فرعي (${s.mobile || ""})` : "Supplier Subsidiary Ledger",
+        badge: isAr ? "مورد" : "Supplier",
+        badgeColor: "bg-purple-500/10 text-purple-400 border border-purple-500/20",
+      }));
+    }
+
+    // 3. Cash / Treasuries
+    if (code === "1101001" || name.includes("خزينة") || name.includes("صندوق")) {
+      return (treasuryAccounts || [])
+        .filter(t => t.type === "cash_box")
+        .map(t => ({
+          value: `cash_${t.id}`,
+          label: t.nameAr,
+          code: t.code,
+          subtitle: isAr ? "خزينة نقدية فرعية" : "Cashbox Treasury",
+          badge: isAr ? "خزينة" : "Cashbox",
+          badgeColor: "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20",
+        }));
+    }
+
+    // 4. Banks
+    if (code === "1101002" || name.includes("بنك") || name.includes("بنوك")) {
+      return (treasuryAccounts || [])
+        .filter(t => t.type === "bank_account")
+        .map(t => ({
+          value: `bank_${t.id}`,
+          label: t.nameAr,
+          code: t.code,
+          subtitle: isAr ? "حساب بنكي فرعي" : "Bank Account",
+          badge: isAr ? "بنك" : "Bank",
+          badgeColor: "bg-cyan-500/10 text-cyan-400 border border-cyan-500/20",
+        }));
+    }
+
+    // 5. Fixed Assets
+    if (code.startsWith("12") || name.includes("أصول") || name.includes("أصل")) {
+      return (fixedAssets || []).map(fa => ({
+        value: `fa_${fa.id}`,
+        label: fa.name,
+        code: fa.code,
+        subtitle: isAr ? `أصل ثابت فرعي` : "Fixed Asset",
+        badge: isAr ? "أصل" : "Asset",
+        badgeColor: "bg-teal-500/10 text-teal-400 border border-teal-500/20",
+      }));
+    }
+
+    // 6. Child Accounts in Chart of Accounts
+    const childAccounts = accounts.filter(a => a.parentId === acc.id);
+    if (childAccounts.length > 0) {
+      return childAccounts.map(ca => ({
+        value: `child_${ca.id}`,
+        label: isAr ? ca.nameAr : ca.nameEn,
+        code: ca.code,
+        subtitle: isAr ? "حساب فرعي من دليل الحسابات" : "Child Account",
+        badge: isAr ? "فرعي" : "Sub",
+        badgeColor: "bg-slate-500/10 text-slate-400 border border-slate-500/20",
+      }));
+    }
+
+    // 7. Cost Centers for Revenue & Expenses
+    if (code.startsWith("3") || code.startsWith("4") || name.includes("مصروف") || name.includes("إيراد")) {
+      return (costCenters || []).map(cc => ({
+        value: `cc_${cc.id}`,
+        label: isAr ? cc.nameAr : (cc.nameEn || cc.nameAr),
+        code: cc.code,
+        subtitle: isAr ? "مركز تكلفة تحليلي" : "Cost Center",
+        badge: isAr ? "مركز تكلفة" : "CC",
+        badgeColor: "bg-amber-500/10 text-amber-400 border border-amber-500/20",
+      }));
+    }
+
+    return [];
+  };
+
   const handleAddLine = () => {
     const acc = accounts[0];
     setLines(prev => [
       ...prev,
-      { accountId: acc.id, accountCode: acc.code, accountName: acc.nameAr, debit: 0, credit: 0, description: "" }
+      { accountId: acc?.id || "", accountCode: acc?.code || "", accountName: acc?.nameAr || "", debit: 0, credit: 0, description: "" }
     ]);
   };
 
@@ -50,6 +179,35 @@ export default function JournalPage() {
           current.accountId = acc.id;
           current.accountCode = acc.code;
           current.accountName = isAr ? acc.nameAr : acc.nameEn;
+          // Clear previous incompatible subaccount on main account change (Requirement 7)
+          current.subaccountId = undefined;
+          current.subaccountName = undefined;
+          current.subaccountType = undefined;
+          current.costCenterId = undefined;
+        }
+      } else if (field === "subaccountId") {
+        if (!value) {
+          current.subaccountId = undefined;
+          current.subaccountName = undefined;
+          current.subaccountType = undefined;
+          current.costCenterId = undefined;
+        } else {
+          current.subaccountId = value;
+          const subOptions = getSubaccountOptionsForLine(current.accountId);
+          const selectedSub = subOptions.find(o => o.value === value);
+          if (selectedSub) {
+            current.subaccountName = selectedSub.label;
+            current.subaccountType = selectedSub.badge;
+            if (value.startsWith("cc_")) {
+              current.costCenterId = value.replace("cc_", "");
+            }
+            // Auto append subaccount label to line description if empty or concise
+            if (!current.description || !current.description.includes(selectedSub.label)) {
+              current.description = current.description
+                ? `${current.description} [${selectedSub.label}]`
+                : selectedSub.label;
+            }
+          }
         }
       } else if (field === "debit") {
         current.debit = Math.max(0, parseFloat(value) || 0);
@@ -269,73 +427,93 @@ export default function JournalPage() {
           </div>
 
           {/* Lines Table */}
-          <div className="border border-slate-800 rounded-2xl overflow-hidden">
+          <div className="border border-slate-800 rounded-2xl overflow-visible">
             <table className="w-full text-xs text-right">
               <thead>
                 <tr className="bg-slate-800 text-slate-400 font-bold">
-                  <th className="p-3">{isAr ? "الحساب الدفتري" : "Account"}</th>
+                  <th className="p-3 w-64">{isAr ? "الحساب الرئيسي (Main Account)" : "Main Ledger Account"}</th>
+                  <th className="p-3 w-56">{isAr ? "الحساب التحليلي / الفرعي (Subaccount)" : "Subaccount"}</th>
                   <th className="p-3">{isAr ? "البيان الفرعي" : "Line Note"}</th>
-                  <th className="p-3 text-center w-32 text-emerald-400">{isAr ? "مدين (Debit)" : "Debit"}</th>
-                  <th className="p-3 text-center w-32 text-sky-400">{isAr ? "دائن (Credit)" : "Credit"}</th>
-                  <th className="p-3 text-center w-12"></th>
+                  <th className="p-3 text-center w-28 text-emerald-400">{isAr ? "مدين" : "Debit"}</th>
+                  <th className="p-3 text-center w-28 text-sky-400">{isAr ? "دائن" : "Credit"}</th>
+                  <th className="p-3 text-center w-10"></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800 bg-slate-950/60">
-                {lines.map((line, idx) => (
-                  <tr key={idx}>
-                    <td className="p-2">
-                      <select
-                        value={line.accountId}
-                        onChange={(e) => handleUpdateLine(idx, "accountId", e.target.value)}
-                        className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-white font-bold"
-                      >
-                        {accounts.map(a => (
-                          <option key={a.id} value={a.id}>{a.code} - {a.nameAr}</option>
-                        ))}
-                      </select>
-                    </td>
-                    <td className="p-2">
-                      <input
-                        type="text"
-                        value={line.description}
-                        onChange={(e) => handleUpdateLine(idx, "description", e.target.value)}
-                        placeholder={isAr ? "بيان اختياري..." : "Note"}
-                        className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2 py-1.5 text-white"
-                      />
-                    </td>
-                    <td className="p-2">
-                      <input
-                        type="number"
-                        min="0"
-                        step="any"
-                        value={line.debit}
-                        onChange={(e) => handleUpdateLine(idx, "debit", e.target.value)}
-                        className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2 py-1.5 text-center text-emerald-400 font-mono font-bold"
-                      />
-                    </td>
-                    <td className="p-2">
-                      <input
-                        type="number"
-                        min="0"
-                        step="any"
-                        value={line.credit}
-                        onChange={(e) => handleUpdateLine(idx, "credit", e.target.value)}
-                        className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2 py-1.5 text-center text-sky-400 font-mono font-bold"
-                      />
-                    </td>
-                    <td className="p-2 text-center">
-                      {lines.length > 2 && (
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveLine(idx)}
-                          className="p-1 text-slate-500 hover:text-rose-400"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                {lines.map((line, idx) => {
+                  const subOptions = getSubaccountOptionsForLine(line.accountId);
+                  return (
+                    <tr key={idx} className="align-top">
+                      <td className="p-2">
+                        <SearchableSelect
+                          options={accountOptions}
+                          value={line.accountId}
+                          onChange={(val) => handleUpdateLine(idx, "accountId", val)}
+                          placeholder={isAr ? "-- اختر الحساب الرئيسي --" : "-- Select Main Account --"}
+                          searchPlaceholder={isAr ? "ابحث بالكود أو الاسم..." : "Search code or name..."}
+                          isAr={isAr}
+                          clearable={false}
+                        />
+                      </td>
+                      <td className="p-2">
+                        <SearchableSelect
+                          options={subOptions}
+                          value={line.subaccountId || ""}
+                          onChange={(val) => handleUpdateLine(idx, "subaccountId", val)}
+                          placeholder={
+                            subOptions.length > 0
+                              ? (isAr ? "-- اختر الحساب الفرعي --" : "-- Select Subaccount --")
+                              : (isAr ? "لا يتطلب حساباً فرعياً" : "No subaccount")
+                          }
+                          searchPlaceholder={isAr ? "ابحث بالاسم أو الكود..." : "Search subaccount..."}
+                          disabled={subOptions.length === 0}
+                          isAr={isAr}
+                          clearable={true}
+                        />
+                      </td>
+                      <td className="p-2">
+                        <input
+                          type="text"
+                          value={line.description}
+                          onChange={(e) => handleUpdateLine(idx, "description", e.target.value)}
+                          placeholder={isAr ? "بيان اختياري..." : "Note"}
+                          className="w-full bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-2 text-white h-[42px]"
+                        />
+                      </td>
+                      <td className="p-2">
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          value={line.debit}
+                          onChange={(e) => handleUpdateLine(idx, "debit", e.target.value)}
+                          className="w-full bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-2 text-center text-emerald-400 font-mono font-bold h-[42px]"
+                        />
+                      </td>
+                      <td className="p-2">
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          value={line.credit}
+                          onChange={(e) => handleUpdateLine(idx, "credit", e.target.value)}
+                          className="w-full bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-2 text-center text-sky-400 font-mono font-bold h-[42px]"
+                        />
+                      </td>
+                      <td className="p-2 text-center pt-3.5">
+                        {lines.length > 2 && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveLine(idx)}
+                            className="p-1 text-slate-500 hover:text-rose-400 transition-colors"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
             <div className="p-2 bg-slate-950 flex justify-start">

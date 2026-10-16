@@ -32,6 +32,7 @@ import {
   generateStockAdjustmentJournal,
   generatePeriodClosingJournal,
   generateCheckReceiptVoucherJournal,
+  generateCheckPaymentVoucherJournal,
   computeAssetDepreciation,
   generateAssetDepreciationJournalEntry
 } from "@/lib/accounting-engine";
@@ -100,7 +101,12 @@ import {
   updateFixedAssetDB,
   deleteFixedAssetDB,
   persistDepreciationSettingDB,
-  deleteDepreciationSettingDB
+  deleteDepreciationSettingDB,
+  persistUserDB,
+  updateUserDB,
+  deleteUserDB,
+  resetUserPasswordDB,
+  saveUserPermissionsDB
 } from "@/lib/erp-service";
 import { ToastContainer, ToastMessage } from "@/components/ui/Toast";
 
@@ -132,6 +138,12 @@ interface ERPContextType {
   activeBranchId: string;
   setActiveBranchId: (id: string) => void;
   users: User[];
+  userPermissions: Record<string, string[]>;
+  addUser: (u: Omit<User, "id"> & { password?: string; permissions?: string[] }) => Promise<User>;
+  updateUser: (id: string, u: Partial<User> & { permissions?: string[] }) => Promise<void>;
+  deleteUser: (id: string) => Promise<void>;
+  resetUserPassword: (id: string, newPassword: string) => Promise<void>;
+  saveUserPermissions: (userId: string, permissions: string[]) => Promise<void>;
 
   // Inventory
   products: Product[];
@@ -158,7 +170,7 @@ interface ERPContextType {
   deleteStockMovement: (id: string) => Promise<void>;
   addProductChangeLog: (log: Omit<ProductChangeLog, "id" | "createdAt">) => Promise<void>;
   createPeriodClosing: (closing: Omit<PeriodClosing, "id" | "createdAt">) => Promise<PeriodClosing>;
-  hasPermission: (requiredRoles: UserRole | UserRole[]) => boolean;
+  hasPermission: (requiredRolesOrPermission: UserRole | UserRole[] | string) => boolean;
 
   // CRM & Partners
   customers: Customer[];
@@ -245,8 +257,25 @@ interface ERPContextType {
       amount: number;
     }>;
   }) => Promise<CheckRecord[]>;
+  addCheckPaymentVoucher: (voucherData: {
+    voucherNumber: string;
+    voucherDate: string;
+    partyName: string;
+    supplierId?: string;
+    customerId?: string;
+    accountId?: string;
+    costCenterId?: string;
+    notes?: string;
+    checks: Array<{
+      checkNumber: string;
+      bankName: string;
+      draweeBank?: string;
+      dueDate: string;
+      amount: number;
+    }>;
+  }) => Promise<CheckRecord[]>;
   updateCheck: (id: string, chk: Partial<CheckRecord>) => Promise<CheckRecord>;
-  updateCheckStatus: (checkId: string, newStatus: CheckStatus, targetTreasuryId?: string, collectionBank?: string) => Promise<void>;
+  updateCheckStatus: (checkId: string, newStatus: CheckStatus, targetTreasuryId?: string, collectionBank?: string, costCenterId?: string) => Promise<void>;
   deleteCheck: (id: string) => Promise<void>;
 
   // Accounting & GL
@@ -324,6 +353,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
   const [branches, setBranches] = useState<Branch[]>(initialBranches);
   const [activeBranchId, setActiveBranchId] = useState<string>(initialBranches[0].id);
   const [users, setUsers] = useState<User[]>(initialUsers);
+  const [userPermissions, setUserPermissions] = useState<Record<string, string[]>>({});
   const [currentUser, setCurrentUser] = useState<User>(initialUsers[0]);
 
   // Master Data State (Initialized empty to guarantee 0 stale/ghost records before API hydration)
@@ -376,6 +406,9 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
           setUsers(liveData.users);
           const admin = liveData.users.find(u => u.role === "super_admin") || liveData.users[0];
           setCurrentUser(admin);
+        }
+        if (liveData.userPermissions) {
+          setUserPermissions(liveData.userPermissions);
         }
         setProducts(liveData.products || []);
         setCategories(liveData.categories || []);
@@ -437,10 +470,115 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
     setNotifications(prev => prev.map(n => n.id === id ? { ...n, read: true } : n));
   };
 
-  const hasPermission = (requiredRoles: UserRole | UserRole[]): boolean => {
+  const hasPermission = (requiredRolesOrPermission: UserRole | UserRole[] | string): boolean => {
     if (currentUser.role === "super_admin" || currentUser.role === "tenant_admin") return true;
-    const roles = Array.isArray(requiredRoles) ? requiredRoles : [requiredRoles];
+
+    // Granular permission key check (e.g., 'sales.invoices.view')
+    if (typeof requiredRolesOrPermission === "string" && requiredRolesOrPermission.includes(".")) {
+      const userPerms = userPermissions[currentUser.id] || currentUser.permissions || [];
+      if (userPerms.includes(requiredRolesOrPermission)) return true;
+      const [module] = requiredRolesOrPermission.split(".");
+      if (userPerms.includes(`${module}.*`)) return true;
+      return false;
+    }
+
+    // Role-based check
+    const roles = Array.isArray(requiredRolesOrPermission) ? requiredRolesOrPermission : [requiredRolesOrPermission as UserRole];
     return roles.includes(currentUser.role);
+  };
+
+  // User Management & Access Control (Requirement 9)
+  const addUser = async (u: Omit<User, "id"> & { password?: string; permissions?: string[] }): Promise<User> => {
+    const newId = generateId();
+    const newUser: User = {
+      id: newId,
+      organizationId: u.organizationId || organization.id,
+      email: u.email,
+      name: u.name,
+      role: u.role || "accountant",
+      branchId: u.branchId,
+      avatarUrl: u.avatarUrl,
+      isActive: u.isActive !== false,
+      createdAt: new Date().toISOString(),
+      permissions: u.permissions || [],
+    };
+
+    const res = await persistUserDB({ ...newUser, password: u.password, permissions: u.permissions });
+    if (!res.success || !res.data) {
+      throw new Error(res.error || "فشل إنشاء المستخدم في قاعدة البيانات");
+    }
+
+    const savedUser = res.data;
+    setUsers(prev => [...prev, savedUser]);
+    if (u.permissions) {
+      setUserPermissions(prev => ({ ...prev, [savedUser.id]: u.permissions! }));
+    }
+    showToast("تم إنشاء المستخدم بنجاح", "success");
+    return savedUser;
+  };
+
+  const updateUser = async (id: string, u: Partial<User> & { permissions?: string[] }): Promise<void> => {
+    const existing = users.find(x => x.id === id);
+    if (!existing) throw new Error("المستخدم غير موجود");
+
+    const res = await updateUserDB(id, u);
+    if (!res.success) {
+      throw new Error(res.error || "فشل تحديث بيانات المستخدم");
+    }
+
+    const updated = res.data || { ...existing, ...u };
+    setUsers(prev => prev.map(x => x.id === id ? updated : x));
+    if (currentUser.id === id) {
+      setCurrentUser(prev => ({ ...prev, ...updated }));
+    }
+    if (u.permissions) {
+      setUserPermissions(prev => ({ ...prev, [id]: u.permissions! }));
+    }
+    showToast("تم تحديث بيانات المستخدم بنجاح", "success");
+  };
+
+  const deleteUser = async (id: string): Promise<void> => {
+    const existing = users.find(x => x.id === id);
+    if (existing?.role === "super_admin" || existing?.role === "tenant_admin") {
+      const adminCount = users.filter(x => x.role === "super_admin" || x.role === "tenant_admin").length;
+      if (adminCount <= 1) {
+        throw new Error("لا يمكن حذف المسؤول الأخير لضمان الوصول للنظام");
+      }
+    }
+
+    const res = await deleteUserDB(id);
+    if (!res.success) {
+      throw new Error(res.error || "فشل حذف المستخدم");
+    }
+
+    setUsers(prev => prev.filter(x => x.id !== id));
+    setUserPermissions(prev => {
+      const copy = { ...prev };
+      delete copy[id];
+      return copy;
+    });
+    showToast("تم حذف المستخدم بنجاح", "success");
+  };
+
+  const resetUserPassword = async (id: string, newPassword: string): Promise<void> => {
+    const res = await resetUserPasswordDB(id, newPassword);
+    if (!res.success) {
+      throw new Error(res.error || "فشل إعادة تعيين كلمة المرور");
+    }
+    showToast("تمت إعادة تعيين كلمة المرور بنجاح", "success");
+  };
+
+  const saveUserPermissions = async (userId: string, permissions: string[]): Promise<void> => {
+    const res = await saveUserPermissionsDB(userId, permissions);
+    if (!res.success) {
+      throw new Error(res.error || "فشل حفظ مصفوفة الصلاحيات");
+    }
+    setUserPermissions(prev => ({ ...prev, [userId]: permissions }));
+    setUsers(prev => prev.map(u => u.id === userId ? { ...u, permissions } : u));
+    if (currentUser.id === userId) {
+      setCurrentUser(prev => ({ ...prev, permissions }));
+    }
+    showToast("تم تحديث وحفظ صلاحيات المستخدم بنجاح", "success");
   };
 
   // Organization Settings
@@ -2230,7 +2368,8 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
           activeBranchId,
           accounts,
           currentUser.name,
-          voucherData.notes
+          voucherData.notes,
+          voucherData.accountId
         );
 
         if (jeData) {
@@ -2246,6 +2385,84 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
     }
 
     showToast(locale === "ar" ? `تم حفظ سند قبض الشيكات رقم ${voucherData.voucherNumber} وقيده المحاسبي بنجاح` : `Check voucher saved`, "success");
+    return createdChecks;
+  };
+
+  const addCheckPaymentVoucher = async (voucherData: {
+    voucherNumber: string;
+    voucherDate: string;
+    partyName: string;
+    supplierId?: string;
+    customerId?: string;
+    accountId?: string;
+    costCenterId?: string;
+    notes?: string;
+    checks: Array<{
+      checkNumber: string;
+      bankName: string;
+      draweeBank?: string;
+      dueDate: string;
+      amount: number;
+    }>;
+  }): Promise<CheckRecord[]> => {
+    const createdChecks: CheckRecord[] = [];
+    for (const item of voucherData.checks) {
+      if (item.amount > 0) {
+        const chk = await addCheck({
+          organizationId: organization.id,
+          branchId: activeBranchId,
+          checkNumber: item.checkNumber,
+          bankName: item.bankName || item.draweeBank || "البنك",
+          draweeBank: item.draweeBank || item.bankName,
+          type: "outgoing",
+          partyName: voucherData.partyName,
+          supplierId: voucherData.supplierId,
+          customerId: voucherData.customerId,
+          accountId: voucherData.accountId,
+          costCenterId: voucherData.costCenterId,
+          voucherNumber: voucherData.voucherNumber,
+          amount: item.amount,
+          issueDate: voucherData.voucherDate,
+          dueDate: item.dueDate,
+          status: "pending",
+          notes: voucherData.notes,
+          createdBy: currentUser.name
+        }, true); // skip individual journal entries!
+        createdChecks.push(chk);
+      }
+    }
+
+    // Now generate ONE consolidated journal entry for the whole voucher (Requirement 13 E)
+    try {
+      if (accounts.length > 0 && createdChecks.length > 0) {
+        const jeData = generateCheckPaymentVoucherJournal(
+          voucherData.voucherNumber,
+          voucherData.voucherDate,
+          voucherData.checks,
+          voucherData.partyName,
+          voucherData.supplierId,
+          voucherData.costCenterId,
+          organization.id,
+          activeBranchId,
+          accounts,
+          currentUser.name,
+          voucherData.notes,
+          voucherData.accountId
+        );
+
+        if (jeData) {
+          const jr = await persistJournalEntryDB(jeData as any);
+          if (jr.success && jr.data) {
+            const savedJE = jr.data as JournalEntry;
+            setJournalEntries(prev => [savedJE, ...prev]);
+          }
+        }
+      }
+    } catch (e) {
+      console.error("Consolidated JE error for check payment voucher:", e);
+    }
+
+    showToast(locale === "ar" ? `تم حفظ سند صرف أوراق الدفع رقم ${voucherData.voucherNumber} وقيده المحاسبي بنجاح` : `Payable check voucher saved`, "success");
     return createdChecks;
   };
 
@@ -2316,7 +2533,13 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
     return saved;
   };
 
-  const updateCheckStatus = async (checkId: string, newStatus: CheckStatus, targetTreasuryId?: string, collectionBank?: string) => {
+  const updateCheckStatus = async (
+    checkId: string,
+    newStatus: CheckStatus,
+    targetTreasuryId?: string,
+    collectionBank?: string,
+    costCenterId?: string
+  ) => {
     const res = await persistCheckStatusDB(checkId, newStatus, targetTreasuryId, collectionBank);
     if (!res.success) throw new Error(res.error || "فشل تحديث حالة الشيك");
     const chk = checks.find(c => c.id === checkId);
@@ -2325,16 +2548,38 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
       const delta = chk.type === "incoming" ? checkAmount : -checkAmount;
       setTreasuryAccounts(prev => prev.map(t => t.id === targetTreasuryId ? { ...t, balance: (Number(t.balance) || 0) + delta } : t));
     }
+    const updatedCostCenterId = costCenterId !== undefined ? costCenterId : chk?.costCenterId;
     setChecks(prev => prev.map(c => c.id === checkId ? {
       ...c,
       status: newStatus,
       targetTreasuryId,
-      ...(collectionBank ? { collectionBank } : {})
+      ...(collectionBank ? { collectionBank } : {}),
+      ...(updatedCostCenterId ? { costCenterId: updatedCostCenterId } : {})
     } : c));
-    // Auto generate Journal Entry for Check Status Lifecycle
+
+    if (costCenterId && chk) {
+      try {
+        await updateCheckDB(checkId, { costCenterId });
+      } catch (err) {
+        console.warn("Could not persist costCenterId to check record:", err);
+      }
+    }
+
+    // Auto generate Journal Entry for Check Status Lifecycle (Requirement 12 C & D)
     try {
       if (chk && accounts.length > 0) {
-        const jeData = generateCheckStatusJournal(chk, newStatus, targetTreasuryId, accounts, treasuryAccounts);
+        const checkWithCostCenter = {
+          ...chk,
+          costCenterId: updatedCostCenterId
+        };
+        const jeData = generateCheckStatusJournal(
+          checkWithCostCenter,
+          newStatus,
+          targetTreasuryId,
+          accounts,
+          treasuryAccounts,
+          updatedCostCenterId
+        );
         if (jeData) {
           await persistJournalEntryDB(jeData as any).then(jr => {
             if (jr.success && jr.data) {
@@ -2701,6 +2946,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
         toasts, showToast, dismissToast,
         currentUser, setCurrentUser, organization, setOrganization, updateOrganization,
         branches, activeBranchId, setActiveBranchId, users,
+        userPermissions, addUser, updateUser, deleteUser, resetUserPassword, saveUserPermissions,
         products, categories, customerCategories, units, warehouses, stockMovements,
         productChangeLogs, periodClosings,
         addProduct, updateProduct, deleteProduct,
@@ -2719,7 +2965,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
         addTreasuryAccount, updateTreasuryAccount, deleteTreasuryAccount,
         createCashReceipt, addCashReceipt: createCashReceipt, updateCashReceipt, deleteCashReceipt,
         createCashPayment, addCashPayment: createCashPayment, updateCashPayment, deleteCashPayment,
-        addCheck, addCheckReceiptVoucher, updateCheck, updateCheckStatus, deleteCheck,
+        addCheck, addCheckReceiptVoucher, addCheckPaymentVoucher, updateCheck, updateCheckStatus, deleteCheck,
         accounts, costCenters, journalEntries, addAccount, updateAccount, deleteAccount,
         addCostCenter, updateCostCenter, deleteCostCenter,
         addJournalEntry, deleteJournalEntry, postOpeningEntry,

@@ -34,6 +34,7 @@ export interface HydratedERPData {
   organization?: Organization;
   branches?: Branch[];
   users?: User[];
+  userPermissions?: Record<string, string[]>;
 }
 
 /**
@@ -330,4 +331,32 @@ export async function persistDepreciationSettingDB(setting: DepreciationSetting 
 export async function deleteDepreciationSettingDB(idOrAccountId: string) {
   return mutateERP("delete_depreciation_setting", { id: idOrAccountId });
 }
+
+// User Management & RBAC (Requirement 9)
+export async function persistUserDB(userData: any) {
+  return mutateERP<User>("create_user", userData);
+}
+export async function updateUserDB(id: string, userData: any) {
+  return mutateERP<User>("update_user", { id, ...userData });
+}
+export async function deleteUserDB(id: string) {
+  return mutateERP("delete_user", { id });
+}
+export async function resetUserPasswordDB(userId: string, newPassword?: string) {
+  return mutateERP<{ message: string }>("reset_user_password", { userId, newPassword });
+}
+export async function saveUserPermissionsDB(userId: string, permissions: string[]) {
+  return mutateERP<{ userId: string; permissions: string[] }>("save_user_permissions", { userId, permissions });
+}
+export async function fetchUserPermissionsDB(): Promise<{ [userId: string]: string[] }> {
+  try {
+    const res = await fetch("/api/erp/data?type=permissions", { cache: "no-store" });
+    if (!res.ok) return {};
+    const json = await res.json();
+    return json.data || {};
+  } catch (_) {
+    return {};
+  }
+}
+
 

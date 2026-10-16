@@ -347,10 +347,11 @@ export default function FixedAssetDepreciationPage() {
           status: a.status,
           depreciationRate: a.depreciationRate,
         };
-      });
+      })
+      .sort((a, b) => (a.code || "").localeCompare(b.code || "", undefined, { numeric: true, sensitivity: "base" }));
   }, [calculatedAssets, reportAssetFilter, reportFromDate, reportToDate, searchQuery, isAr]);
 
-  // Report Totals
+  // Report Totals (Requirement 11)
   const reportTotals = useMemo(() => {
     return reportRows.reduce(
       (acc, r) => ({
@@ -371,6 +372,48 @@ export default function FixedAssetDepreciationPage() {
       }
     );
   }, [reportRows]);
+
+  // Purchased Assets Totals (Requirement 11)
+  const purchasedTotals = useMemo(() => {
+    return purchasedAssetsList.reduce(
+      (acc, a) => ({
+        beginningDepreciation: acc.beginningDepreciation + (Number(a.beginningDepreciation) || 0),
+        purchaseValue: acc.purchaseValue + (Number(a.purchaseValue) || 0),
+        openingAssetValue: acc.openingAssetValue + (Number(a.calc.openingAssetValue) || 0),
+        currentPeriodDepreciation: acc.currentPeriodDepreciation + (Number(a.calc.currentPeriodDepreciation) || 0),
+        accumulatedDepreciation: acc.accumulatedDepreciation + (Number(a.calc.accumulatedDepreciation) || 0),
+        currentAssetValue: acc.currentAssetValue + (Number(a.calc.currentAssetValue) || 0),
+      }),
+      {
+        beginningDepreciation: 0,
+        purchaseValue: 0,
+        openingAssetValue: 0,
+        currentPeriodDepreciation: 0,
+        accumulatedDepreciation: 0,
+        currentAssetValue: 0,
+      }
+    );
+  }, [purchasedAssetsList]);
+
+  // Opening Assets Totals (Requirement 11)
+  const openingTotals = useMemo(() => {
+    return openingAssetsList.reduce(
+      (acc, a) => ({
+        purchaseValue: acc.purchaseValue + (Number(a.purchaseValue) || 0),
+        beginningDepreciation: acc.beginningDepreciation + (Number(a.beginningDepreciation) || 0),
+        openingAssetValue: acc.openingAssetValue + (Number(a.calc.openingAssetValue) || 0),
+        currentPeriodDepreciation: acc.currentPeriodDepreciation + (Number(a.calc.currentPeriodDepreciation) || 0),
+        currentAssetValue: acc.currentAssetValue + (Number(a.calc.currentAssetValue) || 0),
+      }),
+      {
+        purchaseValue: 0,
+        beginningDepreciation: 0,
+        openingAssetValue: 0,
+        currentPeriodDepreciation: 0,
+        currentAssetValue: 0,
+      }
+    );
+  }, [openingAssetsList]);
 
   // -------------------------------------------------------------
   // Review Rows Calculation for Closing Review Screen (Section 6)
@@ -611,6 +654,7 @@ export default function FixedAssetDepreciationPage() {
         await updateFixedAsset(editingAsset.id, {
           code: formCode.trim(),
           name: formName.trim(),
+          assetType: editingAsset.assetType || type,
           accountId: formAccountId || undefined,
           purchaseValue: pVal,
           beginningDepreciation: bDep,
@@ -714,16 +758,16 @@ export default function FixedAssetDepreciationPage() {
     exportTableToExcel({
       filename: `تقرير_أرصدة_الأصول_الثابتة_${reportFromDate}_إلى_${reportToDate}`,
       sheetName: isAr ? "أرصدة الأصول" : "Fixed Assets",
-      title: isAr ? "تقرير أرصدة وإهلاك الأصول الثابتة" : "Fixed Asset Balances & Depreciation Report",
+      title: isAr ? "تقرير أرصدة وإهلاك الأصول" : "Asset Balances & Depreciation Report",
       organizationName: isAr ? organization.nameAr : organization.nameEn,
       columns: [
         { header: isAr ? "كود الأصل" : "Asset Code", key: "code", width: 16 },
         { header: isAr ? "اسم الأصل الفرعي" : "Sub Asset Name", key: "name", width: 25 },
         { header: isAr ? "الحساب الرئيسي للأصل" : "Main Asset Account", key: "account", width: 22 },
         { header: isAr ? "تاريخ الشراء" : "Purchase Date", key: "purchaseDate", width: 14 },
-        { header: isAr ? "تكلفة الشراء" : "Purchase Value", key: "purchaseValue", width: 15 },
+        { header: isAr ? "إجمالي التكلفة التاريخية للأصل" : "Total Historical Asset Cost", key: "purchaseValue", width: 16 },
+        { header: isAr ? "قيمة الأصل الافتتاحية" : "Opening Asset Value", key: "openingValue", width: 16 },
         { header: isAr ? "إهلاك أول المدة" : "Beg. Depreciation", key: "beginningDeprec", width: 15 },
-        { header: isAr ? "القيمة أول المدة" : "Opening Value", key: "openingValue", width: 15 },
         { header: isAr ? "معدل الإهلاك %" : "Deprec Rate %", key: "rate", width: 12 },
         { header: isAr ? "إهلاك الفترة" : "Period Deprec.", key: "periodDeprec", width: 15 },
         { header: isAr ? "مجمع الإهلاك" : "Accum. Deprec.", key: "accumDeprec", width: 15 },
@@ -736,8 +780,8 @@ export default function FixedAssetDepreciationPage() {
         account: `${r.mainAccountCode} - ${r.mainAccountName}`,
         purchaseDate: r.purchaseDate,
         purchaseValue: r.purchaseValue,
-        beginningDeprec: r.beginningDepreciation,
         openingValue: r.openingAssetValue,
+        beginningDeprec: r.beginningDepreciation,
         rate: `${r.depreciationRate}%`,
         periodDeprec: r.currentPeriodDepreciation,
         accumDeprec: r.accumulatedDepreciation,
@@ -764,9 +808,9 @@ export default function FixedAssetDepreciationPage() {
             </div>
             <div>
               <h1 className="text-xl font-black text-white flex items-center gap-2">
-                {isAr ? "إدارة وإهلاك الأصول الثابتة" : "Fixed Assets & Depreciation"}
+                {isAr ? "الأصول والإهلاكات" : "Fixed Assets & Depreciation"}
                 <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                  {isAr ? "تقرير 10 وملاحقه" : "Report 10 Addendum"}
+                  {isAr ? "تقرير 16 المطور" : "Report 16 Enhanced"}
                 </span>
               </h1>
               <p className="text-xs text-slate-400 mt-0.5">
@@ -985,27 +1029,28 @@ export default function FixedAssetDepreciationPage() {
                   <th className="p-3 text-right">1. {isAr ? "كود الأصل" : "Asset Code"}</th>
                   <th className="p-3 text-right">2. {isAr ? "اسم الأصل الفرعي" : "Sub Asset Name"}</th>
                   <th className="p-3 text-right">3. {isAr ? "الحساب الرئيسي للأصل" : "Main Asset Account"}</th>
-                  <th className="p-3 text-center">4. {isAr ? "إهلاك أول المدة" : "Beg. Deprec."}</th>
-                  <th className="p-3 text-center">5. {isAr ? "تكلفة الشراء" : "Purchase Value"}</th>
-                  <th className="p-3 text-center">6. {isAr ? "تاريخ الشراء" : "Purchase Date"}</th>
-                  <th className="p-3 text-center">7. {isAr ? "النسبة %" : "Rate %"}</th>
-                  <th className="p-3 text-center">8. {isAr ? "الحالة" : "Status"}</th>
-                  <th className="p-3 text-center text-amber-400 font-mono">9. {isAr ? "إهلاك الفترة" : "Period Deprec."}</th>
-                  <th className="p-3 text-center text-orange-400 font-mono">10. {isAr ? "مجمع الإهلاك" : "Accum. Deprec."}</th>
-                  <th className="p-3 text-center text-cyan-400 font-mono">11. {isAr ? "القيمة الحالية" : "Current Value"}</th>
+                  <th className="p-3 text-center">4. {isAr ? "تاريخ الشراء" : "Purchase Date"}</th>
+                  <th className="p-3 text-center">5. {isAr ? "إجمالي التكلفة التاريخية" : "Historical Cost"}</th>
+                  <th className="p-3 text-center text-blue-400">6. {isAr ? "قيمة الأصل الافتتاحية" : "Opening Asset Value"}</th>
+                  <th className="p-3 text-center">7. {isAr ? "إهلاك أول المدة" : "Beg. Deprec."}</th>
+                  <th className="p-3 text-center">8. {isAr ? "النسبة %" : "Rate %"}</th>
+                  <th className="p-3 text-center">9. {isAr ? "الحالة" : "Status"}</th>
+                  <th className="p-3 text-center text-amber-400 font-mono">10. {isAr ? "إهلاك الفترة" : "Period Deprec."}</th>
+                  <th className="p-3 text-center text-orange-400 font-mono">11. {isAr ? "مجمع الإهلاك" : "Accum. Deprec."}</th>
+                  <th className="p-3 text-center text-cyan-400 font-mono">12. {isAr ? "صافي القيمة الدفترية" : "Current Value"}</th>
                   <th className="p-3 text-center">{isAr ? "إجراءات" : "Actions"}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
                 {isLoadingData ? (
                   <tr>
-                    <td colSpan={12} className="p-8 text-center text-slate-400">
+                    <td colSpan={13} className="p-8 text-center text-slate-400">
                       <TableSkeleton rows={4} />
                     </td>
                   </tr>
                 ) : purchasedAssetsList.length === 0 ? (
                   <tr>
-                    <td colSpan={12} className="p-8 text-center text-slate-500">
+                    <td colSpan={13} className="p-8 text-center text-slate-500">
                       {isAr ? "لا توجد أصول مشتراة مسجلة حتى الآن. انقر على «إضافة أصل مشتراة» لإضافة أصل جديد." : "No purchased assets recorded."}
                     </td>
                   </tr>
@@ -1040,27 +1085,32 @@ export default function FixedAssetDepreciationPage() {
                         </div>
                       </td>
 
-                      {/* 4. Beginning Depreciation */}
-                      <td className="p-3 text-center font-mono text-slate-400">
-                        {formatCurrency(asset.beginningDepreciation, organization.currency, locale)}
-                      </td>
-
-                      {/* 5. Purchase Value */}
-                      <td className="p-3 text-center font-mono font-bold text-white">
-                        {formatCurrency(asset.purchaseValue, organization.currency, locale)}
-                      </td>
-
-                      {/* 6. Purchase Date */}
+                      {/* 4. Purchase Date */}
                       <td className="p-3 text-center font-mono text-slate-400">
                         {asset.purchaseDate}
                       </td>
 
-                      {/* 7. Rate */}
+                      {/* 5. Historical Cost (Purchase Value) */}
+                      <td className="p-3 text-center font-mono font-bold text-white">
+                        {formatCurrency(asset.purchaseValue, organization.currency, locale)}
+                      </td>
+
+                      {/* 6. Opening Asset Value (Requirement 2) */}
+                      <td className="p-3 text-center font-mono font-bold text-blue-300">
+                        {formatCurrency(asset.calc.openingAssetValue, organization.currency, locale)}
+                      </td>
+
+                      {/* 7. Beginning Depreciation */}
+                      <td className="p-3 text-center font-mono text-slate-400">
+                        {formatCurrency(asset.beginningDepreciation, organization.currency, locale)}
+                      </td>
+
+                      {/* 8. Rate */}
                       <td className="p-3 text-center font-mono text-emerald-400 font-bold">
                         {asset.depreciationRate}%
                       </td>
 
-                      {/* 8. Status */}
+                      {/* 9. Status */}
                       <td className="p-3 text-center">
                         <button
                           onClick={() => handleToggleStatus(asset)}
@@ -1074,17 +1124,17 @@ export default function FixedAssetDepreciationPage() {
                         </button>
                       </td>
 
-                      {/* 9. Current Period Depreciation */}
+                      {/* 10. Current Period Depreciation */}
                       <td className="p-3 text-center font-mono font-bold text-amber-400">
                         {formatCurrency(asset.calc.currentPeriodDepreciation, organization.currency, locale)}
                       </td>
 
-                      {/* 10. Accumulated Depreciation */}
+                      {/* 11. Accumulated Depreciation */}
                       <td className="p-3 text-center font-mono font-bold text-orange-400">
                         {formatCurrency(asset.calc.accumulatedDepreciation, organization.currency, locale)}
                       </td>
 
-                      {/* 11. Current Value */}
+                      {/* 12. Current Value */}
                       <td className="p-3 text-center font-mono font-bold text-cyan-400">
                         {formatCurrency(asset.calc.currentAssetValue, organization.currency, locale)}
                       </td>
@@ -1121,6 +1171,22 @@ export default function FixedAssetDepreciationPage() {
                   ))
                 )}
               </tbody>
+              {purchasedAssetsList.length > 0 && (
+                <tfoot>
+                  <tr className="bg-slate-950 font-bold text-white border-t-2 border-slate-700">
+                    <td colSpan={4} className="p-3 text-right">{isAr ? "إجمالي الأصول المشتراة:" : "Total Purchased Assets:"}</td>
+                    <td className="p-3 text-center font-mono text-white">{formatCurrency(purchasedTotals.purchaseValue, organization.currency, locale)}</td>
+                    <td className="p-3 text-center font-mono text-blue-300">{formatCurrency(purchasedTotals.openingAssetValue, organization.currency, locale)}</td>
+                    <td className="p-3 text-center font-mono text-slate-300">{formatCurrency(purchasedTotals.beginningDepreciation, organization.currency, locale)}</td>
+                    <td className="p-3 text-center font-mono text-slate-500">-</td>
+                    <td className="p-3 text-center font-mono text-slate-500">-</td>
+                    <td className="p-3 text-center font-mono text-amber-400">{formatCurrency(purchasedTotals.currentPeriodDepreciation, organization.currency, locale)}</td>
+                    <td className="p-3 text-center font-mono text-orange-400">{formatCurrency(purchasedTotals.accumulatedDepreciation, organization.currency, locale)}</td>
+                    <td className="p-3 text-center font-mono text-cyan-400">{formatCurrency(purchasedTotals.currentAssetValue, organization.currency, locale)}</td>
+                    <td className="p-3 text-center font-mono text-slate-500">-</td>
+                  </tr>
+                </tfoot>
+              )}
             </table>
           </div>
         </div>
@@ -1161,9 +1227,9 @@ export default function FixedAssetDepreciationPage() {
                   <th className="p-3 text-right">2. {isAr ? "اسم الأصل الفرعي" : "Sub Asset Name"}</th>
                   <th className="p-3 text-right">3. {isAr ? "الحساب الرئيسي للأصل" : "Main Asset Account"}</th>
                   <th className="p-3 text-center">4. {isAr ? "تاريخ بداية السنة" : "Fiscal Start"}</th>
-                  <th className="p-3 text-center">5. {isAr ? "تكلفة الشراء التاريخية" : "Historical Cost"}</th>
-                  <th className="p-3 text-center text-amber-400">6. {isAr ? "مجمع إهلاك أول المدة" : "Beg. Accum. Deprec."}</th>
-                  <th className="p-3 text-center text-blue-400">7. {isAr ? "القيمة الافتتاحية" : "Opening Value"}</th>
+                  <th className="p-3 text-center">5. {isAr ? "إجمالي التكلفة التاريخية" : "Historical Cost"}</th>
+                  <th className="p-3 text-center text-blue-400">6. {isAr ? "قيمة الأصل الافتتاحية" : "Opening Asset Value"}</th>
+                  <th className="p-3 text-center text-amber-400">7. {isAr ? "مجمع إهلاك أول المدة" : "Beg. Accum. Deprec."}</th>
                   <th className="p-3 text-center">8. {isAr ? "النسبة %" : "Rate %"}</th>
                   <th className="p-3 text-center">9. {isAr ? "الحالة" : "Status"}</th>
                   <th className="p-3 text-center text-orange-400 font-mono">10. {isAr ? "إهلاك الفترة" : "Period Deprec."}</th>
@@ -1225,14 +1291,14 @@ export default function FixedAssetDepreciationPage() {
                         {formatCurrency(asset.purchaseValue, organization.currency, locale)}
                       </td>
 
-                      {/* 6. Beginning Accumulated Depreciation */}
-                      <td className="p-3 text-center font-mono text-amber-400 font-bold">
-                        {formatCurrency(asset.beginningDepreciation, organization.currency, locale)}
-                      </td>
-
-                      {/* 7. Opening Asset Value */}
+                      {/* 6. Opening Asset Value (Requirement 2: immediately after Historical Cost) */}
                       <td className="p-3 text-center font-mono font-bold text-blue-300">
                         {formatCurrency(asset.calc.openingAssetValue, organization.currency, locale)}
+                      </td>
+
+                      {/* 7. Beginning Accumulated Depreciation */}
+                      <td className="p-3 text-center font-mono text-amber-400 font-bold">
+                        {formatCurrency(asset.beginningDepreciation, organization.currency, locale)}
                       </td>
 
                       {/* 8. Rate */}
@@ -1296,6 +1362,21 @@ export default function FixedAssetDepreciationPage() {
                   ))
                 )}
               </tbody>
+              {openingAssetsList.length > 0 && (
+                <tfoot>
+                  <tr className="bg-slate-950 font-bold text-white border-t-2 border-slate-700">
+                    <td colSpan={4} className="p-3 text-right">{isAr ? "إجمالي أصول أول المدة:" : "Total Opening Assets:"}</td>
+                    <td className="p-3 text-center font-mono text-white">{formatCurrency(openingTotals.purchaseValue, organization.currency, locale)}</td>
+                    <td className="p-3 text-center font-mono text-blue-300">{formatCurrency(openingTotals.openingAssetValue, organization.currency, locale)}</td>
+                    <td className="p-3 text-center font-mono text-amber-400">{formatCurrency(openingTotals.beginningDepreciation, organization.currency, locale)}</td>
+                    <td className="p-3 text-center font-mono text-slate-500">-</td>
+                    <td className="p-3 text-center font-mono text-slate-500">-</td>
+                    <td className="p-3 text-center font-mono text-orange-400">{formatCurrency(openingTotals.currentPeriodDepreciation, organization.currency, locale)}</td>
+                    <td className="p-3 text-center font-mono text-cyan-400">{formatCurrency(openingTotals.currentAssetValue, organization.currency, locale)}</td>
+                    <td className="p-3 text-center font-mono text-slate-500">-</td>
+                  </tr>
+                </tfoot>
+              )}
             </table>
           </div>
         </div>
@@ -1383,14 +1464,14 @@ export default function FixedAssetDepreciationPage() {
                   <th className="p-3 text-right">1. {isAr ? "كود الأصل" : "Asset Code"}</th>
                   <th className="p-3 text-right">2. {isAr ? "اسم الأصل الفرعي" : "Sub Asset Name"}</th>
                   <th className="p-3 text-right">3. {isAr ? "الحساب الرئيسي للأصل" : "Main Asset Account"}</th>
-                  <th className="p-3 text-center">4. {isAr ? "إهلاك أول المدة" : "Beg. Deprec."}</th>
-                  <th className="p-3 text-center">5. {isAr ? "تاريخ الشراء" : "Purchase Date"}</th>
-                  <th className="p-3 text-center">6. {isAr ? "القيمة أول المدة" : "Opening Value"}</th>
-                  <th className="p-3 text-center">7. {isAr ? "تكلفة الشراء" : "Purchase Cost"}</th>
+                  <th className="p-3 text-center">4. {isAr ? "تاريخ الشراء" : "Purchase Date"}</th>
+                  <th className="p-3 text-center">5. {isAr ? "إجمالي التكلفة التاريخية" : "Historical Cost"}</th>
+                  <th className="p-3 text-center text-blue-400">6. {isAr ? "قيمة الأصل الافتتاحية" : "Opening Asset Value"}</th>
+                  <th className="p-3 text-center">7. {isAr ? "إهلاك أول المدة" : "Beg. Deprec."}</th>
                   <th className="p-3 text-center">8. {isAr ? "النسبة %" : "Rate %"}</th>
                   <th className="p-3 text-center text-amber-400 font-mono">9. {isAr ? "إهلاك الفترة" : "Period Deprec."}</th>
                   <th className="p-3 text-center text-orange-400 font-mono">10. {isAr ? "مجمع الإهلاك" : "Accum. Deprec."}</th>
-                  <th className="p-3 text-center text-cyan-400 font-mono">11. {isAr ? "القيمة نهاية المدة" : "Closing Value"}</th>
+                  <th className="p-3 text-center text-cyan-400 font-mono">11. {isAr ? "صافي القيمة الدفترية" : "Current Book Value"}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
@@ -1410,10 +1491,10 @@ export default function FixedAssetDepreciationPage() {
                       </td>
                       <td className="p-3 font-bold text-white">{row.name}</td>
                       <td className="p-3 font-mono text-[11px] text-slate-300">[{row.mainAccountCode}] {row.mainAccountName}</td>
-                      <td className="p-3 text-center font-mono text-slate-400">{formatCurrency(row.beginningDepreciation, organization.currency, locale)}</td>
                       <td className="p-3 text-center font-mono text-slate-400">{row.purchaseDate}</td>
-                      <td className="p-3 text-center font-mono text-blue-300 font-bold">{formatCurrency(row.openingAssetValue, organization.currency, locale)}</td>
                       <td className="p-3 text-center font-mono font-bold text-white">{formatCurrency(row.purchaseValue, organization.currency, locale)}</td>
+                      <td className="p-3 text-center font-mono text-blue-300 font-bold">{formatCurrency(row.openingAssetValue, organization.currency, locale)}</td>
+                      <td className="p-3 text-center font-mono text-slate-400">{formatCurrency(row.beginningDepreciation, organization.currency, locale)}</td>
                       <td className="p-3 text-center font-mono text-emerald-400 font-bold">{row.depreciationRate}%</td>
                       <td className="p-3 text-center font-mono font-bold text-amber-400">{formatCurrency(row.currentPeriodDepreciation, organization.currency, locale)}</td>
                       <td className="p-3 text-center font-mono font-bold text-orange-400">{formatCurrency(row.accumulatedDepreciation, organization.currency, locale)}</td>
@@ -1425,11 +1506,10 @@ export default function FixedAssetDepreciationPage() {
               {reportRows.length > 0 && (
                 <tfoot>
                   <tr className="bg-slate-950 font-bold text-white border-t-2 border-slate-700">
-                    <td colSpan={3} className="p-3 text-right">{isAr ? "الإجماليات الكلية للأصول:" : "Total Assets Summary:"}</td>
-                    <td className="p-3 text-center font-mono text-slate-300">{formatCurrency(reportTotals.beginningDepreciation, organization.currency, locale)}</td>
-                    <td className="p-3 text-center font-mono text-slate-500">-</td>
-                    <td className="p-3 text-center font-mono text-blue-300">{formatCurrency(reportTotals.openingAssetValue, organization.currency, locale)}</td>
+                    <td colSpan={4} className="p-3 text-right">{isAr ? "الإجماليات الكلية للأصول:" : "Total Assets Summary:"}</td>
                     <td className="p-3 text-center font-mono text-white">{formatCurrency(reportTotals.purchaseValue, organization.currency, locale)}</td>
+                    <td className="p-3 text-center font-mono text-blue-300">{formatCurrency(reportTotals.openingAssetValue, organization.currency, locale)}</td>
+                    <td className="p-3 text-center font-mono text-slate-300">{formatCurrency(reportTotals.beginningDepreciation, organization.currency, locale)}</td>
                     <td className="p-3 text-center font-mono text-slate-500">-</td>
                     <td className="p-3 text-center font-mono text-amber-400">{formatCurrency(reportTotals.currentPeriodDepreciation, organization.currency, locale)}</td>
                     <td className="p-3 text-center font-mono text-orange-400">{formatCurrency(reportTotals.accumulatedDepreciation, organization.currency, locale)}</td>

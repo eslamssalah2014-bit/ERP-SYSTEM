@@ -46,6 +46,9 @@ export interface User {
   branchId?: string;
   avatarUrl?: string;
   isActive: boolean;
+  createdAt?: string;
+  lastLogin?: string;
+  permissions?: string[];
 }
 
 export interface Warehouse {
@@ -566,6 +569,9 @@ export interface JournalLine {
   debit: number;
   credit: number;
   costCenterId?: string;
+  subaccountId?: string;
+  subaccountType?: string;
+  subaccountName?: string;
   description?: string;
   notes?: string;
 }
@@ -709,6 +715,7 @@ export interface StockBalanceReportRow {
   outValue: number;
   closingQuantity: number;
   closingValue: number;
+  expectedSellingValue: number;
 }
 
 export type FixedAssetType = 'purchased' | 'opening';

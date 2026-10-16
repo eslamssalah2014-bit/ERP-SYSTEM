@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo } from "react";
 import { useERP } from "@/context/erp-context";
-import { FixedAsset, FixedAssetStatus, Account } from "@/types/erp";
+import { FixedAsset, FixedAssetType, FixedAssetStatus, Account } from "@/types/erp";
 import { computeAssetDepreciation } from "@/lib/accounting-engine";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { exportTableToExcel } from "@/lib/excel-export";
@@ -139,6 +139,7 @@ export default function FixedAssetsRegisterPage() {
         accountCode: parentAcc?.code || "",
         accountNameAr: parentAcc?.nameAr || "",
         accountNameEn: parentAcc?.nameEn || "",
+        openingAssetValue: calc.openingAssetValue,
         currentDepreciation: currentDeprec,
         accumulatedDepreciation: totalAccumDeprec,
         currentBookValue: currentBookValue,
@@ -162,7 +163,7 @@ export default function FixedAssetsRegisterPage() {
     });
   }, [assetMasterRows, statusFilter, accountFilter, searchQuery]);
 
-  // Asset Balances Report Rows (Requirement 9)
+  // Asset Balances Report Rows (Requirement 3: Natural sort by Asset Code ascending; Requirement 2: Opening Asset Value)
   const assetBalancesReportRows = useMemo(() => {
     return fixedAssets
       .filter(a => {
@@ -191,20 +192,47 @@ export default function FixedAssetsRegisterPage() {
           assetCode: asset.code,
           accountName: parentAcc ? `${parentAcc.code} - ${parentAcc.nameAr}` : (isAr ? "غير محدد" : "Unspecified"),
           purchaseDate: asset.purchaseDate,
-          openingDepreciation: openingDeprec,
           purchaseValue: purchaseVal,
+          openingAssetValue: calc.openingAssetValue,
+          openingDepreciation: openingDeprec,
           currentPeriodDepreciation: currentPeriodDeprec,
           accumulatedDepreciation: totalAccumDeprec,
           endingBookValue: endingBookVal,
           status: asset.status
         };
-      });
+      })
+      .sort((a, b) => (a.assetCode || "").localeCompare(b.assetCode || "", undefined, { numeric: true, sensitivity: "base" }));
   }, [fixedAssets, accounts, accountFilter, searchQuery, reportDateFrom, reportDateTo, isAr]);
 
-  // Register KPI Totals
+  // Register KPI Totals (Requirement 11)
   const totalPurchaseValue = useMemo(() => filteredMasterAssets.reduce((s, a) => s + (Number(a.purchaseValue) || 0), 0), [filteredMasterAssets]);
+  const totalOpeningAssetValue = useMemo(() => filteredMasterAssets.reduce((s, a) => s + (Number(a.openingAssetValue) || 0), 0), [filteredMasterAssets]);
+  const totalOpeningDeprec = useMemo(() => filteredMasterAssets.reduce((s, a) => s + (Number(a.beginningDepreciation) || 0), 0), [filteredMasterAssets]);
+  const totalPeriodDeprec = useMemo(() => filteredMasterAssets.reduce((s, a) => s + (Number(a.currentDepreciation) || 0), 0), [filteredMasterAssets]);
   const totalAccumulatedDeprec = useMemo(() => filteredMasterAssets.reduce((s, a) => s + (Number(a.accumulatedDepreciation) || 0), 0), [filteredMasterAssets]);
   const totalCurrentBookValue = useMemo(() => filteredMasterAssets.reduce((s, a) => s + (Number(a.currentBookValue) || 0), 0), [filteredMasterAssets]);
+
+  // Asset Balances Report Totals (Requirement 11)
+  const reportTotals = useMemo(() => {
+    return assetBalancesReportRows.reduce(
+      (acc, row) => ({
+        purchaseValue: acc.purchaseValue + row.purchaseValue,
+        openingAssetValue: acc.openingAssetValue + row.openingAssetValue,
+        openingDepreciation: acc.openingDepreciation + row.openingDepreciation,
+        currentPeriodDepreciation: acc.currentPeriodDepreciation + row.currentPeriodDepreciation,
+        accumulatedDepreciation: acc.accumulatedDepreciation + row.accumulatedDepreciation,
+        endingBookValue: acc.endingBookValue + row.endingBookValue,
+      }),
+      {
+        purchaseValue: 0,
+        openingAssetValue: 0,
+        openingDepreciation: 0,
+        currentPeriodDepreciation: 0,
+        accumulatedDepreciation: 0,
+        endingBookValue: 0,
+      }
+    );
+  }, [assetBalancesReportRows]);
 
   // Open Form Modal (Add / Edit)
   const handleOpenAddModal = () => {
@@ -297,7 +325,7 @@ export default function FixedAssetsRegisterPage() {
         branchId: activeBranchId,
         code: formCode.trim(),
         name: formName.trim(),
-        assetType: "purchased" as const,
+        assetType: (editingAsset ? (editingAsset.assetType || "purchased") : "purchased") as FixedAssetType,
         accountId: formAccountId,
         purchaseDate: formPurchaseDate,
         purchaseValue: Number(formPurchaseValue) || 0,
@@ -518,7 +546,7 @@ export default function FixedAssetsRegisterPage() {
       </div>
 
       {/* ------------------------------------------------------------- */}
-      {/* TAB 1: MASTER ASSETS REGISTER TABLE (Requirement 7) */}
+      {/* TAB 1: MASTER ASSETS REGISTER TABLE (Requirement 2 & 11) */}
       {/* ------------------------------------------------------------- */}
       {activeTab === "register" && (
         <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-sm">
@@ -531,7 +559,8 @@ export default function FixedAssetsRegisterPage() {
                   <th className="p-3.5">{isAr ? "اسم الأصل الفرعي" : "Sub Asset Name"}</th>
                   <th className="p-3.5">{isAr ? "الحساب الرئيسي للأصل" : "Main Asset Account"}</th>
                   <th className="p-3.5">{isAr ? "تاريخ الشراء" : "Purchase Date"}</th>
-                  <th className="p-3.5 text-center font-mono">{isAr ? "قيمة الشراء" : "Purchase Value"}</th>
+                  <th className="p-3.5 text-center font-mono">{isAr ? "إجمالي التكلفة التاريخية" : "Historical Cost"}</th>
+                  <th className="p-3.5 text-center font-mono text-blue-400">{isAr ? "قيمة الأصل الافتتاحية" : "Opening Asset Value"}</th>
                   <th className="p-3.5 text-center font-mono">{isAr ? "إهلاك أول المدة" : "Opening Deprec"}</th>
                   <th className="p-3.5 text-center font-mono">{isAr ? "إهلاك الفترة" : "Period Deprec"}</th>
                   <th className="p-3.5 text-center font-mono">{isAr ? "مجمع الإهلاك" : "Accumulated"}</th>
@@ -544,7 +573,7 @@ export default function FixedAssetsRegisterPage() {
               <tbody className="divide-y divide-slate-800/60">
                 {filteredMasterAssets.length === 0 ? (
                   <tr>
-                    <td colSpan={13} className="p-8 text-center text-slate-500 font-sans">
+                    <td colSpan={14} className="p-8 text-center text-slate-500 font-sans">
                       {isAr ? "لا توجد أصول ثابتة مسجلة مطابقة لمعايير البحث" : "No fixed assets match the criteria"}
                     </td>
                   </tr>
@@ -565,6 +594,9 @@ export default function FixedAssetsRegisterPage() {
                       <td className="p-3.5 text-slate-400 font-sans">{formatDate(asset.purchaseDate, locale)}</td>
                       <td className="p-3.5 text-center font-mono font-semibold text-slate-200">
                         {formatCurrency(asset.purchaseValue, organization.currency, locale)}
+                      </td>
+                      <td className="p-3.5 text-center font-mono font-bold text-blue-300">
+                        {formatCurrency(asset.openingAssetValue || 0, organization.currency, locale)}
                       </td>
                       <td className="p-3.5 text-center font-mono text-slate-400">
                         {formatCurrency(asset.beginningDepreciation || 0, organization.currency, locale)}
@@ -619,13 +651,27 @@ export default function FixedAssetsRegisterPage() {
                   ))
                 )}
               </tbody>
+              {filteredMasterAssets.length > 0 && (
+                <tfoot>
+                  <tr className="bg-slate-950 font-bold text-white border-t-2 border-slate-700">
+                    <td colSpan={5} className="p-3.5 text-right">{isAr ? "الإجمالي الكلي للأصول:" : "Total Assets Summary:"}</td>
+                    <td className="p-3.5 text-center font-mono text-white">{formatCurrency(totalPurchaseValue, organization.currency, locale)}</td>
+                    <td className="p-3.5 text-center font-mono text-blue-300">{formatCurrency(totalOpeningAssetValue, organization.currency, locale)}</td>
+                    <td className="p-3.5 text-center font-mono text-slate-300">{formatCurrency(totalOpeningDeprec, organization.currency, locale)}</td>
+                    <td className="p-3.5 text-center font-mono text-amber-400">{formatCurrency(totalPeriodDeprec, organization.currency, locale)}</td>
+                    <td className="p-3.5 text-center font-mono text-rose-400">{formatCurrency(totalAccumulatedDeprec, organization.currency, locale)}</td>
+                    <td className="p-3.5 text-center font-mono text-emerald-400">{formatCurrency(totalCurrentBookValue, organization.currency, locale)}</td>
+                    <td colSpan={3} className="p-3.5 text-center font-mono text-slate-500">-</td>
+                  </tr>
+                </tfoot>
+              )}
             </table>
           </div>
         </div>
       )}
 
       {/* ------------------------------------------------------------- */}
-      {/* TAB 2: ASSET BALANCES REPORT (Requirement 9) */}
+      {/* TAB 2: ASSET BALANCES REPORT (Requirement 2, 3, 11) */}
       {/* ------------------------------------------------------------- */}
       {activeTab === "balances_report" && (
         <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-sm">
@@ -634,11 +680,12 @@ export default function FixedAssetsRegisterPage() {
               <thead>
                 <tr className="bg-slate-800/80 text-slate-400 font-bold border-b border-slate-700">
                   <th className="p-3.5 rounded-r-lg">#</th>
-                  <th className="p-3.5">{isAr ? "اسم الأصل الفرعي" : "Sub Asset Name"}</th>
                   <th className="p-3.5 font-mono">{isAr ? "كود الأصل" : "Asset Code"}</th>
+                  <th className="p-3.5">{isAr ? "اسم الأصل الفرعي" : "Sub Asset Name"}</th>
                   <th className="p-3.5">{isAr ? "الحساب الرئيسي للأصل" : "Main Asset Account"}</th>
                   <th className="p-3.5">{isAr ? "تاريخ الشراء" : "Purchase Date"}</th>
-                  <th className="p-3.5 text-center font-mono">{isAr ? "قيمة الشراء" : "Purchase Value"}</th>
+                  <th className="p-3.5 text-center font-mono">{isAr ? "إجمالي التكلفة التاريخية" : "Historical Cost"}</th>
+                  <th className="p-3.5 text-center font-mono text-blue-400">{isAr ? "قيمة الأصل الافتتاحية" : "Opening Asset Value"}</th>
                   <th className="p-3.5 text-center font-mono">{isAr ? "إهلاك أول المدة" : "Opening Deprec"}</th>
                   <th className="p-3.5 text-center font-mono text-amber-400">{isAr ? "إهلاك الفترة الحالية" : "Current Period Deprec"}</th>
                   <th className="p-3.5 text-center font-mono text-rose-400">{isAr ? "مجمع الإهلاك" : "Accumulated Deprec"}</th>
@@ -648,7 +695,7 @@ export default function FixedAssetsRegisterPage() {
               <tbody className="divide-y divide-slate-800/60">
                 {assetBalancesReportRows.length === 0 ? (
                   <tr>
-                    <td colSpan={10} className="p-8 text-center text-slate-500 font-sans">
+                    <td colSpan={11} className="p-8 text-center text-slate-500 font-sans">
                       {isAr ? "لا توجد بيانات متاحة للعرض في هذا التقرير" : "No asset data available for report"}
                     </td>
                   </tr>
@@ -656,12 +703,15 @@ export default function FixedAssetsRegisterPage() {
                   assetBalancesReportRows.map((row, idx) => (
                     <tr key={row.id} className="hover:bg-slate-800/30 transition-colors">
                       <td className="p-3.5 text-slate-500 font-mono">{idx + 1}</td>
-                      <td className="p-3.5 font-bold text-white">{row.assetName}</td>
-                      <td className="p-3.5 font-mono text-slate-300">{row.assetCode}</td>
+                      <td className="p-3.5 font-mono font-bold text-white">{row.assetCode}</td>
+                      <td className="p-3.5 font-bold text-slate-200">{row.assetName}</td>
                       <td className="p-3.5 text-slate-400">{row.accountName}</td>
                       <td className="p-3.5 text-slate-400 font-sans">{formatDate(row.purchaseDate, locale)}</td>
                       <td className="p-3.5 text-center font-mono font-semibold text-slate-200">
                         {formatCurrency(row.purchaseValue, organization.currency, locale)}
+                      </td>
+                      <td className="p-3.5 text-center font-mono font-bold text-blue-300">
+                        {formatCurrency(row.openingAssetValue, organization.currency, locale)}
                       </td>
                       <td className="p-3.5 text-center font-mono text-slate-400">
                         {formatCurrency(row.openingDepreciation, organization.currency, locale)}
@@ -679,6 +729,19 @@ export default function FixedAssetsRegisterPage() {
                   ))
                 )}
               </tbody>
+              {assetBalancesReportRows.length > 0 && (
+                <tfoot>
+                  <tr className="bg-slate-950 font-bold text-white border-t-2 border-slate-700">
+                    <td colSpan={5} className="p-3.5 text-right">{isAr ? "الإجمالي الكلي:" : "Total Summary:"}</td>
+                    <td className="p-3.5 text-center font-mono text-white">{formatCurrency(reportTotals.purchaseValue, organization.currency, locale)}</td>
+                    <td className="p-3.5 text-center font-mono text-blue-300">{formatCurrency(reportTotals.openingAssetValue, organization.currency, locale)}</td>
+                    <td className="p-3.5 text-center font-mono text-slate-300">{formatCurrency(reportTotals.openingDepreciation, organization.currency, locale)}</td>
+                    <td className="p-3.5 text-center font-mono text-amber-400">{formatCurrency(reportTotals.currentPeriodDepreciation, organization.currency, locale)}</td>
+                    <td className="p-3.5 text-center font-mono text-rose-400">{formatCurrency(reportTotals.accumulatedDepreciation, organization.currency, locale)}</td>
+                    <td className="p-3.5 text-center font-mono text-emerald-400">{formatCurrency(reportTotals.endingBookValue, organization.currency, locale)}</td>
+                  </tr>
+                </tfoot>
+              )}
             </table>
           </div>
         </div>

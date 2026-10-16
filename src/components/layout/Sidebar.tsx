@@ -111,7 +111,7 @@ export default function Sidebar() {
       ]
     },
     {
-      titleAr: "الأصول الثابتة والإهلاكات",
+      titleAr: "الأصول والإهلاكات",
       titleEn: "Fixed Assets & Depreciation",
       href: "/accounting/fixed-assets",
       icon: Building2,
@@ -195,35 +195,35 @@ export default function Sidebar() {
                 <div>
                   <button
                     onClick={() => toggleSection(sectionKey)}
-                    className={"w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium transition-colors " + (
+                    className={"w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm font-semibold transition-all " + (
                       isActive
-                        ? "bg-slate-800 text-emerald-400 font-semibold"
-                        : "text-slate-300 hover:bg-slate-800/60 hover:text-white"
+                        ? "bg-sky-500/15 text-sky-200 border-r-2 border-sky-400 shadow-sm shadow-sky-950/50"
+                        : "text-sky-300/90 hover:bg-sky-500/10 hover:text-sky-100"
                     )}
                   >
                     <div className="flex items-center gap-3">
-                      <Icon className={"w-5 h-5 " + (isActive ? "text-emerald-400" : "text-slate-400")} />
+                      <Icon className={"w-5 h-5 " + (isActive ? "text-sky-300" : "text-sky-400/80")} />
                       <span>{isAr ? item.titleAr : item.titleEn}</span>
                     </div>
                     <ChevronDown
-                      className={"w-4 h-4 text-slate-400 transition-transform duration-200 " + (
+                      className={"w-4 h-4 text-sky-400/70 transition-transform duration-200 " + (
                         isOpen ? "transform rotate-180" : ""
                       )}
                     />
                   </button>
 
                   {isOpen && (
-                    <div className="mt-1 mr-4 pl-2 space-y-1 border-r-2 border-slate-800">
+                    <div className="mt-1 mr-4 pl-2 space-y-1 border-r-2 border-amber-500/20">
                       {item.children.map((child, cIdx) => {
                         const isChildActive = pathname === child.href;
                         return (
                           <Link
                             key={cIdx}
                             href={child.href}
-                            className={"block px-3 py-1.5 rounded-md text-xs font-medium transition-colors " + (
+                            className={"block px-3 py-1.5 rounded-lg text-xs font-medium transition-all " + (
                               isChildActive
-                                ? "bg-emerald-500/10 text-emerald-400 font-semibold"
-                                : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/40"
+                                ? "bg-yellow-500/15 text-yellow-300 font-bold border-r-2 border-yellow-400 shadow-sm"
+                                : "text-amber-200/80 hover:text-amber-100 hover:bg-yellow-500/10"
                             )}
                           >
                             {isAr ? child.titleAr : child.titleEn}
@@ -236,14 +236,14 @@ export default function Sidebar() {
               ) : (
                 <Link
                   href={item.href}
-                  className={"flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium transition-colors " + (
+                  className={"flex items-center justify-between px-3 py-2 rounded-xl text-sm font-semibold transition-all " + (
                     isActive
-                      ? "bg-emerald-600 text-white shadow-md shadow-emerald-950/40"
-                      : "text-slate-300 hover:bg-slate-800/60 hover:text-white"
+                      ? "bg-sky-500/20 text-sky-200 border-r-2 border-sky-400 shadow-sm shadow-sky-950/50"
+                      : "text-sky-300/90 hover:bg-sky-500/10 hover:text-sky-100"
                   )}
                 >
                   <div className="flex items-center gap-3">
-                    <Icon className={"w-5 h-5 " + (isActive ? "text-white" : "text-slate-400")} />
+                    <Icon className={"w-5 h-5 " + (isActive ? "text-sky-300" : "text-sky-400/80")} />
                     <span>{isAr ? item.titleAr : item.titleEn}</span>
                   </div>
                   {item.badge && (

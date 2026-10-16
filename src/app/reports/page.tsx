@@ -75,6 +75,7 @@ export default function ReportsPage() {
   const totalSbOutVal = stockBalanceRows.reduce((s, r) => s + r.outValue, 0);
   const totalSbClosingQty = stockBalanceRows.reduce((s, r) => s + r.closingQuantity, 0);
   const totalSbClosingVal = stockBalanceRows.reduce((s, r) => s + r.closingValue, 0);
+  const totalSbExpectedSellingVal = stockBalanceRows.reduce((s, r) => s + r.expectedSellingValue, 0);
 
   // Filter Product Change History
   const filteredChangeLogs = productChangeLogs.filter(log => {
@@ -203,6 +204,7 @@ export default function ReportsPage() {
       isAr ? "التصنيف" : "Category",
       isAr ? "الوحدة" : "Unit",
       isAr ? "سعر التكلفة" : "Unit Cost",
+      isAr ? "سعر البيع" : "Selling Price",
       isAr ? "رصيد أول المدة" : "Opening Qty",
       isAr ? "قيمة أول المدة" : "Opening Value",
       isAr ? "الوارد" : "In Qty",
@@ -210,7 +212,8 @@ export default function ReportsPage() {
       isAr ? "المنصرف" : "Out Qty",
       isAr ? "قيمة المنصرف" : "Out Value",
       isAr ? "رصيد آخر المدة" : "Closing Qty",
-      isAr ? "قيمة المخزون الإجمالية" : "Closing Valuation",
+      isAr ? "قيمة المخزون (بالتكلفة)" : "Cost Valuation",
+      isAr ? "القيمة البيعية المتوقعة" : "Expected Selling Value",
     ];
 
     const rows = stockBalanceRows.map(r => [
@@ -220,6 +223,7 @@ export default function ReportsPage() {
       `"${r.categoryNameAr.replace(/"/g, '""')}"`,
       `"${r.unitSymbol}"`,
       r.costPrice,
+      r.sellingPrice,
       r.openingQuantity,
       r.openingValue,
       r.inQuantity,
@@ -228,9 +232,25 @@ export default function ReportsPage() {
       r.outValue,
       r.closingQuantity,
       r.closingValue,
+      r.expectedSellingValue,
     ]);
 
-    const csvContent = "\uFEFF" + [headers.join(","), ...rows.map(e => e.join(","))].join("\n");
+    // Grand totals row
+    const totalsRow = [
+      isAr ? '"الإجمالي العام"' : '"Total Summary"',
+      '""', '""', '""', '""', '""', '""',
+      totalSbOpeningQty,
+      totalSbOpeningVal,
+      totalSbInQty,
+      totalSbInVal,
+      totalSbOutQty,
+      totalSbOutVal,
+      totalSbClosingQty,
+      totalSbClosingVal,
+      totalSbExpectedSellingVal,
+    ];
+
+    const csvContent = "\uFEFF" + [headers.join(","), ...rows.map(e => e.join(",")), totalsRow.join(",")].join("\n");
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -522,13 +542,15 @@ export default function ReportsPage() {
                     <th className="p-3.5 text-center font-mono text-rose-400">{isAr ? "المنصرف (-)" : "Out Qty"}</th>
                     <th className="p-3.5 text-center font-mono text-white">{isAr ? "رصيد آخر المدة" : "Closing Qty"}</th>
                     <th className="p-3.5 text-center font-mono text-slate-400">{isAr ? "سعر التكلفة" : "Unit Cost"}</th>
-                    <th className="p-3.5 rounded-l-lg text-center font-mono text-emerald-400">{isAr ? "قيمة المخزون" : "Inventory Valuation"}</th>
+                    <th className="p-3.5 text-center font-mono text-cyan-400">{isAr ? "سعر البيع" : "Selling Price"}</th>
+                    <th className="p-3.5 text-center font-mono text-emerald-400">{isAr ? "قيمة المخزون (بالتكلفة)" : "Cost Valuation"}</th>
+                    <th className="p-3.5 rounded-l-lg text-center font-mono text-amber-300 font-bold">{isAr ? "القيمة البيعية المتوقعة" : "Expected Selling Value"}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60 font-mono">
                   {stockBalanceRows.length === 0 ? (
                     <tr>
-                      <td colSpan={10} className="p-10 text-center text-slate-500 font-sans">
+                      <td colSpan={12} className="p-10 text-center text-slate-500 font-sans">
                         {isAr ? "لا توجد أصناف تطابق شروط التقرير" : "No products found matching filters"}
                       </td>
                     </tr>
@@ -555,7 +577,9 @@ export default function ReportsPage() {
                         <td className="p-3.5 text-center font-bold text-rose-400">{r.outQuantity > 0 ? `-${r.outQuantity}` : "-"}</td>
                         <td className="p-3.5 text-center font-black text-white bg-slate-950/40">{r.closingQuantity}</td>
                         <td className="p-3.5 text-center text-slate-400">{formatCurrency(r.costPrice, organization.currency, locale)}</td>
+                        <td className="p-3.5 text-center text-cyan-300 font-semibold">{formatCurrency(r.sellingPrice, organization.currency, locale)}</td>
                         <td className="p-3.5 text-center font-bold text-emerald-400">{formatCurrency(r.closingValue, organization.currency, locale)}</td>
+                        <td className="p-3.5 text-center font-black text-amber-300 bg-amber-500/5">{formatCurrency(r.expectedSellingValue, organization.currency, locale)}</td>
                       </tr>
                     ))
                   )}
@@ -569,7 +593,9 @@ export default function ReportsPage() {
                       <td className="p-3.5 text-center text-rose-400">-{totalSbOutQty}</td>
                       <td className="p-3.5 text-center text-white">{totalSbClosingQty}</td>
                       <td className="p-3.5 text-center text-slate-400">---</td>
+                      <td className="p-3.5 text-center text-cyan-400">---</td>
                       <td className="p-3.5 text-center text-emerald-400 font-black">{formatCurrency(totalSbClosingVal, organization.currency, locale)}</td>
+                      <td className="p-3.5 text-center text-amber-300 font-black bg-amber-500/10">{formatCurrency(totalSbExpectedSellingVal, organization.currency, locale)}</td>
                     </tr>
                   </tfoot>
                 )}

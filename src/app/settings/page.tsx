@@ -9,6 +9,7 @@ import {
   Settings, Building2, Globe, Shield, Save, Check, Users, Plus,
   Edit, Trash2, Tag, Layers, Package, Loader2, AlertCircle, TrendingDown, Calculator
 } from "lucide-react";
+import UserManagementSection from "@/components/settings/UserManagementSection";
 
 export default function SettingsPage() {
   const {
@@ -18,11 +19,11 @@ export default function SettingsPage() {
     costCenters, addCostCenter, updateCostCenter, deleteCostCenter,
     products, journalEntries, accounts,
     depreciationSettings, saveDepreciationSetting, deleteDepreciationSetting, getAccountDepreciationRate,
-    locale, showToast, isLoadingData
+    users, locale, showToast, isLoadingData
   } = useERP();
   const isAr = locale === "ar";
 
-  const [activeTab, setActiveTab] = useState<"general" | "customer_categories" | "product_categories" | "cost_center_accounts" | "depreciation_settings">("general");
+  const [activeTab, setActiveTab] = useState<"general" | "customer_categories" | "product_categories" | "cost_center_accounts" | "depreciation_settings" | "users_permissions">("general");
 
   // General Settings Form State
   const [nameAr, setNameAr] = useState(organization.nameAr);
@@ -521,6 +522,18 @@ export default function SettingsPage() {
           >
             <TrendingDown className="w-4 h-4" />
             <span>{isAr ? "إعدادات نسب الإهلاك للأصول" : "Depreciation Settings"} ({depreciationSettings.length})</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab("users_permissions")}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
+              activeTab === "users_permissions"
+                ? "bg-sky-600 text-white shadow-lg shadow-sky-950/50"
+                : "bg-slate-800 text-slate-400 hover:text-white"
+            }`}
+          >
+            <Shield className="w-4 h-4" />
+            <span>{isAr ? "المستخدمون والصلاحيات" : "Users & Permissions"} ({users.length})</span>
           </button>
         </div>
       </div>
@@ -1182,6 +1195,11 @@ export default function SettingsPage() {
             </table>
           </div>
         </div>
+      )}
+
+      {/* TAB 6: User Management & Granular RBAC Permissions (Requirement 9) */}
+      {activeTab === "users_permissions" && (
+        <UserManagementSection isAr={isAr} />
       )}
 
       {/* MODAL 1: Customer Category Modal */}

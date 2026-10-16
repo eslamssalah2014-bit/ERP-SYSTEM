@@ -687,15 +687,16 @@ export function generateCheckReceiptVoucherJournal(
   branchId: string,
   accounts: Account[],
   createdBy?: string,
-  notes?: string
+  notes?: string,
+  partyAccountId?: string
 ): Omit<JournalEntry, "id"> {
   const defaultNotesRecAccount = findAccount(accounts, ["1102002", "1102", "1120"], "assets");
-  const arAccount = findAccount(accounts, ["1102001", "1102", "1120"], "assets");
+  const defaultArAccount = findAccount(accounts, ["1102001", "1102", "1120"], "assets");
+  const counterAccount = (partyAccountId && accounts.find(a => a.id === partyAccountId)) || defaultArAccount;
 
   const lines: JournalLine[] = [];
   let totalVoucherAmount = 0;
 
-  // Add detailed debit lines for each check in the voucher
   checks.forEach((chk, idx) => {
     const amt = Number(chk.amount) || 0;
     if (amt > 0) {
@@ -712,22 +713,23 @@ export function generateCheckReceiptVoucherJournal(
         accountName: recAcc.nameAr,
         debit: amt,
         credit: 0,
-        costCenterId: chk.costCenterId || costCenterId,
+        // Requirement 12 D: Do not assign both sides of a journal entry to the same cost center automatically
+        costCenterId: undefined,
         description: `أوراق قبض - شيك رقم ${chk.checkNumber} (${bank}) - استحقاق ${chk.dueDate || voucherDate}`,
       });
     }
   });
 
-  // Add single consolidated credit line for the customer/party
+  // Add single consolidated credit line for the customer/party (Counterparty operational line receives the cost center)
   lines.push({
     id: "jl_rcv_cr_customer",
-    accountId: arAccount.id,
-    accountCode: arAccount.code,
-    accountName: arAccount.nameAr,
+    accountId: counterAccount.id,
+    accountCode: counterAccount.code,
+    accountName: counterAccount.nameAr,
     debit: 0,
     credit: totalVoucherAmount,
     costCenterId: costCenterId,
-    description: `سداد عميل بموجب سند قبض شيكات رقم ${voucherNumber} - ${partyName}`,
+    description: `سداد ${partyName} بموجب سند قبض شيكات رقم ${voucherNumber}`,
   });
 
   const totalDebit = lines.reduce((s, l) => s + l.debit, 0);
@@ -804,7 +806,8 @@ export function generateCheckStatusJournal(
   newStatus: string,
   targetTreasuryOrBankId: string | undefined,
   accounts: Account[],
-  treasuries: TreasuryAccount[] = []
+  treasuries: TreasuryAccount[] = [],
+  costCenterId?: string
 ): Omit<JournalEntry, "id"> | null {
   const amount = Number(check.amount) || 0;
   if (amount <= 0) return null;
@@ -827,7 +830,7 @@ export function generateCheckStatusJournal(
         accountName: underCollAcc.nameAr,
         debit: amount,
         credit: 0,
-        costCenterId: check.costCenterId,
+        costCenterId: undefined,
         description: `إرسال شيك رقم ${check.checkNumber} للتحصيل بالبنك (برسم التحصيل)`,
       },
       {
@@ -837,7 +840,7 @@ export function generateCheckStatusJournal(
         accountName: notesRecAcc.nameAr,
         debit: 0,
         credit: amount,
-        costCenterId: check.costCenterId,
+        costCenterId: undefined,
         description: `إخراج ورقة قبض ${check.checkNumber} من الخزينة للتحصيل`,
       },
     ];
@@ -868,7 +871,8 @@ export function generateCheckStatusJournal(
         accountName: bankCashAcc.nameAr,
         debit: amount,
         credit: 0,
-        costCenterId: check.costCenterId,
+        // Requirement 12 D: Bank liquidity account must not receive operational cost center
+        costCenterId: undefined,
         description: `إيداع قيمة شيك محصل رقم ${check.checkNumber} في الحساب البنكي`,
       },
       {
@@ -878,7 +882,7 @@ export function generateCheckStatusJournal(
         accountName: underCollAcc.nameAr,
         debit: 0,
         credit: amount,
-        costCenterId: check.costCenterId,
+        costCenterId: undefined,
         description: `إقفال شيك برسم التحصيل رقم ${check.checkNumber} بعد نجاح التحصيل`,
       },
     ];
@@ -909,6 +913,7 @@ export function generateCheckStatusJournal(
         accountName: arAccount.nameAr,
         debit: amount,
         credit: 0,
+        // Requirement 12 D: Only operational customer counterparty line receives the cost center
         costCenterId: check.costCenterId,
         description: `إعادة إثبات مديونية العميل لارتداد الشيك رقم ${check.checkNumber}`,
       },
@@ -919,7 +924,7 @@ export function generateCheckStatusJournal(
         accountName: underCollAcc.nameAr,
         debit: 0,
         credit: amount,
-        costCenterId: check.costCenterId,
+        costCenterId: undefined,
         description: `إلغاء شيك برسم التحصيل لارتداده رقم ${check.checkNumber}`,
       },
     ];
@@ -991,6 +996,95 @@ export function generatePayableCheckJournal(
     isBalanced: true,
     status: "posted",
     createdBy: check.createdBy || "النظام",
+  };
+}
+
+/**
+ * Requirement 13 E: Single Journal Entry for Multi-Check Payment Voucher
+ * Consolidates multiple payable cheques within one voucher into ONE single journal entry
+ * with detailed breakdown lines for each cheque.
+ */
+export function generateCheckPaymentVoucherJournal(
+  voucherNumber: string,
+  voucherDate: string,
+  checks: Array<{
+    id?: string;
+    checkNumber: string;
+    amount: number;
+    draweeBank?: string;
+    bankName?: string;
+    dueDate?: string;
+    accountId?: string;
+    costCenterId?: string;
+  }>,
+  partyName: string,
+  supplierId: string | undefined,
+  costCenterId: string | undefined,
+  organizationId: string,
+  branchId: string,
+  accounts: Account[],
+  createdBy?: string,
+  notes?: string,
+  partyAccountId?: string
+): Omit<JournalEntry, "id"> {
+  const defaultApAccount = findAccount(accounts, ["2101001", "2101", "2110"], "liabilities");
+  const defaultNotesPayableAccount = findAccount(accounts, ["2101002", "2101"], "liabilities");
+  const debitAccount = (partyAccountId && accounts.find(a => a.id === partyAccountId)) || defaultApAccount;
+
+  const lines: JournalLine[] = [];
+  let totalVoucherAmount = 0;
+
+  checks.forEach((chk, idx) => {
+    const amt = Number(chk.amount) || 0;
+    if (amt > 0) {
+      totalVoucherAmount += amt;
+      const npAcc = chk.accountId
+        ? (accounts.find(a => a.id === chk.accountId) || defaultNotesPayableAccount)
+        : defaultNotesPayableAccount;
+
+      const bank = chk.draweeBank || chk.bankName || "البنك المسحوب عليه";
+      lines.push({
+        id: `jl_pay_cr_${idx}_${chk.checkNumber}`,
+        accountId: npAcc.id,
+        accountCode: npAcc.code,
+        accountName: npAcc.nameAr,
+        debit: 0,
+        credit: amt,
+        costCenterId: undefined, // Notes payable is liability holding line
+        description: `أوراق دفع - شيك رقم ${chk.checkNumber} (${bank}) - استحقاق ${chk.dueDate || voucherDate}`,
+      });
+    }
+  });
+
+  // Single consolidated debit line for the supplier/payee (receives cost center)
+  lines.unshift({
+    id: "jl_pay_dr_party",
+    accountId: debitAccount.id,
+    accountCode: debitAccount.code,
+    accountName: debitAccount.nameAr,
+    debit: totalVoucherAmount,
+    credit: 0,
+    costCenterId: costCenterId,
+    description: `سداد ${partyName} بموجب سند صرف شيكات رقم ${voucherNumber}`,
+  });
+
+  const totalDebit = lines.reduce((s, l) => s + l.debit, 0);
+  const totalCredit = lines.reduce((s, l) => s + l.credit, 0);
+
+  return {
+    organizationId,
+    branchId,
+    entryNumber: `JV-PVR-${voucherNumber}`,
+    date: voucherDate,
+    referenceType: "check_payment_voucher",
+    referenceId: voucherNumber,
+    description: `إثبات سند صرف أوراق دفع رقم ${voucherNumber} بعدد (${checks.filter(c => c.amount > 0).length}) شيك إلى ${partyName} ${notes ? `(${notes})` : ""}`.trim(),
+    lines,
+    totalDebit,
+    totalCredit,
+    isBalanced: Math.abs(totalDebit - totalCredit) < 0.01,
+    status: "posted",
+    createdBy: createdBy || "النظام",
   };
 }
 
@@ -1326,6 +1420,7 @@ export function computeStockBalanceReport(
       outValue: outQty * costPrice,
       closingQuantity: closingQty,
       closingValue: closingQty * costPrice,
+      expectedSellingValue: Math.max(0, closingQty) * sellingPrice,
     };
   });
 }

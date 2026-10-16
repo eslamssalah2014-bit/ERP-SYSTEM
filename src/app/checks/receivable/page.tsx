@@ -14,6 +14,7 @@ import {
   AlertCircle
 } from "lucide-react";
 import { CheckRecord, CheckStatus } from "@/types/erp";
+import SearchableSelect, { SearchableOption } from "@/components/ui/SearchableSelect";
 
 interface CheckRowItem {
   id: string;
@@ -66,11 +67,14 @@ export default function ReceivableNotesVoucherPage() {
   const [isViewVoucherModalOpen, setIsViewVoucherModalOpen] = useState(false);
   const [viewingVoucher, setViewingVoucher] = useState<VoucherSummary | null>(null);
 
-  // Edit Voucher Modal State (Requirement 8)
+  // Edit Voucher Modal State (Requirement 8 & 12)
   const [isEditVoucherModalOpen, setIsEditVoucherModalOpen] = useState(false);
   const [editingVoucher, setEditingVoucher] = useState<VoucherSummary | null>(null);
   const [editVoucherDate, setEditVoucherDate] = useState("");
+  const [editBeneficiaryType, setEditBeneficiaryType] = useState<"customer" | "other">("customer");
   const [editCustomerId, setEditCustomerId] = useState("");
+  const [editAccountId, setEditAccountId] = useState("");
+  const [editCostCenterId, setEditCostCenterId] = useState("");
   const [editPartyName, setEditPartyName] = useState("");
   const [editVoucherNotes, setEditVoucherNotes] = useState("");
   const [editCheckItems, setEditCheckItems] = useState<Array<{
@@ -86,14 +90,49 @@ export default function ReceivableNotesVoucherPage() {
   const [printData, setPrintData] = useState<VoucherPrintData | null>(null);
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
 
-  // Form State for Multi-check Receipt Voucher
+  // Form State for Multi-check Receipt Voucher (Requirement 12 A & B)
   const [voucherNumber, setVoucherNumber] = useState("");
   const [voucherDate, setVoucherDate] = useState(new Date().toISOString().split("T")[0]);
+  const [beneficiaryType, setBeneficiaryType] = useState<"customer" | "other">("customer");
   const [customerId, setCustomerId] = useState("");
   const [partyName, setPartyName] = useState("");
   const [accountId, setAccountId] = useState("");
   const [costCenterId, setCostCenterId] = useState("");
   const [voucherNotes, setVoucherNotes] = useState("");
+
+  // Reusable Select Options (Requirement 6 & 12)
+  const customerOptions = useMemo<SearchableOption[]>(() => {
+    return (customers || []).map(c => ({
+      value: c.id,
+      label: c.nameAr || c.nameEn,
+      code: c.code,
+      subtitle: c.mobile || (isAr ? `رصيد: ${formatCurrency(c.currentBalance, organization.currency, locale)}` : `Balance: ${formatCurrency(c.currentBalance, organization.currency, locale)}`),
+      badge: isAr ? "عميل" : "Customer",
+      badgeColor: "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
+    }));
+  }, [customers, organization.currency, locale, isAr]);
+
+  const costCenterOptions = useMemo<SearchableOption[]>(() => {
+    return (costCenters || []).map(cc => ({
+      value: cc.id,
+      label: isAr ? cc.nameAr : (cc.nameEn || cc.nameAr),
+      code: cc.code,
+      subtitle: isAr ? "مركز تكلفة تحليلي" : "Cost Center",
+      badge: isAr ? "مركز تكلفة" : "CC",
+      badgeColor: "bg-amber-500/10 text-amber-400 border border-amber-500/20"
+    }));
+  }, [costCenters, isAr]);
+
+  const accountOptions = useMemo<SearchableOption[]>(() => {
+    return (accounts || []).map(a => ({
+      value: a.id,
+      label: isAr ? a.nameAr : (a.nameEn || a.nameAr),
+      code: a.code,
+      subtitle: a.type,
+      badge: a.type,
+      badgeColor: "bg-sky-500/10 text-sky-400 border border-sky-500/20"
+    }));
+  }, [accounts, isAr]);
 
   // Source bank names ONLY from Chart of Accounts & Treasury accounts
   const availableBanks = useMemo(() => {
@@ -277,6 +316,14 @@ export default function ReceivableNotesVoucherPage() {
 
   const handleSubmitVoucher = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (beneficiaryType === "customer" && !customerId) {
+      setFormError(isAr ? "يرجى اختيار العميل المسدد" : "Please select customer");
+      return;
+    }
+    if (beneficiaryType === "other" && !partyName.trim()) {
+      setFormError(isAr ? "يرجى إدخال اسم الجهة أو المستلم منه" : "Please enter party name");
+      return;
+    }
     if (!customerId && !partyName.trim()) {
       setFormError(isAr ? "يرجى اختيار العميل المسدد أو تحديد اسم الجهة" : "Please select customer or enter party name");
       return;
@@ -303,14 +350,17 @@ export default function ReceivableNotesVoucherPage() {
     setIsSubmitting(true);
     try {
       const custObj = customers.find(c => c.id === customerId);
-      const finalPartyName = partyName || custObj?.nameAr || (isAr ? "عميل" : "Customer");
+      const accObj = accounts.find(a => a.id === accountId);
+      const finalPartyName = beneficiaryType === "customer"
+        ? (custObj?.nameAr || partyName || (isAr ? "عميل" : "Customer"))
+        : (partyName || accObj?.nameAr || (isAr ? "جهة أخرى" : "Other Party"));
 
       await addCheckReceiptVoucher({
         voucherNumber,
         voucherDate,
         partyName: finalPartyName,
-        customerId: customerId || undefined,
-        accountId: accountId || undefined,
+        customerId: beneficiaryType === "customer" ? (customerId || undefined) : undefined,
+        accountId: beneficiaryType === "other" ? (accountId || undefined) : undefined,
         costCenterId: costCenterId || undefined,
         notes: voucherNotes,
         checks: checkItems.filter(item => item.amount > 0).map(item => ({
@@ -362,12 +412,18 @@ export default function ReceivableNotesVoucherPage() {
   };
 
   // -------------------------------------------------------------
-  // Requirement 8: Edit Voucher Action
+  // Requirement 8 & 12: Edit Voucher Action
   // -------------------------------------------------------------
   const handleOpenEditVoucher = (v: VoucherSummary) => {
     setEditingVoucher(v);
     setEditVoucherDate(v.date);
-    setEditCustomerId(v.customerId || "");
+    const existingCustId = v.customerId || (v.checks[0] && v.checks[0].customerId) || "";
+    const existingAccId = v.accountId || (v.checks[0] && v.checks[0].accountId) || "";
+    const existingCcId = v.costCenterId || (v.checks[0] && v.checks[0].costCenterId) || "";
+    setEditCustomerId(existingCustId);
+    setEditAccountId(existingAccId);
+    setEditCostCenterId(existingCcId);
+    setEditBeneficiaryType(existingCustId ? "customer" : (existingAccId ? "other" : "customer"));
     setEditPartyName(v.partyName);
     setEditVoucherNotes(v.notes || "");
     setEditCheckItems(v.checks.map(c => ({
@@ -417,7 +473,10 @@ export default function ReceivableNotesVoucherPage() {
     setIsSubmitting(true);
     try {
       const custObj = customers.find(c => c.id === editCustomerId);
-      const finalPartyName = editPartyName || custObj?.nameAr || editingVoucher.partyName;
+      const accObj = accounts.find(a => a.id === editAccountId);
+      const finalPartyName = editBeneficiaryType === "customer"
+        ? (custObj?.nameAr || editPartyName || editingVoucher.partyName)
+        : (editPartyName || accObj?.nameAr || editingVoucher.partyName);
 
       // 1. Update existing checks
       for (const item of editCheckItems) {
@@ -430,7 +489,9 @@ export default function ReceivableNotesVoucherPage() {
             amount: item.amount,
             status: item.status,
             partyName: finalPartyName,
-            customerId: editCustomerId || undefined,
+            customerId: editBeneficiaryType === "customer" ? (editCustomerId || undefined) : undefined,
+            accountId: editBeneficiaryType === "other" ? (editAccountId || undefined) : undefined,
+            costCenterId: editCostCenterId || undefined,
             issueDate: editVoucherDate,
             notes: editVoucherNotes
           });
@@ -444,7 +505,9 @@ export default function ReceivableNotesVoucherPage() {
             draweeBank: item.draweeBank,
             type: "incoming",
             partyName: finalPartyName,
-            customerId: editCustomerId || undefined,
+            customerId: editBeneficiaryType === "customer" ? (editCustomerId || undefined) : undefined,
+            accountId: editBeneficiaryType === "other" ? (editAccountId || undefined) : undefined,
+            costCenterId: editCostCenterId || undefined,
             amount: item.amount,
             issueDate: editVoucherDate,
             dueDate: item.dueDate,
@@ -728,12 +791,20 @@ export default function ReceivableNotesVoucherPage() {
                       {formatDate(v.date, locale)}
                     </td>
 
-                    {/* 3. Customer Name */}
+                    {/* 3. Customer Name & Cost Center */}
                     <td className="p-3.5 font-sans font-bold text-slate-200">
                       <div className="flex items-center gap-2">
                         <User className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
                         <span>{v.partyName}</span>
                       </div>
+                      {v.costCenterId && (
+                        <div className="mt-1">
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] bg-amber-500/10 text-amber-400 border border-amber-500/20 font-sans">
+                            <Layers className="w-2.5 h-2.5" />
+                            <span>{costCenters.find(c => c.id === v.costCenterId)?.nameAr || v.costCenterId}</span>
+                          </span>
+                        </div>
+                      )}
                       {v.notes && (
                         <div className="text-[10px] text-slate-500 font-normal mt-0.5 truncate max-w-xs">
                           {v.notes}
@@ -848,6 +919,15 @@ export default function ReceivableNotesVoucherPage() {
                   {formatCurrency(viewingVoucher.totalAmount, organization.currency, locale)}
                 </span>
               </div>
+              {viewingVoucher.costCenterId && (
+                <div>
+                  <span className="text-[11px] text-slate-400 block">{isAr ? "مركز التكلفة:" : "Cost Center:"}</span>
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-400 mt-0.5 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">
+                    <Layers className="w-3 h-3" />
+                    {costCenters.find(c => c.id === viewingVoucher.costCenterId)?.nameAr || viewingVoucher.costCenterId}
+                  </span>
+                </div>
+              )}
               {viewingVoucher.notes && (
                 <div className="col-span-2 sm:col-span-4 pt-2 border-t border-slate-800/80">
                   <span className="text-[11px] text-slate-400 block">{isAr ? "ملاحظات السند:" : "Voucher Notes:"}</span>
@@ -967,48 +1047,114 @@ export default function ReceivableNotesVoucherPage() {
           size="xl"
         >
           <form onSubmit={handleSaveEditVoucher} className="space-y-4 text-xs">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-950 p-3.5 rounded-2xl border border-slate-800">
-              <div>
-                <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "تاريخ السند:" : "Voucher Date:"}</label>
-                <input
-                  type="date"
-                  required
-                  value={editVoucherDate}
-                  onChange={e => setEditVoucherDate(e.target.value)}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-emerald-500"
-                />
+            <div className="space-y-3 bg-slate-950 p-3.5 rounded-2xl border border-slate-800">
+              {/* Row 1: Date & Cost Center */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "تاريخ السند:" : "Voucher Date:"}</label>
+                  <input
+                    type="date"
+                    required
+                    value={editVoucherDate}
+                    onChange={e => setEditVoucherDate(e.target.value)}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+
+                {/* Requirement 12 A: Cost Center Selection */}
+                <div>
+                  <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "مركز التكلفة (تحليلي):" : "Cost Center:"}</label>
+                  <SearchableSelect
+                    options={costCenterOptions}
+                    value={editCostCenterId}
+                    onChange={val => setEditCostCenterId(val)}
+                    placeholder={isAr ? "-- اختر مركز التكلفة --" : "-- Select Cost Center --"}
+                    searchPlaceholder={isAr ? "بحث بكود أو اسم مركز التكلفة..." : "Search cost centers..."}
+                    clearable={true}
+                  />
+                </div>
+              </div>
+
+              {/* Requirement 12 B: Beneficiary Type & Selectors */}
+              <div className="pt-2 border-t border-slate-900 space-y-2">
+                <div className="flex items-center gap-3">
+                  <span className="text-slate-400 font-semibold">{isAr ? "نوع الجهة المسددة:" : "Party Type:"}</span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setEditBeneficiaryType("customer")}
+                      className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                        editBeneficiaryType === "customer"
+                          ? "bg-emerald-600 text-white shadow"
+                          : "bg-slate-900 text-slate-400 hover:text-white"
+                      }`}
+                    >
+                      {isAr ? "عميل مسجل" : "Registered Customer"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditBeneficiaryType("other")}
+                      className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                        editBeneficiaryType === "other"
+                          ? "bg-emerald-600 text-white shadow"
+                          : "bg-slate-900 text-slate-400 hover:text-white"
+                      }`}
+                    >
+                      {isAr ? "جهة أخرى / حساب دائن" : "Other Entity / Creditor Account"}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {editBeneficiaryType === "customer" ? (
+                    <div>
+                      <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "العميل المسدد:" : "Customer:"}</label>
+                      <SearchableSelect
+                        options={customerOptions}
+                        value={editCustomerId}
+                        onChange={val => {
+                          setEditCustomerId(val);
+                          const c = customers.find(item => item.id === val);
+                          if (c) setEditPartyName(c.nameAr);
+                        }}
+                        placeholder={isAr ? "-- اختر العميل --" : "-- Select Customer --"}
+                        searchPlaceholder={isAr ? "بحث بالاسم، الكود، أو الهاتف..." : "Search customers..."}
+                        clearable={true}
+                      />
+                    </div>
+                  ) : (
+                    <div>
+                      <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "الحساب الدائن المقابل (دليل الحسابات):" : "Counter Account (COA):"}</label>
+                      <SearchableSelect
+                        options={accountOptions}
+                        value={editAccountId}
+                        onChange={val => {
+                          setEditAccountId(val);
+                          const a = accounts.find(item => item.id === val);
+                          if (a && !editPartyName) setEditPartyName(a.nameAr);
+                        }}
+                        placeholder={isAr ? "-- اختر الحساب المقابل --" : "-- Select Counter Account --"}
+                        searchPlaceholder={isAr ? "بحث بكود أو اسم الحساب..." : "Search accounts..."}
+                        clearable={true}
+                      />
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "اسم الجهة / المسدد:" : "Party Name:"}</label>
+                    <input
+                      type="text"
+                      required
+                      value={editPartyName}
+                      onChange={e => setEditPartyName(e.target.value)}
+                      placeholder={isAr ? "اسم الجهة أو الشركة المستلم منها..." : "Party Name..."}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-semibold focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                </div>
               </div>
 
               <div>
-                <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "العميل المسدد:" : "Customer:"}</label>
-                <select
-                  value={editCustomerId}
-                  onChange={e => {
-                    setEditCustomerId(e.target.value);
-                    const c = customers.find(item => item.id === e.target.value);
-                    if (c) setEditPartyName(c.nameAr);
-                  }}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-semibold focus:outline-none focus:border-emerald-500"
-                >
-                  <option value="">{isAr ? "-- اختر العميل --" : "-- Select Customer --"}</option>
-                  {customers.map(c => (
-                    <option key={c.id} value={c.id}>{c.nameAr}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "اسم الجهة / المسدد:" : "Party Name:"}</label>
-                <input
-                  type="text"
-                  required
-                  value={editPartyName}
-                  onChange={e => setEditPartyName(e.target.value)}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-semibold focus:outline-none focus:border-emerald-500"
-                />
-              </div>
-
-              <div className="sm:col-span-3">
                 <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "البيان / ملاحظات السند:" : "Voucher Notes:"}</label>
                 <input
                   type="text"
@@ -1171,57 +1317,129 @@ export default function ReceivableNotesVoucherPage() {
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-950 p-3.5 rounded-2xl border border-slate-800">
-            <div>
-              <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "رقم السند *" : "Voucher # *"}</label>
-              <input
-                type="text"
-                required
-                value={voucherNumber}
-                onChange={e => setVoucherNumber(e.target.value)}
-                className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono font-bold focus:outline-none focus:border-emerald-500"
-              />
+          <div className="space-y-3 bg-slate-950 p-3.5 rounded-2xl border border-slate-800">
+            {/* Row 1: Voucher Number, Date, and Cost Center */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "رقم السند *" : "Voucher # *"}</label>
+                <input
+                  type="text"
+                  required
+                  value={voucherNumber}
+                  onChange={e => setVoucherNumber(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono font-bold focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "تاريخ السند *" : "Date *"}</label>
+                <input
+                  type="date"
+                  required
+                  value={voucherDate}
+                  onChange={e => setVoucherDate(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+
+              {/* Requirement 12 A: Cost Center Selection */}
+              <div>
+                <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "مركز التكلفة (تحليلي):" : "Cost Center:"}</label>
+                <SearchableSelect
+                  options={costCenterOptions}
+                  value={costCenterId}
+                  onChange={val => setCostCenterId(val)}
+                  placeholder={isAr ? "-- اختر مركز التكلفة --" : "-- Select Cost Center --"}
+                  searchPlaceholder={isAr ? "بحث بكود أو اسم مركز التكلفة..." : "Search cost centers..."}
+                  clearable={true}
+                />
+              </div>
             </div>
-            <div>
-              <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "تاريخ السند *" : "Date *"}</label>
-              <input
-                type="date"
-                required
-                value={voucherDate}
-                onChange={e => setVoucherDate(e.target.value)}
-                className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-emerald-500"
-              />
-            </div>
-            <div>
-              <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "اختيار العميل المسدد:" : "Customer:"}</label>
-              <select
-                value={customerId}
-                onChange={e => {
-                  setCustomerId(e.target.value);
-                  const c = customers.find(item => item.id === e.target.value);
-                  if (c) setPartyName(c.nameAr);
-                }}
-                className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-semibold focus:outline-none focus:border-emerald-500"
-              >
-                <option value="">{isAr ? "-- اختيار عميل --" : "-- Select Customer --"}</option>
-                {customers.map(c => (
-                  <option key={c.id} value={c.id}>{c.nameAr} ({formatCurrency(c.currentBalance, organization.currency, locale)})</option>
-                ))}
-              </select>
+
+            {/* Requirement 12 B: Beneficiary Type & Selectors */}
+            <div className="pt-2 border-t border-slate-900 space-y-2">
+              <div className="flex items-center gap-3">
+                <span className="text-slate-400 font-semibold">{isAr ? "نوع الجهة المسددة:" : "Party Type:"}</span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBeneficiaryType("customer");
+                      setAccountId("");
+                    }}
+                    className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                      beneficiaryType === "customer"
+                        ? "bg-emerald-600 text-white shadow"
+                        : "bg-slate-900 text-slate-400 hover:text-white"
+                    }`}
+                  >
+                    {isAr ? "عميل مسجل" : "Registered Customer"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBeneficiaryType("other");
+                      setCustomerId("");
+                    }}
+                    className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                      beneficiaryType === "other"
+                        ? "bg-emerald-600 text-white shadow"
+                        : "bg-slate-900 text-slate-400 hover:text-white"
+                    }`}
+                  >
+                    {isAr ? "جهة أخرى / حساب دائن" : "Other Entity / Creditor Account"}
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {beneficiaryType === "customer" ? (
+                  <div>
+                    <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "اختيار العميل المسدد:" : "Customer:"}</label>
+                    <SearchableSelect
+                      options={customerOptions}
+                      value={customerId}
+                      onChange={val => {
+                        setCustomerId(val);
+                        const c = customers.find(item => item.id === val);
+                        if (c) setPartyName(c.nameAr);
+                      }}
+                      placeholder={isAr ? "-- اختيار عميل --" : "-- Select Customer --"}
+                      searchPlaceholder={isAr ? "بحث بالاسم، الكود، أو الهاتف..." : "Search customers..."}
+                      clearable={true}
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "الحساب الدائن المقابل (دليل الحسابات):" : "Counter Account (COA):"}</label>
+                    <SearchableSelect
+                      options={accountOptions}
+                      value={accountId}
+                      onChange={val => {
+                        setAccountId(val);
+                        const a = accounts.find(item => item.id === val);
+                        if (a && !partyName) setPartyName(a.nameAr);
+                      }}
+                      placeholder={isAr ? "-- اختر الحساب المقابل --" : "-- Select Counter Account --"}
+                      searchPlaceholder={isAr ? "بحث بكود أو اسم الحساب..." : "Search accounts..."}
+                      clearable={true}
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "اسم المستلم منه (الجهة):" : "Received From (Party):"}</label>
+                  <input
+                    type="text"
+                    value={partyName}
+                    onChange={e => setPartyName(e.target.value)}
+                    placeholder={isAr ? "اسم العميل أو الجهة..." : "Party Name..."}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500 font-semibold"
+                  />
+                </div>
+              </div>
             </div>
 
             <div>
-              <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "اسم المستلم منه (الجهة):" : "Received From (Party):"}</label>
-              <input
-                type="text"
-                value={partyName}
-                onChange={e => setPartyName(e.target.value)}
-                placeholder={isAr ? "اسم العميل أو الجهة..." : "Party Name..."}
-                className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500 font-semibold"
-              />
-            </div>
-
-            <div className="sm:col-span-2">
               <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "البيان / ملاحظات السند:" : "Voucher Notes:"}</label>
               <input
                 type="text"
