@@ -12,6 +12,7 @@ import {
   FileText, CheckCircle2, AlertCircle, Clock, Trash2, Loader2,
   Percent, DollarSign, Tag, Receipt, Check, X, AlertTriangle
 } from "lucide-react";
+import SearchableSelect, { SearchableOption } from "@/components/ui/SearchableSelect";
 
 export default function SalesInvoicesPage() {
   const {
@@ -47,6 +48,40 @@ export default function SalesInvoicesPage() {
   const [paidAmount, setPaidAmount] = useState<number>(0);
   const [items, setItems] = useState<Omit<SalesInvoiceItem, "id">[]>([]);
   const [productSearchTerms, setProductSearchTerms] = useState<Record<number, string>>({});
+
+  // Searchable Select Options (Requirement 6)
+  const customerOptions = useMemo<SearchableOption[]>(() => {
+    return customers.map(c => ({
+      value: c.id,
+      label: c.nameAr,
+      code: c.code || (c.taxNumber ? `ضريبة: ${c.taxNumber}` : undefined),
+      subtitle: c.mobile || c.email || undefined,
+      badge: isAr ? "عميل" : "Customer",
+      badgeColor: "bg-blue-500/10 text-blue-400 border border-blue-500/20",
+    }));
+  }, [customers, isAr]);
+
+  const warehouseOptions = useMemo<SearchableOption[]>(() => {
+    return warehouses.map(w => ({
+      value: w.id,
+      label: w.nameAr,
+      code: w.code,
+      subtitle: isAr ? (w.isDefault ? "المستودع الافتراضي" : "مستودع فرعي") : (w.isDefault ? "Default" : "Secondary"),
+      badge: w.isDefault ? (isAr ? "افتراضي" : "Default") : undefined,
+      badgeColor: "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20",
+    }));
+  }, [warehouses, isAr]);
+
+  const productOptions = useMemo<SearchableOption[]>(() => {
+    return products.map(p => ({
+      value: p.id,
+      label: isAr ? p.nameAr : (p.nameEn || p.nameAr),
+      code: p.sku,
+      subtitle: `${p.sellingPrice} ${organization.currency}`,
+      badge: `${p.sellingPrice} ج.م`,
+      badgeColor: "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20",
+    }));
+  }, [products, organization.currency, isAr]);
 
   // Filter only standard sales invoices (exclude quotations)
   const invoicesList = useMemo(() => {
@@ -570,41 +605,38 @@ export default function SalesInvoicesPage() {
             </div>
           )}
 
-          {/* Customer & Warehouse Selection */}
+          {/* Customer & Warehouse Selection (Requirement 6: SearchableSelect) */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-bold text-slate-300 mb-1.5">
                 {isAr ? "العميل *" : "Customer *"}
               </label>
-              <select
-                required
+              <SearchableSelect
+                options={customerOptions}
                 value={customerId}
-                onChange={(e) => setCustomerId(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-emerald-500"
-              >
-                <option value="">{isAr ? "-- اختر العميل --" : "-- Select Customer --"}</option>
-                {customers.map(c => (
-                  <option key={c.id} value={c.id}>
-                    {c.nameAr} {c.taxNumber ? `(ضريبة: ${c.taxNumber})` : ""}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setCustomerId(val)}
+                placeholder={isAr ? "-- اختر العميل --" : "-- Select Customer --"}
+                searchPlaceholder={isAr ? "ابحث بالاسم، الكود، أو الضريبة..." : "Search customer..."}
+                isAr={isAr}
+                required={true}
+                clearable={false}
+              />
             </div>
 
             <div>
               <label className="block text-xs font-bold text-slate-300 mb-1.5">
                 {isAr ? "مستودع الصرف *" : "Warehouse *"}
               </label>
-              <select
-                required
+              <SearchableSelect
+                options={warehouseOptions}
                 value={warehouseId}
-                onChange={(e) => setWarehouseId(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-emerald-500"
-              >
-                {warehouses.map(w => (
-                  <option key={w.id} value={w.id}>{w.nameAr}</option>
-                ))}
-              </select>
+                onChange={(val) => setWarehouseId(val)}
+                placeholder={isAr ? "-- اختر المستودع --" : "-- Select Warehouse --"}
+                searchPlaceholder={isAr ? "ابحث باسم أو كود المستودع..." : "Search warehouse..."}
+                isAr={isAr}
+                required={true}
+                clearable={false}
+              />
             </div>
           </div>
 
@@ -678,19 +710,16 @@ export default function SalesInvoicesPage() {
                 items.map((item, idx) => (
                   <div key={idx} className="grid grid-cols-12 gap-2 items-center bg-slate-900/90 p-2.5 rounded-xl border border-slate-800 text-xs">
                     <div className="col-span-4">
-                      <select
-                        required
+                      <SearchableSelect
+                        options={productOptions}
                         value={item.productId}
-                        onChange={(e) => handleSelectProduct(idx, e.target.value)}
-                        className="w-full px-2.5 py-1.5 bg-slate-800 border border-slate-700 rounded-lg text-xs text-white focus:outline-none focus:border-emerald-500"
-                      >
-                        <option value="">{isAr ? "-- اختر الصنف --" : "-- Select Product --"}</option>
-                        {products.map(p => (
-                          <option key={p.id} value={p.id}>
-                            {p.sku} - {isAr ? p.nameAr : p.nameEn} ({p.sellingPrice} ج.م)
-                          </option>
-                        ))}
-                      </select>
+                        onChange={(val) => handleSelectProduct(idx, val)}
+                        placeholder={isAr ? "-- اختر الصنف --" : "-- Select Product --"}
+                        searchPlaceholder={isAr ? "ابحث باسم أو كود الصنف..." : "Search SKU or name..."}
+                        isAr={isAr}
+                        required={true}
+                        clearable={false}
+                      />
                     </div>
 
                     <div className="col-span-2">

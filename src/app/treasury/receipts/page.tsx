@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { CashReceipt } from "@/types/erp";
+import SearchableSelect, { SearchableOption } from "@/components/ui/SearchableSelect";
 
 export default function CashReceiptsPage() {
   const {
@@ -53,6 +54,51 @@ export default function CashReceiptsPage() {
       return matchesType && matchesQuery;
     });
   }, [accounts, accTypeFilter, accSearchQuery]);
+
+  // Searchable Options for Treasury, Customers, Suppliers, Accounts, and Cost Centers (Requirement 6)
+  const treasuryOptions = React.useMemo<SearchableOption[]>(() => {
+    return treasuryAccounts.map(t => ({
+      value: t.id,
+      label: isAr ? t.nameAr : t.nameEn,
+      code: t.code,
+      subtitle: `${isAr ? "الرصيد: " : "Balance: "} ${formatCurrency(t.balance, organization.currency, locale)}`
+    }));
+  }, [treasuryAccounts, isAr, organization.currency, locale]);
+
+  const customerOptions = React.useMemo<SearchableOption[]>(() => {
+    return customers.map(c => ({
+      value: c.id,
+      label: isAr ? c.nameAr : c.nameEn,
+      code: c.code,
+      subtitle: `${isAr ? "رصيد: " : "Bal: "} ${formatCurrency(c.currentBalance, organization.currency, locale)}`
+    }));
+  }, [customers, isAr, organization.currency, locale]);
+
+  const supplierOptions = React.useMemo<SearchableOption[]>(() => {
+    return suppliers.map(s => ({
+      value: s.id,
+      label: isAr ? s.nameAr : s.nameEn,
+      code: s.code
+    }));
+  }, [suppliers, isAr]);
+
+  const accountSelectOptions = React.useMemo<SearchableOption[]>(() => {
+    return filteredAccounts.map(a => ({
+      value: a.id,
+      label: isAr ? a.nameAr : a.nameEn,
+      code: a.code,
+      subtitle: a.type
+    }));
+  }, [filteredAccounts, isAr]);
+
+  const costCenterOptions = React.useMemo<SearchableOption[]>(() => {
+    return costCenters.map(cc => ({
+      value: cc.id,
+      label: isAr ? cc.nameAr : cc.nameEn,
+      code: cc.code,
+      subtitle: cc.costCenterType === "revenue" ? (isAr ? "إيرادي" : "Revenue") : (isAr ? "تكاليف" : "Expense")
+    }));
+  }, [costCenters, isAr]);
 
   // Print Modal
   const [printData, setPrintData] = useState<VoucherPrintData | null>(null);
@@ -480,18 +526,16 @@ export default function CashReceiptsPage() {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-slate-400 mb-1">{isAr ? "الخزينة المستلمة:" : "Target Treasury:"}</label>
-              <select
+              <SearchableSelect
+                options={treasuryOptions}
                 value={formData.treasuryAccountId}
-                onChange={e => setFormData({ ...formData, treasuryAccountId: e.target.value })}
-                className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-emerald-500"
+                onChange={val => setFormData({ ...formData, treasuryAccountId: val })}
+                placeholder={isAr ? "-- اختر الخزينة --" : "-- Select Treasury --"}
+                searchPlaceholder={isAr ? "بحث في الخزائن..." : "Search treasuries..."}
+                isAr={isAr}
                 required
-              >
-                {treasuryAccounts.map(t => (
-                  <option key={t.id} value={t.id}>
-                    {isAr ? t.nameAr : t.nameEn} ({formatCurrency(t.balance, organization.currency, locale)})
-                  </option>
-                ))}
-              </select>
+                clearable={false}
+              />
             </div>
             <div>
               <label className="block text-slate-400 mb-1">{isAr ? "المبلغ المقبوض:" : "Amount:"}</label>
@@ -552,51 +596,44 @@ export default function CashReceiptsPage() {
               {partyType === "customer" && (
                 <div>
                   <label className="block text-slate-400 mb-1">{isAr ? "اختيار العميل من الدليل:" : "Select Customer:"}</label>
-                  <select
+                  <SearchableSelect
+                    options={customerOptions}
                     value={formData.customerId}
-                    onChange={e => {
-                      const custId = e.target.value;
-                      const c = customers.find(item => item.id === custId);
+                    onChange={val => {
+                      const c = customers.find(item => item.id === val);
                       setFormData({
                         ...formData,
-                        customerId: custId,
+                        customerId: val,
                         receivedFrom: c ? (isAr ? c.nameAr : c.nameEn) : formData.receivedFrom
                       });
                     }}
-                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-emerald-500"
-                  >
-                    <option value="">{isAr ? "-- اختيار عميل --" : "-- Select Customer --"}</option>
-                    {customers.map(c => (
-                      <option key={c.id} value={c.id}>
-                        {isAr ? c.nameAr : c.nameEn} ({isAr ? "رصيد:" : "Bal:"} {formatCurrency(c.currentBalance, organization.currency, locale)})
-                      </option>
-                    ))}
-                  </select>
+                    placeholder={isAr ? "-- اختيار عميل --" : "-- Select Customer --"}
+                    searchPlaceholder={isAr ? "بحث بكود أو اسم العميل..." : "Search customers..."}
+                    isAr={isAr}
+                    clearable
+                  />
                 </div>
               )}
 
               {partyType === "supplier" && (
                 <div>
                   <label className="block text-slate-400 mb-1">{isAr ? "اختيار المورد (مستردات نقدية):" : "Select Supplier:"}</label>
-                  <select
-                    onChange={e => {
-                      const suppId = e.target.value;
-                      const s = suppliers.find(item => item.id === suppId);
+                  <SearchableSelect
+                    options={supplierOptions}
+                    value={formData.customerId}
+                    onChange={val => {
+                      const s = suppliers.find(item => item.id === val);
                       setFormData({
                         ...formData,
                         customerId: "",
                         receivedFrom: s ? (isAr ? s.nameAr : s.nameEn) : formData.receivedFrom
                       });
                     }}
-                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-emerald-500"
-                  >
-                    <option value="">{isAr ? "-- اختيار مورد --" : "-- Select Supplier --"}</option>
-                    {suppliers.map(s => (
-                      <option key={s.id} value={s.id}>
-                        {isAr ? s.nameAr : s.nameEn}
-                      </option>
-                    ))}
-                  </select>
+                    placeholder={isAr ? "-- اختيار مورد --" : "-- Select Supplier --"}
+                    searchPlaceholder={isAr ? "بحث بكود أو اسم المورد..." : "Search suppliers..."}
+                    isAr={isAr}
+                    clearable
+                  />
                 </div>
               )}
 
@@ -652,35 +689,30 @@ export default function CashReceiptsPage() {
               />
             </div>
 
-            <select
+            <SearchableSelect
+              options={accountSelectOptions}
               value={formData.creditAccountId}
-              onChange={e => setFormData({ ...formData, creditAccountId: e.target.value })}
-              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-emerald-500"
+              onChange={val => setFormData({ ...formData, creditAccountId: val })}
+              placeholder={isAr ? "-- اختر الحساب من الدليل --" : "-- Select Account --"}
+              searchPlaceholder={isAr ? "بحث بكود أو اسم الحساب..." : "Search accounts..."}
+              isAr={isAr}
               required
-            >
-              {filteredAccounts.map(a => (
-                <option key={a.id} value={a.id}>
-                  {a.code} - {isAr ? a.nameAr : a.nameEn} ({a.type})
-                </option>
-              ))}
-            </select>
+              clearable={false}
+            />
           </div>
 
           <div className="grid grid-cols-1 gap-3">
             <div>
               <label className="block text-slate-400 mb-1">{isAr ? "مركز التكلفة / المشروع (اختياري):" : "Cost Center (Optional):"}</label>
-              <select
+              <SearchableSelect
+                options={costCenterOptions}
                 value={formData.costCenterId}
-                onChange={e => setFormData({ ...formData, costCenterId: e.target.value })}
-                className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-emerald-500"
-              >
-                <option value="">{isAr ? "-- بدون مركز تكلفة --" : "-- None --"}</option>
-                {costCenters.map(cc => (
-                  <option key={cc.id} value={cc.id}>
-                    {cc.code} - {isAr ? cc.nameAr : cc.nameEn} ({cc.costCenterType === "revenue" ? (isAr ? "إيرادي" : "Revenue") : (isAr ? "تكاليف" : "Expense")})
-                  </option>
-                ))}
-              </select>
+                onChange={val => setFormData({ ...formData, costCenterId: val })}
+                placeholder={isAr ? "-- بدون مركز تكلفة --" : "-- None --"}
+                searchPlaceholder={isAr ? "بحث بكود أو اسم مركز التكلفة..." : "Search cost centers..."}
+                isAr={isAr}
+                clearable
+              />
             </div>
           </div>
 

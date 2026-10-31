@@ -4705,10 +4705,37 @@ export async function POST(request: Request) {
             if (dbAsset) existing = { ...dbAsset, ...existing, asset_type: dbAsset.asset_type || existing.asset_type };
           } catch (_) {}
         }
+        if (!existing.id || !existing.asset_type) {
+          try {
+            const { data: auditRow } = await supabaseAdmin
+              .from("audit_logs")
+              .select("details")
+              .eq("entity_type", "fixed_asset_record")
+              .eq("entity_id", validId)
+              .order("created_at", { ascending: false })
+              .limit(1)
+              .maybeSingle();
+            if (auditRow?.details) {
+              const parsed = JSON.parse(auditRow.details);
+              if (parsed) {
+                existing = { ...parsed, ...existing, asset_type: parsed.asset_type || existing.asset_type };
+              }
+            }
+          } catch (_) {}
+        }
 
-        const resolvedAssetType = assetType !== undefined 
-          ? (assetType === "opening" ? "opening" : "purchased")
-          : (existing.asset_type || existing.assetType || "purchased");
+        // Strict preservation: Opening asset never automatically degrades to purchased (Requirement 1)
+        const isExistingOpening = existing.asset_type === "opening" || existing.assetType === "opening" || (typeof existing.code === "string" && existing.code.startsWith("AST-OP"));
+        let resolvedAssetType: "opening" | "purchased" = "purchased";
+        if (assetType === "opening") {
+          resolvedAssetType = "opening";
+        } else if (assetType === "purchased") {
+          resolvedAssetType = "purchased";
+        } else if (isExistingOpening) {
+          resolvedAssetType = "opening";
+        } else {
+          resolvedAssetType = (existing.asset_type || existing.assetType || "purchased") === "opening" ? "opening" : "purchased";
+        }
 
         const updatedRecord = {
           ...existing,

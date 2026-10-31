@@ -9,6 +9,7 @@ import { exportTableToExcel } from "@/lib/excel-export";
 import Modal from "@/components/ui/Modal";
 import TableSkeleton from "@/components/ui/TableSkeleton";
 import { ReportPrintHeader } from "@/components/ui/ReportPrintHeader";
+import SearchableSelect, { SearchableOption } from "@/components/ui/SearchableSelect";
 import {
   Building,
   Building2,
@@ -284,35 +285,39 @@ export default function FixedAssetDepreciationPage() {
     };
   }, [fixedAssets, calculatedAssets]);
 
-  // Filtered lists with Asset Code treated as primary identifier (Section 10)
+  // Filtered lists with Asset Code treated as primary identifier (Requirement 3: Natural sort ascending)
   const purchasedAssetsList = useMemo(() => {
-    return calculatedAssets.filter(a => {
-      if (a.assetType === "opening") return false;
-      if (statusFilter !== "all" && a.status !== statusFilter) return false;
-      if (searchQuery) {
-        const q = searchQuery.toLowerCase();
-        const matchCode = (a.code || "").toLowerCase().includes(q);
-        const matchName = a.name.toLowerCase().includes(q);
-        const matchAcc = (a.mainAccount?.nameAr || "").toLowerCase().includes(q) || (a.mainAccount?.code || "").includes(q);
-        if (!matchCode && !matchName && !matchAcc) return false;
-      }
-      return true;
-    });
+    return calculatedAssets
+      .filter(a => {
+        if (a.assetType === "opening") return false;
+        if (statusFilter !== "all" && a.status !== statusFilter) return false;
+        if (searchQuery) {
+          const q = searchQuery.toLowerCase();
+          const matchCode = (a.code || "").toLowerCase().includes(q);
+          const matchName = a.name.toLowerCase().includes(q);
+          const matchAcc = (a.mainAccount?.nameAr || "").toLowerCase().includes(q) || (a.mainAccount?.code || "").includes(q);
+          if (!matchCode && !matchName && !matchAcc) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => (a.code || "").localeCompare(b.code || "", undefined, { numeric: true, sensitivity: "base" }));
   }, [calculatedAssets, statusFilter, searchQuery]);
 
   const openingAssetsList = useMemo(() => {
-    return calculatedAssets.filter(a => {
-      if (a.assetType !== "opening") return false;
-      if (statusFilter !== "all" && a.status !== statusFilter) return false;
-      if (searchQuery) {
-        const q = searchQuery.toLowerCase();
-        const matchCode = (a.code || "").toLowerCase().includes(q);
-        const matchName = a.name.toLowerCase().includes(q);
-        const matchAcc = (a.mainAccount?.nameAr || "").toLowerCase().includes(q) || (a.mainAccount?.code || "").includes(q);
-        if (!matchCode && !matchName && !matchAcc) return false;
-      }
-      return true;
-    });
+    return calculatedAssets
+      .filter(a => {
+        if (a.assetType !== "opening") return false;
+        if (statusFilter !== "all" && a.status !== statusFilter) return false;
+        if (searchQuery) {
+          const q = searchQuery.toLowerCase();
+          const matchCode = (a.code || "").toLowerCase().includes(q);
+          const matchName = a.name.toLowerCase().includes(q);
+          const matchAcc = (a.mainAccount?.nameAr || "").toLowerCase().includes(q) || (a.mainAccount?.code || "").includes(q);
+          if (!matchCode && !matchName && !matchAcc) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => (a.code || "").localeCompare(b.code || "", undefined, { numeric: true, sensitivity: "base" }));
   }, [calculatedAssets, statusFilter, searchQuery]);
 
   // Report Rows Calculation with Asset Code (Section 10)
@@ -614,6 +619,29 @@ export default function FixedAssetDepreciationPage() {
     );
   };
 
+  // Reusable SearchableSelect Options for Cost Centers & Accounts (Requirement 6)
+  const costCenterOptions = useMemo<SearchableOption[]>(() => {
+    return costCenters.map(cc => {
+      const isAsset = assetCostCenters.some(a => a.id === cc.id);
+      return {
+        value: cc.id,
+        label: isAr ? cc.nameAr : (cc.nameEn || cc.nameAr),
+        code: cc.code,
+        badge: isAsset ? (isAr ? "مركز أصل ثابت" : "Asset CC") : undefined,
+        badgeColor: isAsset ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30" : undefined,
+      };
+    });
+  }, [costCenters, assetCostCenters, isAr]);
+
+  const accountOptions = useMemo<SearchableOption[]>(() => {
+    return fixedAssetAccounts.map(acc => ({
+      value: acc.id,
+      label: isAr ? acc.nameAr : (acc.nameEn || acc.nameAr),
+      code: acc.code,
+      subtitle: acc.type
+    }));
+  }, [fixedAssetAccounts, isAr]);
+
   // -------------------------------------------------------------
   // Form Submit Handler (Sections 3 & 5)
   // -------------------------------------------------------------
@@ -651,14 +679,18 @@ export default function FixedAssetDepreciationPage() {
 
     try {
       if (editingAsset) {
+        // Strict preservation: Editing an opening asset must never convert it into a purchased asset (Requirement 1)
+        const isOpening = editingAsset.assetType === "opening" || type === "opening" || (editingAsset.code && editingAsset.code.startsWith("AST-OP"));
+        const finalAssetType: FixedAssetType = isOpening ? "opening" : (editingAsset.assetType || type);
+
         await updateFixedAsset(editingAsset.id, {
           code: formCode.trim(),
           name: formName.trim(),
-          assetType: editingAsset.assetType || type,
+          assetType: finalAssetType,
           accountId: formAccountId || undefined,
           purchaseValue: pVal,
           beginningDepreciation: bDep,
-          purchaseDate: type === "opening" ? defaultFiscalStart : formPurchaseDate,
+          purchaseDate: finalAssetType === "opening" ? defaultFiscalStart : formPurchaseDate,
           depreciationRate: rate,
           status: formStatus,
           costCenterId: formCostCenterId || undefined,
@@ -1606,31 +1638,15 @@ export default function FixedAssetDepreciationPage() {
                   {isAr ? "تحميل اسم الأصل وكوده تلقائياً من مراكز تكلفة الأصول" : "Auto-populate Asset Name & Code from Cost Centers"}
                 </span>
               </label>
-              <select
+              <SearchableSelect
+                options={costCenterOptions}
                 value={formCostCenterId}
-                onChange={e => handleSelectCostCenterAsset(e.target.value)}
-                className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-semibold text-xs focus:outline-none focus:border-emerald-500"
-              >
-                <option value="">{isAr ? "-- اختر الأصل من مراكز التكلفة للتحميل التلقائي --" : "-- Select from Cost Centers --"}</option>
-                {assetCostCenters.length > 0 && (
-                  <optgroup label={isAr ? "مراكز تكلفة الأصول الثابتة" : "Fixed Asset Cost Centers"}>
-                    {assetCostCenters.map(cc => (
-                      <option key={cc.id} value={cc.id}>
-                        [{cc.code}] {cc.nameAr} {cc.nameEn ? `(${cc.nameEn})` : ""}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-                {costCenters.filter(cc => !assetCostCenters.some(a => a.id === cc.id)).length > 0 && (
-                  <optgroup label={isAr ? "باقي مراكز التكلفة" : "Other Cost Centers"}>
-                    {costCenters.filter(cc => !assetCostCenters.some(a => a.id === cc.id)).map(cc => (
-                      <option key={cc.id} value={cc.id}>
-                        [{cc.code}] {cc.nameAr} {cc.nameEn ? `(${cc.nameEn})` : ""}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-              </select>
+                onChange={val => handleSelectCostCenterAsset(val)}
+                placeholder={isAr ? "-- اختر الأصل من مراكز التكلفة للتحميل التلقائي --" : "-- Select from Cost Centers --"}
+                searchPlaceholder={isAr ? "بحث بكود أو اسم مركز التكلفة..." : "Search cost centers..."}
+                isAr={isAr}
+                clearable
+              />
             </div>
 
             {/* FIELD 1: Main Asset Account (Must be selected first) */}
@@ -1639,18 +1655,16 @@ export default function FixedAssetDepreciationPage() {
                 <span className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-[10px]">1</span>
                 {isAr ? "الحساب الرئيسي للأصل (شجرة الحسابات) *" : "Main Asset Account (Chart of Accounts) *"}
               </label>
-              <select
-                required
+              <SearchableSelect
+                options={accountOptions}
                 value={formAccountId}
-                onChange={e => handleAccountChange(e.target.value)}
-                className="w-full bg-slate-950 border border-emerald-500/40 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500 font-semibold"
-              >
-                {fixedAssetAccounts.map(acc => (
-                  <option key={acc.id} value={acc.id}>
-                    [{acc.code}] {acc.nameAr} {acc.nameEn ? `(${acc.nameEn})` : ""}
-                  </option>
-                ))}
-              </select>
+                onChange={val => handleAccountChange(val)}
+                placeholder={isAr ? "-- اختر الحساب الرئيسي للأصل --" : "-- Select Main Account --"}
+                searchPlaceholder={isAr ? "بحث بكود أو اسم الحساب..." : "Search accounts..."}
+                isAr={isAr}
+                required
+                clearable={false}
+              />
               <span className="text-[10px] text-slate-500 block">
                 {isAr
                   ? "اختر الحساب الرئيسي أولاً (مباني، سيارات، آلات ومعدات، أثاث، حاسبات) لتطبيق قواعد الإهلاك واسترجاع الحركات"
@@ -1891,31 +1905,15 @@ export default function FixedAssetDepreciationPage() {
                   {isAr ? "تحميل اسم الأصل وكوده تلقائياً من مراكز تكلفة الأصول" : "Auto-populate Asset Name & Code from Cost Centers"}
                 </span>
               </label>
-              <select
+              <SearchableSelect
+                options={costCenterOptions}
                 value={formCostCenterId}
-                onChange={e => handleSelectCostCenterAsset(e.target.value)}
-                className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-semibold text-xs focus:outline-none focus:border-blue-500"
-              >
-                <option value="">{isAr ? "-- اختر الأصل من مراكز التكلفة للتحميل التلقائي --" : "-- Select from Cost Centers --"}</option>
-                {assetCostCenters.length > 0 && (
-                  <optgroup label={isAr ? "مراكز تكلفة الأصول الثابتة" : "Fixed Asset Cost Centers"}>
-                    {assetCostCenters.map(cc => (
-                      <option key={cc.id} value={cc.id}>
-                        [{cc.code}] {cc.nameAr} {cc.nameEn ? `(${cc.nameEn})` : ""}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-                {costCenters.filter(cc => !assetCostCenters.some(a => a.id === cc.id)).length > 0 && (
-                  <optgroup label={isAr ? "باقي مراكز التكلفة" : "Other Cost Centers"}>
-                    {costCenters.filter(cc => !assetCostCenters.some(a => a.id === cc.id)).map(cc => (
-                      <option key={cc.id} value={cc.id}>
-                        [{cc.code}] {cc.nameAr} {cc.nameEn ? `(${cc.nameEn})` : ""}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-              </select>
+                onChange={val => handleSelectCostCenterAsset(val)}
+                placeholder={isAr ? "-- اختر الأصل من مراكز التكلفة للتحميل التلقائي --" : "-- Select from Cost Centers --"}
+                searchPlaceholder={isAr ? "بحث بكود أو اسم مركز التكلفة..." : "Search cost centers..."}
+                isAr={isAr}
+                clearable
+              />
             </div>
 
             {/* FIELD 1: Main Asset Account */}
@@ -1924,18 +1922,16 @@ export default function FixedAssetDepreciationPage() {
                 <span className="w-5 h-5 rounded-full bg-blue-500/20 text-blue-400 flex items-center justify-center text-[10px]">1</span>
                 {isAr ? "الحساب الرئيسي للأصل (شجرة الحسابات) *" : "Main Asset Account (Chart of Accounts) *"}
               </label>
-              <select
-                required
+              <SearchableSelect
+                options={accountOptions}
                 value={formAccountId}
-                onChange={e => handleAccountChange(e.target.value)}
-                className="w-full bg-slate-950 border border-blue-500/40 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-blue-500 font-semibold"
-              >
-                {fixedAssetAccounts.map(acc => (
-                  <option key={acc.id} value={acc.id}>
-                    [{acc.code}] {acc.nameAr} {acc.nameEn ? `(${acc.nameEn})` : ""}
-                  </option>
-                ))}
-              </select>
+                onChange={val => handleAccountChange(val)}
+                placeholder={isAr ? "-- اختر الحساب الرئيسي للأصل --" : "-- Select Main Account --"}
+                searchPlaceholder={isAr ? "بحث بكود أو اسم الحساب..." : "Search accounts..."}
+                isAr={isAr}
+                required
+                clearable={false}
+              />
             </div>
 
             {/* Discovered opening candidate suggestions */}

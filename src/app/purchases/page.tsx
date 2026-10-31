@@ -11,6 +11,7 @@ import {
   CheckCircle2, Trash2, Building2, FileText, Calendar, User,
   Package, AlertCircle, Loader2, DollarSign, Tag, AlertTriangle
 } from "lucide-react";
+import SearchableSelect, { SearchableOption } from "@/components/ui/SearchableSelect";
 
 export default function PurchasesPage() {
   const {
@@ -46,6 +47,40 @@ export default function PurchasesPage() {
   const [status, setStatus] = useState<InvoiceStatus>("unpaid");
   const [paidAmount, setPaidAmount] = useState<number>(0);
   const [items, setItems] = useState<Omit<PurchaseInvoiceItem, "id">[]>([]);
+
+  // Searchable Select Options (Requirement 6)
+  const supplierOptions = useMemo<SearchableOption[]>(() => {
+    return suppliers.map(s => ({
+      value: s.id,
+      label: s.nameAr,
+      code: s.code || (s.taxNumber ? `ضريبة: ${s.taxNumber}` : undefined),
+      subtitle: s.mobile || s.email || undefined,
+      badge: isAr ? "مورد" : "Supplier",
+      badgeColor: "bg-purple-500/10 text-purple-400 border border-purple-500/20",
+    }));
+  }, [suppliers, isAr]);
+
+  const warehouseOptions = useMemo<SearchableOption[]>(() => {
+    return warehouses.map(w => ({
+      value: w.id,
+      label: w.nameAr,
+      code: w.code,
+      subtitle: isAr ? (w.isDefault ? "المستودع الافتراضي" : "مستودع فرعي") : (w.isDefault ? "Default" : "Secondary"),
+      badge: w.isDefault ? (isAr ? "افتراضي" : "Default") : undefined,
+      badgeColor: "bg-sky-500/10 text-sky-400 border border-sky-500/20",
+    }));
+  }, [warehouses, isAr]);
+
+  const productOptions = useMemo<SearchableOption[]>(() => {
+    return products.map(p => ({
+      value: p.id,
+      label: isAr ? p.nameAr : (p.nameEn || p.nameAr),
+      code: p.sku,
+      subtitle: `${p.costPrice} ${organization.currency}`,
+      badge: `${p.costPrice} ج.م`,
+      badgeColor: "bg-sky-500/10 text-sky-400 border border-sky-500/20",
+    }));
+  }, [products, organization.currency, isAr]);
 
   // Filter only standard purchase invoices (exclude purchase orders)
   const invoicesList = useMemo(() => {
@@ -563,35 +598,32 @@ export default function PurchasesPage() {
               <label className="block text-xs font-bold text-slate-300 mb-1.5">
                 {isAr ? "المورد *" : "Supplier *"}
               </label>
-              <select
-                required
+              <SearchableSelect
+                options={supplierOptions}
                 value={supplierId}
-                onChange={(e) => setSupplierId(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-sky-500"
-              >
-                <option value="">{isAr ? "-- اختر المورد --" : "-- Select Supplier --"}</option>
-                {suppliers.map(s => (
-                  <option key={s.id} value={s.id}>
-                    {s.nameAr} {s.taxNumber ? `(ضريبة: ${s.taxNumber})` : ""}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setSupplierId(val)}
+                placeholder={isAr ? "-- اختر المورد --" : "-- Select Supplier --"}
+                searchPlaceholder={isAr ? "ابحث بالاسم، الكود، أو الضريبة..." : "Search supplier..."}
+                isAr={isAr}
+                required={true}
+                clearable={false}
+              />
             </div>
 
             <div>
               <label className="block text-xs font-bold text-slate-300 mb-1.5">
                 {isAr ? "مستودع الاستلام *" : "Warehouse *"}
               </label>
-              <select
-                required
+              <SearchableSelect
+                options={warehouseOptions}
                 value={warehouseId}
-                onChange={(e) => setWarehouseId(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-sky-500"
-              >
-                {warehouses.map(w => (
-                  <option key={w.id} value={w.id}>{w.nameAr}</option>
-                ))}
-              </select>
+                onChange={(val) => setWarehouseId(val)}
+                placeholder={isAr ? "-- اختر المستودع --" : "-- Select Warehouse --"}
+                searchPlaceholder={isAr ? "ابحث باسم أو كود المستودع..." : "Search warehouse..."}
+                isAr={isAr}
+                required={true}
+                clearable={false}
+              />
             </div>
 
             <div>
@@ -677,19 +709,16 @@ export default function PurchasesPage() {
                 items.map((item, idx) => (
                   <div key={idx} className="grid grid-cols-12 gap-2 items-center bg-slate-900/90 p-2.5 rounded-xl border border-slate-800 text-xs">
                     <div className="col-span-4">
-                      <select
-                        required
+                      <SearchableSelect
+                        options={productOptions}
                         value={item.productId}
-                        onChange={(e) => handleSelectProduct(idx, e.target.value)}
-                        className="w-full px-2.5 py-1.5 bg-slate-800 border border-slate-700 rounded-lg text-xs text-white focus:outline-none focus:border-sky-500"
-                      >
-                        <option value="">{isAr ? "-- اختر الصنف --" : "-- Select Product --"}</option>
-                        {products.map(p => (
-                          <option key={p.id} value={p.id}>
-                            {p.sku} - {isAr ? p.nameAr : p.nameEn} (تكلفة: {p.costPrice} ج.م)
-                          </option>
-                        ))}
-                      </select>
+                        onChange={(val) => handleSelectProduct(idx, val)}
+                        placeholder={isAr ? "-- اختر الصنف --" : "-- Select Product --"}
+                        searchPlaceholder={isAr ? "ابحث باسم أو كود الصنف..." : "Search SKU or name..."}
+                        isAr={isAr}
+                        required={true}
+                        clearable={false}
+                      />
                     </div>
 
                     <div className="col-span-2">

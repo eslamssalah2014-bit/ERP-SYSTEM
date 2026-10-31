@@ -15,6 +15,7 @@ import {
   FileSpreadsheet, Sparkles, Truck, Monitor, Armchair, Wrench,
   Landmark, ArrowRight, BookOpen, Layers
 } from "lucide-react";
+import SearchableSelect, { SearchableOption } from "@/components/ui/SearchableSelect";
 
 export default function FixedAssetsRegisterPage() {
   const {
@@ -114,6 +115,32 @@ export default function FixedAssetsRegisterPage() {
     });
   }, [costCenters]);
 
+  // Searchable Select Options for Form (Requirement 6)
+  const accountSelectOptions = useMemo<SearchableOption[]>(() => {
+    return fixedAssetAccounts.map(acc => ({
+      value: acc.id,
+      label: isAr ? acc.nameAr : (acc.nameEn || acc.nameAr),
+      code: acc.code,
+      subtitle: `${isAr ? "المستوى" : "Level"} ${acc.level}`,
+      badge: isAr ? "حساب أصل" : "Asset GL",
+      badgeColor: "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
+    }));
+  }, [fixedAssetAccounts, isAr]);
+
+  const costCenterSelectOptions = useMemo<SearchableOption[]>(() => {
+    return costCenters.map(cc => {
+      const isAsset = assetCostCenters.some(a => a.id === cc.id);
+      return {
+        value: cc.id,
+        label: isAr ? cc.nameAr : (cc.nameEn || cc.nameAr),
+        code: cc.code,
+        subtitle: isAsset ? (isAr ? "مركز تكلفة أصل ثابت" : "Fixed Asset CC") : (isAr ? "مركز تكلفة تشغيلي" : "Operational CC"),
+        badge: isAsset ? (isAr ? "أصل" : "Asset") : undefined,
+        badgeColor: isAsset ? "bg-amber-500/10 text-amber-400 border border-amber-500/20" : undefined
+      };
+    });
+  }, [costCenters, assetCostCenters, isAr]);
+
   // Asset type icons helper
   const getAssetIcon = (accCode?: string, name?: string) => {
     const text = (accCode || "") + " " + (name || "");
@@ -125,42 +152,46 @@ export default function FixedAssetsRegisterPage() {
     return <Landmark className="w-4 h-4 text-cyan-400" />;
   };
 
-  // Asset Master Data Calculations
+  // Asset Master Data Calculations (Requirement 3: Natural sort by Asset Code ascending)
   const assetMasterRows = useMemo(() => {
-    return fixedAssets.map(asset => {
-      const parentAcc = accounts.find(a => a.id === asset.accountId);
-      const calc = computeAssetDepreciation(asset, todayStr);
-      const currentBookValue = calc.currentAssetValue;
-      const currentDeprec = calc.currentPeriodDepreciation;
-      const totalAccumDeprec = calc.accumulatedDepreciation;
+    return fixedAssets
+      .map(asset => {
+        const parentAcc = accounts.find(a => a.id === asset.accountId);
+        const calc = computeAssetDepreciation(asset, todayStr);
+        const currentBookValue = calc.currentAssetValue;
+        const currentDeprec = calc.currentPeriodDepreciation;
+        const totalAccumDeprec = calc.accumulatedDepreciation;
 
-      return {
-        ...asset,
-        accountCode: parentAcc?.code || "",
-        accountNameAr: parentAcc?.nameAr || "",
-        accountNameEn: parentAcc?.nameEn || "",
-        openingAssetValue: calc.openingAssetValue,
-        currentDepreciation: currentDeprec,
-        accumulatedDepreciation: totalAccumDeprec,
-        currentBookValue: currentBookValue,
-      };
-    });
+        return {
+          ...asset,
+          accountCode: parentAcc?.code || "",
+          accountNameAr: parentAcc?.nameAr || "",
+          accountNameEn: parentAcc?.nameEn || "",
+          openingAssetValue: calc.openingAssetValue,
+          currentDepreciation: currentDeprec,
+          accumulatedDepreciation: totalAccumDeprec,
+          currentBookValue: currentBookValue,
+        };
+      })
+      .sort((a, b) => (a.code || "").localeCompare(b.code || "", undefined, { numeric: true, sensitivity: "base" }));
   }, [fixedAssets, accounts, todayStr]);
 
-  // Filtered Assets for Master Register
+  // Filtered Assets for Master Register (Requirement 3: Natural sort by Asset Code ascending)
   const filteredMasterAssets = useMemo(() => {
-    return assetMasterRows.filter(a => {
-      if (statusFilter !== "all" && a.status !== statusFilter) return false;
-      if (accountFilter !== "all" && a.accountId !== accountFilter) return false;
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase().trim();
-        const matchCode = a.code?.toLowerCase().includes(q);
-        const matchName = a.name?.toLowerCase().includes(q);
-        const matchAcc = a.accountNameAr?.toLowerCase().includes(q) || a.accountCode?.includes(q);
-        if (!matchCode && !matchName && !matchAcc) return false;
-      }
-      return true;
-    });
+    return assetMasterRows
+      .filter(a => {
+        if (statusFilter !== "all" && a.status !== statusFilter) return false;
+        if (accountFilter !== "all" && a.accountId !== accountFilter) return false;
+        if (searchQuery.trim()) {
+          const q = searchQuery.toLowerCase().trim();
+          const matchCode = a.code?.toLowerCase().includes(q);
+          const matchName = a.name?.toLowerCase().includes(q);
+          const matchAcc = a.accountNameAr?.toLowerCase().includes(q) || a.accountCode?.includes(q);
+          if (!matchCode && !matchName && !matchAcc) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => (a.code || "").localeCompare(b.code || "", undefined, { numeric: true, sensitivity: "base" }));
   }, [assetMasterRows, statusFilter, accountFilter, searchQuery]);
 
   // Asset Balances Report Rows (Requirement 3: Natural sort by Asset Code ascending; Requirement 2: Opening Asset Value)
@@ -320,12 +351,21 @@ export default function FixedAssetsRegisterPage() {
 
     setIsSubmitting(true);
     try {
+      // Strict preservation: Opening asset never automatically degrades to purchased (Requirement 1)
+      const isOpening = Boolean(
+        editingAsset && (
+          editingAsset.assetType === "opening" ||
+          (editingAsset.code && editingAsset.code.startsWith("AST-OP"))
+        )
+      );
+      const resolvedType: FixedAssetType = isOpening ? "opening" : (editingAsset?.assetType || "purchased");
+
       const assetData = {
         organizationId: organization.id,
         branchId: activeBranchId,
         code: formCode.trim(),
         name: formName.trim(),
-        assetType: (editingAsset ? (editingAsset.assetType || "purchased") : "purchased") as FixedAssetType,
+        assetType: resolvedType,
         accountId: formAccountId,
         purchaseDate: formPurchaseDate,
         purchaseValue: Number(formPurchaseValue) || 0,
@@ -763,7 +803,7 @@ export default function FixedAssetsRegisterPage() {
                 {formError}
               </div>
             )}
-            {/* Requirement 11: Auto-populate from Cost Centers */}
+            {/* Requirement 6 & 11: Auto-populate from Cost Centers using SearchableSelect */}
             <div className="p-3 bg-slate-950/80 rounded-2xl border border-emerald-500/40">
               <label className="text-xs text-emerald-400 block mb-1 font-bold flex items-center justify-between">
                 <span className="flex items-center gap-1.5">
@@ -774,31 +814,15 @@ export default function FixedAssetsRegisterPage() {
                   {isAr ? "تحميل اسم الأصل وكوده تلقائياً" : "Auto-populate Asset Name & Code"}
                 </span>
               </label>
-              <select
+              <SearchableSelect
+                options={costCenterSelectOptions}
                 value={formCostCenterId}
-                onChange={(e) => handleSelectCostCenter(e.target.value)}
-                className="w-full bg-slate-900 border border-slate-700 text-xs text-white px-3 py-2 rounded-xl focus:border-emerald-500 font-semibold"
-              >
-                <option value="">{isAr ? "-- اختر الأصل من مراكز التكلفة للتحميل التلقائي --" : "-- Select from Cost Centers --"}</option>
-                {assetCostCenters.length > 0 && (
-                  <optgroup label={isAr ? "مراكز تكلفة الأصول الثابتة" : "Fixed Asset Cost Centers"}>
-                    {assetCostCenters.map(cc => (
-                      <option key={cc.id} value={cc.id}>
-                        [{cc.code}] {cc.nameAr} {cc.nameEn ? `(${cc.nameEn})` : ""}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-                {costCenters.filter(cc => !assetCostCenters.some(a => a.id === cc.id)).length > 0 && (
-                  <optgroup label={isAr ? "باقي مراكز التكلفة" : "Other Cost Centers"}>
-                    {costCenters.filter(cc => !assetCostCenters.some(a => a.id === cc.id)).map(cc => (
-                      <option key={cc.id} value={cc.id}>
-                        [{cc.code}] {cc.nameAr} {cc.nameEn ? `(${cc.nameEn})` : ""}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-              </select>
+                onChange={(val) => handleSelectCostCenter(val)}
+                placeholder={isAr ? "-- اختر الأصل من مراكز التكلفة للتحميل التلقائي --" : "-- Select from Cost Centers --"}
+                searchPlaceholder={isAr ? "ابحث بالاسم أو الكود..." : "Search by code or name..."}
+                isAr={isAr}
+                clearable={true}
+              />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -834,24 +858,21 @@ export default function FixedAssetsRegisterPage() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {/* Main Asset Account */}
+              {/* Main Asset Account (Requirement 6) */}
               <div>
                 <label className="text-xs text-slate-400 block mb-1 font-bold">
                   {isAr ? "الحساب الرئيسي للأصل *" : "Main Asset Account *"}
                 </label>
-                <select
-                  required
+                <SearchableSelect
+                  options={accountSelectOptions}
                   value={formAccountId}
-                  onChange={(e) => setFormAccountId(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 text-xs text-white px-3 py-2 rounded-xl focus:border-emerald-500"
-                >
-                  <option value="">{isAr ? "-- اختر الحساب من شجرة الحسابات --" : "-- Select Account --"}</option>
-                  {fixedAssetAccounts.map(acc => (
-                    <option key={acc.id} value={acc.id}>
-                      {acc.code} - {acc.nameAr}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(val) => setFormAccountId(val)}
+                  placeholder={isAr ? "-- اختر الحساب من شجرة الحسابات --" : "-- Select Account --"}
+                  searchPlaceholder={isAr ? "ابحث بكود أو اسم الحساب..." : "Search account by code or name..."}
+                  isAr={isAr}
+                  required={true}
+                  clearable={false}
+                />
               </div>
 
               {/* Purchase Date */}
