@@ -1450,11 +1450,14 @@ export async function GET() {
       mapUser(u, localUserPermissions[u.id] || [])
     ).filter(Boolean);
 
-    // Build warehouse stock map per product
+    // Report 18 Item 5: Build warehouse stock map per product directly from stock_movements (Kardex source of truth)
+    // so that top of Stock Card, bottom of Stock Card, Inventory list, and Reports match 100%.
     const stockMap: { [productId: string]: { [whId: string]: number } } = {};
-    (warehouseStockRes.data || []).forEach((row: any) => {
-      if (!stockMap[row.product_id]) stockMap[row.product_id] = {};
-      stockMap[row.product_id][row.warehouse_id] = Number(row.quantity) || 0;
+    (stockMovementsRes.data || []).forEach((mov: any) => {
+      if (!mov.product_id) return;
+      const whId = mov.warehouse_id || DEFAULT_WAREHOUSE_ID;
+      if (!stockMap[mov.product_id]) stockMap[mov.product_id] = {};
+      stockMap[mov.product_id][whId] = (stockMap[mov.product_id][whId] || 0) + (Number(mov.quantity) || 0);
     });
 
     // Map Products
@@ -1473,10 +1476,12 @@ export async function GET() {
     // Map Suppliers
     const suppliers = (suppliersRes.data || []).map(mapSupplier).filter(Boolean);
 
-    // Map Sales Invoices & Line Items
+    // Map Sales Invoices & Line Items (Report 18 Item 4: Preserve 0% tax rate when tax_amount is 0)
     const salesItemsMap: { [invoiceId: string]: any[] } = {};
     (salesItemsRes.data || []).forEach((item: any) => {
       if (!salesItemsMap[item.sales_invoice_id]) salesItemsMap[item.sales_invoice_id] = [];
+      const taxAmt = Number(item.tax_amount) || 0;
+      const rawRate = (item.tax_rate !== undefined && item.tax_rate !== null && !isNaN(Number(item.tax_rate))) ? Number(item.tax_rate) : 14;
       salesItemsMap[item.sales_invoice_id].push({
         id: item.id,
         productId: item.product_id,
@@ -1487,8 +1492,8 @@ export async function GET() {
         costPrice: Number(item.cost_price) || 0,
         discountPercent: Number(item.discount_percent) || 0,
         discountAmount: Number(item.discount_amount) || 0,
-        taxRate: (item.tax_rate !== undefined && item.tax_rate !== null && !isNaN(Number(item.tax_rate))) ? Number(item.tax_rate) : 14,
-        taxAmount: Number(item.tax_amount) || 0,
+        taxRate: taxAmt === 0 ? 0 : rawRate,
+        taxAmount: taxAmt,
         total: Number(item.total) || 0,
       });
     });
@@ -1501,6 +1506,8 @@ export async function GET() {
     const salesReturnItemsMap: { [returnId: string]: any[] } = {};
     (salesReturnItemsRes.data || []).forEach((item: any) => {
       if (!salesReturnItemsMap[item.sales_return_id]) salesReturnItemsMap[item.sales_return_id] = [];
+      const taxAmt = Number(item.tax_amount) || 0;
+      const rawRate = (item.tax_rate !== undefined && item.tax_rate !== null && !isNaN(Number(item.tax_rate))) ? Number(item.tax_rate) : 14;
       salesReturnItemsMap[item.sales_return_id].push({
         id: item.id,
         productId: item.product_id,
@@ -1509,8 +1516,8 @@ export async function GET() {
         quantity: Number(item.quantity) || 1,
         unitPrice: Number(item.unit_price) || 0,
         costPrice: Number(item.cost_price) || 0,
-        taxRate: (item.tax_rate !== undefined && item.tax_rate !== null && !isNaN(Number(item.tax_rate))) ? Number(item.tax_rate) : 14,
-        taxAmount: Number(item.tax_amount) || 0,
+        taxRate: taxAmt === 0 ? 0 : rawRate,
+        taxAmount: taxAmt,
         total: Number(item.total) || 0,
       });
     });
@@ -1523,6 +1530,8 @@ export async function GET() {
     const purchaseItemsMap: { [invoiceId: string]: any[] } = {};
     (purchaseItemsRes.data || []).forEach((item: any) => {
       if (!purchaseItemsMap[item.purchase_invoice_id]) purchaseItemsMap[item.purchase_invoice_id] = [];
+      const taxAmt = Number(item.tax_amount) || 0;
+      const rawRate = (item.tax_rate !== undefined && item.tax_rate !== null && !isNaN(Number(item.tax_rate))) ? Number(item.tax_rate) : 14;
       purchaseItemsMap[item.purchase_invoice_id].push({
         id: item.id,
         productId: item.product_id,
@@ -1532,8 +1541,8 @@ export async function GET() {
         unitCost: Number(item.unit_cost) || 0,
         discountPercent: Number(item.discount_percent) || 0,
         discountAmount: Number(item.discount_amount) || 0,
-        taxRate: (item.tax_rate !== undefined && item.tax_rate !== null && !isNaN(Number(item.tax_rate))) ? Number(item.tax_rate) : 14,
-        taxAmount: Number(item.tax_amount) || 0,
+        taxRate: taxAmt === 0 ? 0 : rawRate,
+        taxAmount: taxAmt,
         total: Number(item.total) || 0,
       });
     });
@@ -1546,6 +1555,8 @@ export async function GET() {
     const purchaseReturnItemsMap: { [returnId: string]: any[] } = {};
     (purchaseReturnItemsRes.data || []).forEach((item: any) => {
       if (!purchaseReturnItemsMap[item.purchase_return_id]) purchaseReturnItemsMap[item.purchase_return_id] = [];
+      const taxAmt = Number(item.tax_amount) || 0;
+      const rawRate = (item.tax_rate !== undefined && item.tax_rate !== null && !isNaN(Number(item.tax_rate))) ? Number(item.tax_rate) : 14;
       purchaseReturnItemsMap[item.purchase_return_id].push({
         id: item.id,
         productId: item.product_id,
@@ -1553,8 +1564,8 @@ export async function GET() {
         warehouseId: item.warehouse_id,
         quantity: Number(item.quantity) || 1,
         unitCost: Number(item.unit_cost) || 0,
-        taxRate: (item.tax_rate !== undefined && item.tax_rate !== null && !isNaN(Number(item.tax_rate))) ? Number(item.tax_rate) : 14,
-        taxAmount: Number(item.tax_amount) || 0,
+        taxRate: taxAmt === 0 ? 0 : rawRate,
+        taxAmount: taxAmt,
         total: Number(item.total) || 0,
       });
     });
@@ -1904,7 +1915,7 @@ export async function POST(request: Request) {
                 quantity: numQty,
               });
 
-              smRows.push({
+              smRows.push(sanitizeRowForTable("stock_movements", {
                 organization_id: validOrgId,
                 product_id: prod.id,
                 warehouse_id: validWhId,
@@ -1915,10 +1926,8 @@ export async function POST(request: Request) {
                 unit_cost: Number(costPrice) || 0,
                 total_cost: numQty * (Number(costPrice) || 0),
                 balance_quantity: numQty,
-                partner_name: "رصيد افتتاحي",
-                partner_type: "opening",
-                notes: "رصيد مخزون أول المدة",
-              });
+                notes: "[PARTNER:opening::رصيد افتتاحي] رصيد مخزون أول المدة",
+              }));
             }
           }
           if (stockRows.length > 0) {
@@ -2804,6 +2813,9 @@ export async function POST(request: Request) {
         if (items && items.length > 0 && inv?.id) {
           const itemRows = items.map((it: any) => {
             const rowId = cleanUUID(it.id, generateId());
+            const rawTaxRate = it.taxRate !== undefined ? it.taxRate : it.tax_rate;
+            const parsedTaxRate = (rawTaxRate !== undefined && rawTaxRate !== null && !isNaN(Number(rawTaxRate))) ? Number(rawTaxRate) : 14;
+            const parsedTaxAmt = Number(it.taxAmount !== undefined ? it.taxAmount : it.tax_amount) || 0;
             return {
               id: rowId,
               sales_invoice_id: inv.id,
@@ -2815,8 +2827,8 @@ export async function POST(request: Request) {
               cost_price: Number(it.costPrice || it.cost_price) || 0,
               discount_percent: Number(it.discountPercent || it.discount_percent) || 0,
               discount_amount: Number(it.discountAmount || it.discount_amount) || 0,
-              tax_rate: Number(it.taxRate !== undefined ? it.taxRate : it.tax_rate) || 14,
-              tax_amount: Number(it.taxAmount || it.tax_amount) || 0,
+              tax_rate: parsedTaxAmt === 0 ? 0 : parsedTaxRate,
+              tax_amount: parsedTaxAmt,
               total: Number(it.total) || 0,
             };
           });
@@ -3018,19 +3030,24 @@ export async function POST(request: Request) {
 
         const mappedItems: any[] = [];
         if (items && items.length > 0 && sret?.id) {
-          const itemRows = items.map((it: any) => ({
-            id: cleanUUID(it.id, generateId()),
-            sales_return_id: sret.id,
-            product_id: cleanUUID(it.productId, null),
-            product_name: it.productName || "صنف",
-            warehouse_id: cleanUUID(it.warehouseId, validWhId),
-            quantity: Number(it.quantity) || 1,
-            unit_price: Number(it.unitPrice) || 0,
-            cost_price: Number(it.costPrice) || 0,
-            tax_rate: Number(it.taxRate) || 14,
-            tax_amount: Number(it.taxAmount) || 0,
-            total: Number(it.total) || 0,
-          }));
+          const itemRows = items.map((it: any) => {
+            const rawRate = it.taxRate !== undefined ? it.taxRate : it.tax_rate;
+            const parsedRate = (rawRate !== undefined && rawRate !== null && !isNaN(Number(rawRate))) ? Number(rawRate) : 14;
+            const parsedTaxAmt = Number(it.taxAmount) || 0;
+            return {
+              id: cleanUUID(it.id, generateId()),
+              sales_return_id: sret.id,
+              product_id: cleanUUID(it.productId, null),
+              product_name: it.productName || "صنف",
+              warehouse_id: cleanUUID(it.warehouseId, validWhId),
+              quantity: Number(it.quantity) || 1,
+              unit_price: Number(it.unitPrice) || 0,
+              cost_price: Number(it.costPrice) || 0,
+              tax_rate: parsedTaxAmt === 0 ? 0 : parsedRate,
+              tax_amount: parsedTaxAmt,
+              total: Number(it.total) || 0,
+            };
+          });
 
           try {
             await supabaseAdmin.from("sales_return_items").insert(itemRows);
@@ -3452,18 +3469,23 @@ export async function POST(request: Request) {
 
         const mappedItems: any[] = [];
         if (items && items.length > 0 && pret?.id) {
-          const itemRows = items.map((it: any) => ({
-            id: cleanUUID(it.id, generateId()),
-            purchase_return_id: pret.id,
-            product_id: cleanUUID(it.productId, null),
-            product_name: it.productName || "صنف",
-            warehouse_id: cleanUUID(it.warehouseId, validWhId),
-            quantity: Number(it.quantity) || 1,
-            unit_cost: Number(it.unitCost) || 0,
-            tax_rate: Number(it.taxRate) || 14,
-            tax_amount: Number(it.taxAmount) || 0,
-            total: Number(it.total) || 0,
-          }));
+          const itemRows = items.map((it: any) => {
+            const rawRate = it.taxRate !== undefined ? it.taxRate : it.tax_rate;
+            const parsedRate = (rawRate !== undefined && rawRate !== null && !isNaN(Number(rawRate))) ? Number(rawRate) : 14;
+            const parsedTaxAmt = Number(it.taxAmount) || 0;
+            return {
+              id: cleanUUID(it.id, generateId()),
+              purchase_return_id: pret.id,
+              product_id: cleanUUID(it.productId, null),
+              product_name: it.productName || "صنف",
+              warehouse_id: cleanUUID(it.warehouseId, validWhId),
+              quantity: Number(it.quantity) || 1,
+              unit_cost: Number(it.unitCost) || 0,
+              tax_rate: parsedTaxAmt === 0 ? 0 : parsedRate,
+              tax_amount: parsedTaxAmt,
+              total: Number(it.total) || 0,
+            };
+          });
 
           try {
             await supabaseAdmin.from("purchase_return_items").insert(itemRows);
@@ -3993,16 +4015,38 @@ export async function POST(request: Request) {
 
         if (chkErr) throw chkErr;
 
-        // If collected, update treasury balance
-        if (newStatus === "collected" && targetTreasuryId && chk) {
-          const validTreasury = cleanUUID(targetTreasuryId, DEFAULT_TREASURY_ID);
-          const { data: t } = await supabaseAdmin.from("treasury_accounts").select("balance").eq("id", validTreasury).single();
-          if (t) {
-            const checkAmount = Number(chk.amount) || 0;
-            const delta = chk.type === "incoming" ? checkAmount : -checkAmount;
-            await supabaseAdmin.from("treasury_accounts").update({
-              balance: (Number(t.balance) || 0) + delta
-            }).eq("id", validTreasury);
+        // If collected/paid, update treasury balance (incoming adds, outgoing deducts)
+        if ((newStatus === "collected" || newStatus === "paid") && chk) {
+          const checkAmount = Number(chk.amount) || 0;
+          const delta = chk.type === "incoming" ? checkAmount : -checkAmount;
+          const validTreasury = cleanUUID(targetTreasuryId, null);
+          if (validTreasury) {
+            const { data: t } = await supabaseAdmin.from("treasury_accounts").select("balance").eq("id", validTreasury).single();
+            if (t) {
+              await supabaseAdmin.from("treasury_accounts").update({
+                balance: (Number(t.balance) || 0) + delta
+              }).eq("id", validTreasury);
+            }
+          }
+        }
+
+        // Report 18 Items 3 & 10: If bounced/returned, update Customer (incoming) or Supplier (outgoing) balance in DB
+        if ((newStatus === "bounced" || newStatus === "returned") && chk) {
+          const checkAmount = Number(chk.amount) || 0;
+          if (chk.type === "incoming" && chk.customer_id) {
+            const { data: cust } = await supabaseAdmin.from("customers").select("current_balance").eq("id", chk.customer_id).maybeSingle();
+            if (cust) {
+              await supabaseAdmin.from("customers").update({
+                current_balance: (Number(cust.current_balance) || 0) + checkAmount
+              }).eq("id", chk.customer_id);
+            }
+          } else if (chk.type === "outgoing" && chk.supplier_id) {
+            const { data: supp } = await supabaseAdmin.from("suppliers").select("current_balance").eq("id", chk.supplier_id).maybeSingle();
+            if (supp) {
+              await supabaseAdmin.from("suppliers").update({
+                current_balance: (Number(supp.current_balance) || 0) + checkAmount
+              }).eq("id", chk.supplier_id);
+            }
           }
         }
 

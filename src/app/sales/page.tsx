@@ -133,19 +133,24 @@ export default function SalesInvoicesPage() {
     setProductSearchTerms({});
     
     // Map items
-    const invoiceItems = (invoice.items || []).map(it => ({
-      productId: it.productId,
-      productName: it.productName,
-      warehouseId: it.warehouseId || invoice.warehouseId || warehouses[0]?.id || "",
-      quantity: it.quantity,
-      unitPrice: it.unitPrice,
-      costPrice: it.costPrice,
-      discountPercent: it.discountPercent || 0,
-      discountAmount: it.discountAmount || 0,
-      taxRate: it.taxRate,
-      taxAmount: it.taxAmount,
-      total: it.total,
-    }));
+    const invHasZeroTax = (Number(invoice.taxTotal) || 0) <= 0;
+    const invoiceItems = (invoice.items || []).map(it => {
+      const itemTaxAmt = Number(it.taxAmount) || 0;
+      const effectiveTaxRate = (invHasZeroTax && itemTaxAmt <= 0) ? 0 : Number(it.taxRate ?? 0);
+      return {
+        productId: it.productId,
+        productName: it.productName,
+        warehouseId: it.warehouseId || invoice.warehouseId || warehouses[0]?.id || "",
+        quantity: it.quantity,
+        unitPrice: it.unitPrice,
+        costPrice: it.costPrice,
+        discountPercent: it.discountPercent || 0,
+        discountAmount: it.discountAmount || 0,
+        taxRate: effectiveTaxRate,
+        taxAmount: effectiveTaxRate === 0 ? 0 : itemTaxAmt,
+        total: (Number(it.unitPrice) || 0) * (Number(it.quantity) || 1) + (effectiveTaxRate === 0 ? 0 : itemTaxAmt),
+      };
+    });
     setItems(invoiceItems);
     setIsAddModalOpen(true);
   };
@@ -595,7 +600,7 @@ export default function SalesInvoicesPage() {
             ? (isAr ? `تعديل فاتورة المبيعات (${editingInvoice.invoiceNumber})` : `Edit Invoice (${editingInvoice.invoiceNumber})`)
             : (isAr ? "إصدار فاتورة مبيعات ضريبية جديدة" : "New Tax Sales Invoice")
         }
-        size="2xl"
+        size="6xl"
       >
         <form onSubmit={handleSubmitInvoice} className="space-y-4">
           {formError && (
@@ -701,78 +706,92 @@ export default function SalesInvoicesPage() {
               </button>
             </div>
 
-            <div className="bg-slate-950/60 border border-slate-800 rounded-2xl p-3 space-y-2 max-h-60 overflow-y-auto">
+            <div className="border border-slate-800 rounded-2xl overflow-visible bg-slate-950/60">
               {items.length === 0 ? (
                 <div className="p-6 text-center text-slate-500 text-xs font-bold">
                   {isAr ? "لم يتم إضافة أي أصناف بعد. اضغط على 'إضافة بند' لإدراج صنف." : "No items added yet."}
                 </div>
               ) : (
-                items.map((item, idx) => (
-                  <div key={idx} className="grid grid-cols-12 gap-2 items-center bg-slate-900/90 p-2.5 rounded-xl border border-slate-800 text-xs">
-                    <div className="col-span-4">
-                      <SearchableSelect
-                        options={productOptions}
-                        value={item.productId}
-                        onChange={(val) => handleSelectProduct(idx, val)}
-                        placeholder={isAr ? "-- اختر الصنف --" : "-- Select Product --"}
-                        searchPlaceholder={isAr ? "ابحث باسم أو كود الصنف..." : "Search SKU or name..."}
-                        isAr={isAr}
-                        required={true}
-                        clearable={false}
-                      />
-                    </div>
+                <table className="w-full text-xs text-right">
+                  <thead>
+                    <tr className="bg-slate-800 text-slate-300 font-bold border-b border-slate-700">
+                      <th className="p-3 w-[44%] min-w-[300px]">{isAr ? "الصنف (ابحث بالاسم أو الكود)" : "Product"}</th>
+                      <th className="p-3 text-center w-24">{isAr ? "الكمية" : "Qty"}</th>
+                      <th className="p-3 text-center w-32">{isAr ? "سعر الوحدة" : "Unit Price"}</th>
+                      <th className="p-3 text-center w-36">{isAr ? "الضريبة %" : "VAT %"}</th>
+                      <th className="p-3 text-center w-36">{isAr ? "الإجمالي" : "Total"}</th>
+                      <th className="p-3 text-center w-12"></th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800">
+                    {items.map((item, idx) => (
+                      <tr key={idx} className="hover:bg-slate-900/60">
+                        <td className="p-2.5">
+                          <SearchableSelect
+                            options={productOptions}
+                            value={item.productId}
+                            onChange={(val) => handleSelectProduct(idx, val)}
+                            placeholder={isAr ? "-- اختر أو ابحث عن الصنف --" : "-- Select Product --"}
+                            searchPlaceholder={isAr ? "ابحث باسم الصنف أو الكود..." : "Search SKU or name..."}
+                            isAr={isAr}
+                            required={true}
+                            clearable={false}
+                          />
+                        </td>
 
-                    <div className="col-span-2">
-                      <input
-                        type="number"
-                        min="1"
-                        placeholder={isAr ? "الكمية" : "Qty"}
-                        value={item.quantity}
-                        onChange={(e) => handleUpdateItem(idx, "quantity", e.target.value)}
-                        className="w-full px-2 py-1.5 bg-slate-800 border border-slate-700 rounded-lg text-xs text-white font-mono text-center focus:outline-none focus:border-emerald-500"
-                      />
-                    </div>
+                        <td className="p-2.5">
+                          <input
+                            type="number"
+                            min="1"
+                            placeholder={isAr ? "الكمية" : "Qty"}
+                            value={item.quantity}
+                            onChange={(e) => handleUpdateItem(idx, "quantity", e.target.value)}
+                            className="w-full px-2.5 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white font-mono text-center focus:outline-none focus:border-emerald-500"
+                          />
+                        </td>
 
-                    <div className="col-span-2">
-                      <input
-                        type="number"
-                        min="0"
-                        step="any"
-                        placeholder={isAr ? "السعر" : "Price"}
-                        value={item.unitPrice}
-                        onChange={(e) => handleUpdateItem(idx, "unitPrice", e.target.value)}
-                        className="w-full px-2 py-1.5 bg-slate-800 border border-slate-700 rounded-lg text-xs text-white font-mono text-center focus:outline-none focus:border-emerald-500"
-                      />
-                    </div>
+                        <td className="p-2.5">
+                          <input
+                            type="number"
+                            min="0"
+                            step="any"
+                            placeholder={isAr ? "السعر" : "Price"}
+                            value={item.unitPrice}
+                            onChange={(e) => handleUpdateItem(idx, "unitPrice", e.target.value)}
+                            className="w-full px-2.5 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white font-mono text-center focus:outline-none focus:border-emerald-500"
+                          />
+                        </td>
 
-                    <div className="col-span-2">
-                      <select
-                        value={item.taxRate}
-                        onChange={(e) => handleUpdateItem(idx, "taxRate", Number(e.target.value))}
-                        className="w-full px-2 py-1.5 bg-slate-800 border border-slate-700 rounded-lg text-[11px] text-white font-mono focus:outline-none focus:border-emerald-500"
-                      >
-                        <option value={0}>{isAr ? "0% بدون ضريبة" : "0% No Tax"}</option>
-                        <option value={14}>14% (مصر)</option>
-                        <option value={15}>15% (السعودية)</option>
-                        <option value={5}>5% (الإمارات)</option>
-                      </select>
-                    </div>
+                        <td className="p-2.5">
+                          <select
+                            value={item.taxRate}
+                            onChange={(e) => handleUpdateItem(idx, "taxRate", Number(e.target.value))}
+                            className="w-full px-2.5 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white font-mono focus:outline-none focus:border-emerald-500"
+                          >
+                            <option value={0}>{isAr ? "0% بدون ضريبة" : "0% No Tax"}</option>
+                            <option value={14}>14% (مصر)</option>
+                            <option value={15}>15% (السعودية)</option>
+                            <option value={5}>5% (الإمارات)</option>
+                          </select>
+                        </td>
 
-                    <div className="col-span-1 text-center font-mono font-bold text-emerald-400 text-[11px] whitespace-nowrap">
-                      {formatCurrency(item.total, organization.currency, locale)}
-                    </div>
+                        <td className="p-2.5 text-center font-mono font-bold text-emerald-400 text-xs whitespace-nowrap">
+                          {formatCurrency(item.total, organization.currency, locale)}
+                        </td>
 
-                    <div className="col-span-1 text-center">
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveItem(idx)}
-                        className="p-1 text-rose-400 hover:bg-rose-950/40 rounded-lg transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                ))
+                        <td className="p-2.5 text-center">
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveItem(idx)}
+                            className="p-1.5 text-rose-400 hover:bg-rose-950/40 rounded-lg transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               )}
             </div>
           </div>
@@ -847,7 +866,11 @@ export default function SalesInvoicesPage() {
                 <span className="font-mono">-{formatCurrency(calculatedDiscountTotal, organization.currency, locale)}</span>
               </div>
               <div className="flex justify-between py-1 text-slate-400">
-                <span>{isAr ? "ضريبة القيمة المضافة (14%):" : "VAT (14%):"}</span>
+                <span>
+                  {isAr
+                    ? `ضريبة القيمة المضافة (${calculatedTaxTotal <= 0 ? 0 : (items[0]?.taxRate ?? organization.defaultVatRate)}%):`
+                    : `VAT (${calculatedTaxTotal <= 0 ? 0 : (items[0]?.taxRate ?? organization.defaultVatRate)}%):`}
+                </span>
                 <span className="font-mono text-white">+{formatCurrency(calculatedTaxTotal, organization.currency, locale)}</span>
               </div>
               <div className="flex justify-between py-2 font-bold text-sm text-emerald-400">

@@ -365,7 +365,7 @@ export interface PurchaseReturn {
 export interface StatementTransaction {
   id: string;
   date: string;
-  type: 'opening_balance' | 'invoice' | 'payment' | 'receipt' | 'return' | 'check_receipt' | 'check_payment';
+  type: 'opening_balance' | 'invoice' | 'payment' | 'receipt' | 'return' | 'check_receipt' | 'check_payment' | 'check_bounced';
   referenceNumber: string;
   description: string;
   debit: number;

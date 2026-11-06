@@ -393,7 +393,7 @@ export default function JournalPage() {
         isOpen={isAddModalOpen}
         onClose={() => !isSubmitting && setIsAddModalOpen(false)}
         title={isAr ? "تسجيل قيد يومية محاسبي جديد" : "New Journal Entry"}
-        maxWidth="4xl"
+        maxWidth="7xl"
       >
         <form onSubmit={handleCreateJournal} className="space-y-4 text-xs">
           {formError && (
@@ -402,38 +402,38 @@ export default function JournalPage() {
               <span>{formError}</span>
             </div>
           )}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-950 p-4 rounded-2xl border border-slate-800">
-            <div>
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 bg-slate-950 p-4 rounded-2xl border border-slate-800">
+            <div className="sm:col-span-3">
               <label className="block text-slate-400 font-semibold mb-1">{isAr ? "تاريخ القيد *" : "Date *"}</label>
               <input
                 type="date"
                 required
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2.5 text-white font-mono"
               />
             </div>
-            <div>
-              <label className="block text-slate-400 font-semibold mb-1">{isAr ? "شرح / بيان القيد *" : "Description *"}</label>
+            <div className="sm:col-span-9">
+              <label className="block text-slate-400 font-semibold mb-1">{isAr ? "شرح / بيان القيد العام *" : "General Description *"}</label>
               <input
                 type="text"
                 required
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder={isAr ? "إثبات مصروفات نثرية / تسوية جردية..." : "Reason for entry..."}
-                className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                placeholder={isAr ? "إثبات مصروفات نثرية / تسوية جردية / قيد يومية..." : "Reason for entry..."}
+                className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2.5 text-white text-sm"
               />
             </div>
           </div>
 
-          {/* Lines Table */}
+          {/* Lines Table - Report 18 Item 9: Wide Account, Subaccount & Description columns */}
           <div className="border border-slate-800 rounded-2xl overflow-visible">
             <table className="w-full text-xs text-right">
               <thead>
                 <tr className="bg-slate-800 text-slate-400 font-bold">
-                  <th className="p-3 w-64">{isAr ? "الحساب الرئيسي (Main Account)" : "Main Ledger Account"}</th>
-                  <th className="p-3 w-56">{isAr ? "الحساب التحليلي / الفرعي (Subaccount)" : "Subaccount"}</th>
-                  <th className="p-3">{isAr ? "البيان الفرعي" : "Line Note"}</th>
+                  <th className="p-3 w-[25%] min-w-[230px]">{isAr ? "الحساب الرئيسي (Main Account)" : "Main Ledger Account"}</th>
+                  <th className="p-3 w-[28%] min-w-[260px]">{isAr ? "الحساب التحليلي / الفرعي (Subaccount)" : "Subaccount"}</th>
+                  <th className="p-3 w-[27%] min-w-[240px]">{isAr ? "البيان الفرعي (Line Description)" : "Line Note"}</th>
                   <th className="p-3 text-center w-28 text-emerald-400">{isAr ? "مدين" : "Debit"}</th>
                   <th className="p-3 text-center w-28 text-sky-400">{isAr ? "دائن" : "Credit"}</th>
                   <th className="p-3 text-center w-10"></th>
@@ -444,7 +444,7 @@ export default function JournalPage() {
                   const subOptions = getSubaccountOptionsForLine(line.accountId);
                   return (
                     <tr key={idx} className="align-top">
-                      <td className="p-2">
+                      <td className="p-2.5 min-w-[230px]">
                         <SearchableSelect
                           options={accountOptions}
                           value={line.accountId}
@@ -455,7 +455,7 @@ export default function JournalPage() {
                           clearable={false}
                         />
                       </td>
-                      <td className="p-2">
+                      <td className="p-2.5 min-w-[260px]">
                         <SearchableSelect
                           options={subOptions}
                           value={line.subaccountId || ""}
@@ -471,16 +471,16 @@ export default function JournalPage() {
                           clearable={true}
                         />
                       </td>
-                      <td className="p-2">
+                      <td className="p-2.5 min-w-[240px]">
                         <input
                           type="text"
                           value={line.description}
                           onChange={(e) => handleUpdateLine(idx, "description", e.target.value)}
-                          placeholder={isAr ? "بيان اختياري..." : "Note"}
-                          className="w-full bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-2 text-white h-[42px]"
+                          placeholder={isAr ? "اكتب البيان التفصيلي للطرف..." : "Line description..."}
+                          className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white text-xs h-[42px]"
                         />
                       </td>
-                      <td className="p-2">
+                      <td className="p-2.5">
                         <input
                           type="number"
                           min="0"
@@ -490,7 +490,7 @@ export default function JournalPage() {
                           className="w-full bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-2 text-center text-emerald-400 font-mono font-bold h-[42px]"
                         />
                       </td>
-                      <td className="p-2">
+                      <td className="p-2.5">
                         <input
                           type="number"
                           min="0"
@@ -500,14 +500,14 @@ export default function JournalPage() {
                           className="w-full bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-2 text-center text-sky-400 font-mono font-bold h-[42px]"
                         />
                       </td>
-                      <td className="p-2 text-center pt-3.5">
+                      <td className="p-2.5 text-center pt-4">
                         {lines.length > 2 && (
                           <button
                             type="button"
                             onClick={() => handleRemoveLine(idx)}
                             className="p-1 text-slate-500 hover:text-rose-400 transition-colors"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Trash2 className="w-4 h-4" />
                           </button>
                         )}
                       </td>

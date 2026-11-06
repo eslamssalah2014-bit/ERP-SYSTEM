@@ -1044,13 +1044,13 @@ export default function ReceivableNotesVoucherPage() {
           isOpen={isEditVoucherModalOpen}
           onClose={() => setIsEditVoucherModalOpen(false)}
           title={isAr ? `تعديل سند استلام أ.ق رقم: ${editingVoucher.voucherNumber}` : `Edit Voucher: ${editingVoucher.voucherNumber}`}
-          size="xl"
+          size="5xl"
         >
           <form onSubmit={handleSaveEditVoucher} className="space-y-4 text-xs">
             <div className="space-y-3 bg-slate-950 p-3.5 rounded-2xl border border-slate-800">
               {/* Row 1: Date & Cost Center */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                <div className="sm:col-span-4">
                   <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "تاريخ السند:" : "Voucher Date:"}</label>
                   <input
                     type="date"
@@ -1061,8 +1061,8 @@ export default function ReceivableNotesVoucherPage() {
                   />
                 </div>
 
-                {/* Requirement 12 A: Cost Center Selection */}
-                <div>
+                {/* Requirement 12 A & Report 18 Item 8: Wide Cost Center Selection */}
+                <div className="sm:col-span-8">
                   <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "مركز التكلفة (تحليلي):" : "Cost Center:"}</label>
                   <SearchableSelect
                     options={costCenterOptions}
@@ -1308,7 +1308,7 @@ export default function ReceivableNotesVoucherPage() {
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
         title={isAr ? "إنشاء سند استلام أ.ق (شيكات قبض متعددة)" : "New Receivable Notes Voucher (أ.ق)"}
-        size="xl"
+        size="5xl"
       >
         <form onSubmit={handleSubmitVoucher} className="space-y-4 text-xs">
           {formError && (
@@ -1318,9 +1318,9 @@ export default function ReceivableNotesVoucherPage() {
           )}
 
           <div className="space-y-3 bg-slate-950 p-3.5 rounded-2xl border border-slate-800">
-            {/* Row 1: Voucher Number, Date, and Cost Center */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
+            {/* Row 1: Voucher Number, Date, and Wide Cost Center */}
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+              <div className="sm:col-span-3">
                 <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "رقم السند *" : "Voucher # *"}</label>
                 <input
                   type="text"
@@ -1330,7 +1330,7 @@ export default function ReceivableNotesVoucherPage() {
                   className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono font-bold focus:outline-none focus:border-emerald-500"
                 />
               </div>
-              <div>
+              <div className="sm:col-span-3">
                 <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "تاريخ السند *" : "Date *"}</label>
                 <input
                   type="date"
@@ -1341,8 +1341,8 @@ export default function ReceivableNotesVoucherPage() {
                 />
               </div>
 
-              {/* Requirement 12 A: Cost Center Selection */}
-              <div>
+              {/* Requirement 12 A & Report 18 Item 8: Wide Cost Center Selection */}
+              <div className="sm:col-span-6">
                 <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "مركز التكلفة (تحليلي):" : "Cost Center:"}</label>
                 <SearchableSelect
                   options={costCenterOptions}

@@ -5,6 +5,8 @@ import { useERP } from "@/context/erp-context";
 import { formatCurrency, formatDate, generateId } from "@/lib/utils";
 import Modal from "@/components/ui/Modal";
 import TableSkeleton from "@/components/ui/TableSkeleton";
+import SearchableSelect, { SearchableOption } from "@/components/ui/SearchableSelect";
+import DocumentPrintViewModal from "@/components/ui/DocumentPrintViewModal";
 import { SalesReturn, SalesReturnItem } from "@/types/erp";
 import {
   RotateCcw, Plus, Search, Eye, Trash2, Loader2, AlertCircle,
@@ -34,6 +36,17 @@ export default function SalesReturnsPage() {
   const [treasuryAccountId, setTreasuryAccountId] = useState("");
   const [notes, setNotes] = useState("");
   const [items, setItems] = useState<Omit<SalesReturnItem, "id">[]>([]);
+
+  const productOptions = useMemo<SearchableOption[]>(() => {
+    return products.map(p => ({
+      value: p.id,
+      label: isAr ? p.nameAr : (p.nameEn || p.nameAr),
+      code: p.sku,
+      subtitle: `${p.sellingPrice} ${organization.currency}`,
+      badge: `${p.sellingPrice} ج.م`,
+      badgeColor: "bg-amber-500/10 text-amber-400 border border-amber-500/20",
+    }));
+  }, [products, organization.currency, isAr]);
 
   const handleOpenAddModal = () => {
     setFormError(null);
@@ -353,7 +366,7 @@ export default function SalesReturnsPage() {
         isOpen={isAddModalOpen}
         onClose={() => !isSubmitting && setIsAddModalOpen(false)}
         title={isAr ? "تسجيل مرتجع مبيعات جديد (إشعار دائن)" : "New Sales Return (Credit Note)"}
-        maxWidth="4xl"
+        maxWidth="6xl"
       >
         <form onSubmit={handleCreateReturn} className="space-y-4 text-xs">
           {formError && (
@@ -442,14 +455,14 @@ export default function SalesReturnsPage() {
           </div>
 
           {/* Line Items Table */}
-          <div className="border border-slate-800 rounded-2xl overflow-hidden">
+          <div className="border border-slate-800 rounded-2xl overflow-visible">
             <table className="w-full text-xs text-right">
               <thead>
                 <tr className="bg-slate-800 text-slate-400 font-bold">
-                  <th className="p-3">{isAr ? "الصنف المرتجع" : "Returned Item"}</th>
+                  <th className="p-3 w-[44%] min-w-[300px]">{isAr ? "الصنف المرتجع (ابحث بالاسم أو الكود)" : "Returned Item"}</th>
                   <th className="p-3 text-center w-24">{isAr ? "الكمية" : "Qty"}</th>
                   <th className="p-3 text-center w-32">{isAr ? "سعر الوحدة" : "Unit Price"}</th>
-                  <th className="p-3 text-center w-24">{isAr ? "الضريبة %" : "VAT %"}</th>
+                  <th className="p-3 text-center w-36">{isAr ? "الضريبة %" : "VAT %"}</th>
                   <th className="p-3 text-left w-32">{isAr ? "الإجمالي" : "Total"}</th>
                   <th className="p-3 text-center w-12"></th>
                 </tr>
@@ -458,13 +471,16 @@ export default function SalesReturnsPage() {
                 {items.map((item, idx) => (
                   <tr key={idx}>
                     <td className="p-2">
-                      <select
+                      <SearchableSelect
+                        options={productOptions}
                         value={item.productId}
-                        onChange={(e) => handleUpdateItem(idx, "productId", e.target.value)}
-                        className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-white font-bold"
-                      >
-                        {products.map(p => <option key={p.id} value={p.id}>{p.nameAr}</option>)}
-                      </select>
+                        onChange={(val) => handleUpdateItem(idx, "productId", val)}
+                        placeholder={isAr ? "-- اختر أو ابحث عن الصنف --" : "-- Select Product --"}
+                        searchPlaceholder={isAr ? "ابحث باسم الصنف أو الكود..." : "Search SKU or name..."}
+                        isAr={isAr}
+                        required={true}
+                        clearable={false}
+                      />
                     </td>
                     <td className="p-2">
                       <input
@@ -485,8 +501,17 @@ export default function SalesReturnsPage() {
                         className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2 py-1.5 text-center text-white font-mono"
                       />
                     </td>
-                    <td className="p-2 text-center font-mono text-emerald-400 font-bold">
-                      %{item.taxRate}
+                    <td className="p-2">
+                      <select
+                        value={item.taxRate}
+                        onChange={(e) => handleUpdateItem(idx, "taxRate", Number(e.target.value))}
+                        className="w-full px-2 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-xs text-white font-mono focus:outline-none focus:border-amber-500"
+                      >
+                        <option value={0}>{isAr ? "0% بدون ضريبة" : "0% No Tax"}</option>
+                        <option value={14}>14% (مصر)</option>
+                        <option value={15}>15% (السعودية)</option>
+                        <option value={5}>5% (الإمارات)</option>
+                      </select>
                     </td>
                     <td className="p-2 text-left font-mono font-bold text-white">
                       {formatCurrency(item.total, organization.currency, locale)}
@@ -504,7 +529,7 @@ export default function SalesReturnsPage() {
                 ))}
               </tbody>
             </table>
-            <div className="p-2 bg-slate-950 flex justify-start">
+            <div className="p-2 bg-slate-950 flex justify-start rounded-b-2xl">
               <button
                 type="button"
                 onClick={handleAddItem}
@@ -535,7 +560,11 @@ export default function SalesReturnsPage() {
                 <span className="font-mono font-bold text-white">{formatCurrency(subtotal, organization.currency, locale)}</span>
               </div>
               <div className="flex justify-between text-slate-400">
-                <span>{isAr ? `الضريبة (${organization.defaultVatRate}%):` : "VAT:"}</span>
+                <span>
+                  {isAr
+                    ? `الضريبة (${taxTotal <= 0 ? 0 : (items[0]?.taxRate ?? organization.defaultVatRate)}%):`
+                    : `VAT (${taxTotal <= 0 ? 0 : (items[0]?.taxRate ?? organization.defaultVatRate)}%):`}
+                </span>
                 <span className="font-mono font-bold text-emerald-400">{formatCurrency(taxTotal, organization.currency, locale)}</span>
               </div>
               <div className="flex justify-between text-base font-black text-white pt-2 border-t border-slate-800">
@@ -572,65 +601,29 @@ export default function SalesReturnsPage() {
         </form>
       </Modal>
 
-      {/* View Return Modal */}
+      {/* View & Print Return Modal */}
       {selectedReturn && (
-        <Modal
+        <DocumentPrintViewModal
+          documentData={{
+            id: selectedReturn.id,
+            documentNumber: selectedReturn.returnNumber,
+            documentTitleAr: "إذن مرتجع مبيعات (إشعار دائن)",
+            documentTitleEn: "Sales Return (Credit Note)",
+            date: selectedReturn.date,
+            partyLabelAr: "بيانات العميل",
+            partyLabelEn: "Customer",
+            partyId: selectedReturn.customerId,
+            partyName: selectedReturn.customerName,
+            partyType: "customer",
+            items: selectedReturn.items || [],
+            subtotal: selectedReturn.subtotal,
+            taxTotal: selectedReturn.taxTotal,
+            grandTotal: selectedReturn.grandTotal,
+            notes: selectedReturn.notes,
+          }}
           isOpen={!!selectedReturn}
           onClose={() => setSelectedReturn(null)}
-          title={isAr ? `إشعار دائن مبيعات (${selectedReturn.returnNumber})` : `Credit Note (${selectedReturn.returnNumber})`}
-          maxWidth="2xl"
-        >
-          <div className="p-4 space-y-4 text-xs">
-            <div className="p-4 bg-slate-950 rounded-2xl border border-slate-800 flex justify-between items-center">
-              <div>
-                <p className="text-slate-400">{isAr ? "العميل" : "Customer"}</p>
-                <p className="text-sm font-bold text-white">{selectedReturn.customerName}</p>
-              </div>
-              <div>
-                <p className="text-slate-400">{isAr ? "تاريخ الإرجاع" : "Date"}</p>
-                <p className="font-mono text-white">{formatDate(selectedReturn.date, locale)}</p>
-              </div>
-              <div>
-                <p className="text-slate-400">{isAr ? "إجمالي المسترد" : "Total"}</p>
-                <p className="text-base font-black text-amber-400 font-mono">
-                  {formatCurrency(selectedReturn.grandTotal, organization.currency, locale)}
-                </p>
-              </div>
-            </div>
-
-            <div className="border border-slate-800 rounded-2xl overflow-hidden">
-              <table className="w-full text-right">
-                <thead>
-                  <tr className="bg-slate-800 text-slate-400">
-                    <th className="p-2.5">{isAr ? "الصنف" : "Item"}</th>
-                    <th className="p-2.5 text-center">{isAr ? "الكمية" : "Qty"}</th>
-                    <th className="p-2.5 text-center">{isAr ? "السعر" : "Price"}</th>
-                    <th className="p-2.5 text-left">{isAr ? "الإجمالي" : "Total"}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800">
-                  {(selectedReturn.items || []).map((it, i) => (
-                    <tr key={i}>
-                      <td className="p-2.5 font-bold text-white">{it.productName}</td>
-                      <td className="p-2.5 text-center font-mono">{it.quantity}</td>
-                      <td className="p-2.5 text-center font-mono">{formatCurrency(it.unitPrice, organization.currency, locale)}</td>
-                      <td className="p-2.5 text-left font-mono font-bold text-amber-400">{formatCurrency(it.total, organization.currency, locale)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="flex justify-end pt-3">
-              <button
-                onClick={() => setSelectedReturn(null)}
-                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl font-bold text-xs"
-              >
-                {isAr ? "إغلاق" : "Close"}
-              </button>
-            </div>
-          </div>
-        </Modal>
+        />
       )}
     </div>
   );

@@ -98,12 +98,23 @@ export default function Header({ onOpenSearch }: { onOpenSearch?: () => void }) 
           <span>{locale === "ar" ? "English" : "العربية"}</span>
         </button>
 
-        {/* Theme Toggle */}
+        {/* Theme Toggle - Report 18 Item 2 */}
         <button
           onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-          className="p-2 text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded-lg transition-colors"
+          title={theme === "dark" ? (isAr ? "تفعيل الوضع النهاري" : "Switch to Light Mode") : (isAr ? "تفعيل الوضع الليلي" : "Switch to Dark Mode")}
+          className="flex items-center gap-1.5 px-2.5 py-1.5 text-slate-300 hover:bg-slate-800 rounded-lg text-xs font-semibold border border-slate-700/50 transition-colors cursor-pointer"
         >
-          {theme === "dark" ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-300" />}
+          {theme === "dark" ? (
+            <>
+              <Sun className="w-4 h-4 text-amber-400" />
+              <span className="hidden md:inline">{isAr ? "الوضع النهاري" : "Light"}</span>
+            </>
+          ) : (
+            <>
+              <Moon className="w-4 h-4 text-indigo-600" />
+              <span className="hidden md:inline">{isAr ? "الوضع الليلي" : "Dark"}</span>
+            </>
+          )}
         </button>
 
         {/* Notifications Popup */}

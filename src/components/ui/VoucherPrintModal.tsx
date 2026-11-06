@@ -1,10 +1,10 @@
 "use client";
 
-import React from "react";
+import React, { useState, useEffect } from "react";
 import { useERP } from "@/context/erp-context";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import Modal from "./Modal";
-import { Printer, CheckCircle2, Building2, Wallet } from "lucide-react";
+import { Printer, CheckCircle2, Building2, Wallet, Mail, Send } from "lucide-react";
 
 export interface VoucherPrintData {
   voucherType: "cash_receipt" | "cash_payment" | "check_receipt" | "check_payment";
@@ -38,10 +38,62 @@ interface VoucherPrintModalProps {
 }
 
 export default function VoucherPrintModal({ voucher, isOpen, onClose }: VoucherPrintModalProps) {
-  const { organization, locale } = useERP();
+  const { organization, customers, suppliers, locale, showToast } = useERP();
+  const [showEmailPanel, setShowEmailPanel] = useState(false);
+  const [recipientEmail, setRecipientEmail] = useState("");
+  const [emailSubject, setEmailSubject] = useState("");
+  const [emailBody, setEmailBody] = useState("");
   const isAr = locale === "ar";
 
+  useEffect(() => {
+    if (voucher && isOpen) {
+      const cust = customers.find(c => c.nameAr === voucher.partyName);
+      const supp = suppliers.find(s => s.nameAr === voucher.partyName);
+      setRecipientEmail(cust?.email || supp?.email || "");
+      setEmailSubject(
+        isAr
+          ? `صورة سند رقم ${voucher.voucherNumber} - ${organization.nameAr}`
+          : `Voucher ${voucher.voucherNumber} - ${organization.nameEn}`
+      );
+      setEmailBody(
+        isAr
+          ? `السادة / ${voucher.partyName} المحترمين،\nتحية طيبة وبعد،\nمرفق لسيادتكم صورة السند رقم (${voucher.voucherNumber}) بتاريخ ${voucher.date} بمبلغ ${formatCurrency(voucher.amount, (voucher.currency || organization.currency) as any, locale)}.\n\nمع خالص التحية،\n${organization.nameAr}`
+          : `Dear ${voucher.partyName},\nPlease find attached Voucher (${voucher.voucherNumber}) dated ${voucher.date} with amount ${formatCurrency(voucher.amount, (voucher.currency || organization.currency) as any, locale)}.\n\nBest regards,\n${organization.nameEn}`
+      );
+      setShowEmailPanel(false);
+    }
+  }, [voucher, isOpen, customers, suppliers, organization, isAr, locale]);
+
   if (!voucher) return null;
+
+  const handleSendByEmail = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!recipientEmail.trim()) {
+      showToast(isAr ? "يرجى إدخال البريد الإلكتروني للمستلم" : "Please enter recipient email", "error");
+      return;
+    }
+    const printEl = document.getElementById("printable-voucher");
+    if (printEl) {
+      const htmlSnapshot = `<!DOCTYPE html><html dir="${isAr ? "rtl" : "ltr"}" lang="${isAr ? "ar" : "en"}"><head><meta charset="utf-8"/><title>${emailSubject}</title><style>body{font-family:Tahoma,Arial,sans-serif;padding:24px;color:#0f172a;background:#fff}</style></head><body>${printEl.innerHTML}</body></html>`;
+      const blob = new Blob([htmlSnapshot], { type: "text/html;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${voucher.voucherNumber}.html`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+    const mailtoUrl = `mailto:${encodeURIComponent(recipientEmail.trim())}?subject=${encodeURIComponent(
+      emailSubject
+    )}&body=${encodeURIComponent(emailBody)}`;
+    window.open(mailtoUrl, "_blank");
+    showToast(
+      isAr
+        ? `تم تجهيز وإرسال صورة السند (${voucher.voucherNumber}) إلى ${recipientEmail}`
+        : `Voucher (${voucher.voucherNumber}) sent to ${recipientEmail}`,
+      "success"
+    );
+  };
 
   const getVoucherTitle = () => {
     switch (voucher.voucherType) {
@@ -225,17 +277,61 @@ export default function VoucherPrintModal({ voucher, isOpen, onClose }: VoucherP
           </div>
         </div>
 
+        {showEmailPanel && (
+          <form onSubmit={handleSendByEmail} className="p-4 bg-slate-950 border border-sky-500/30 rounded-2xl space-y-3 print:hidden">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] text-slate-400 mb-1">{isAr ? "البريد الإلكتروني للمستلم *" : "Recipient Email *"}</label>
+                <input
+                  type="email"
+                  required
+                  placeholder="partner@example.com"
+                  value={recipientEmail}
+                  onChange={e => setRecipientEmail(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white font-mono focus:outline-none focus:border-sky-500"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-slate-400 mb-1">{isAr ? "عنوان الرسالة" : "Subject"}</label>
+                <input
+                  type="text"
+                  value={emailSubject}
+                  onChange={e => setEmailSubject(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-sky-500"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="submit"
+                className="flex items-center gap-1.5 px-4 py-1.5 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-bold shadow-lg cursor-pointer"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>{isAr ? "إرسال وتحميل صورة السند" : "Send & Download Copy"}</span>
+              </button>
+            </div>
+          </form>
+        )}
+
         {/* Actions */}
         <div className="flex justify-end gap-3 pt-4 border-t border-slate-800 print:hidden">
           <button
             onClick={onClose}
-            className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-sm transition-colors"
+            className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-sm transition-colors cursor-pointer"
           >
             {isAr ? "إغلاق" : "Close"}
           </button>
           <button
+            type="button"
+            onClick={() => setShowEmailPanel(prev => !prev)}
+            className="flex items-center gap-2 px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white font-medium rounded-lg text-sm shadow-lg transition-colors cursor-pointer"
+          >
+            <Mail className="w-4 h-4" />
+            <span>{isAr ? "إرسال صورة بالإيميل" : "Send via Email"}</span>
+          </button>
+          <button
             onClick={() => window.print()}
-            className="flex items-center gap-2 px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-medium rounded-lg text-sm shadow-lg shadow-emerald-900/30 transition-colors"
+            className="flex items-center gap-2 px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-medium rounded-lg text-sm shadow-lg shadow-emerald-900/30 transition-colors cursor-pointer"
           >
             <Printer className="w-4 h-4" />
             <span>{isAr ? "طباعة السند" : "Print Voucher"}</span>

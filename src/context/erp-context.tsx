@@ -317,8 +317,28 @@ const ERPContext = createContext<ERPContextType | undefined>(undefined);
 export function ERPProvider({ children }: { children: React.ReactNode }) {
   // Localization & Theme
   const [locale, setLocale] = useState<Language>("ar");
-  const [theme, setTheme] = useState<Theme>("dark");
+  const [theme, setThemeState] = useState<Theme>("dark");
   const direction: Direction = locale === "ar" ? "rtl" : "ltr";
+
+  useEffect(() => {
+    try {
+      const savedTheme = localStorage.getItem("sanad_erp_theme") as Theme | null;
+      if (savedTheme === "light" || savedTheme === "dark") {
+        setThemeState(savedTheme);
+        document.documentElement.classList.toggle("light", savedTheme === "light");
+        document.documentElement.classList.toggle("dark", savedTheme === "dark");
+      }
+    } catch (_) {}
+  }, []);
+
+  const setTheme = useCallback((newTheme: Theme) => {
+    setThemeState(newTheme);
+    try {
+      localStorage.setItem("sanad_erp_theme", newTheme);
+      document.documentElement.classList.toggle("light", newTheme === "light");
+      document.documentElement.classList.toggle("dark", newTheme === "dark");
+    } catch (_) {}
+  }, []);
 
   // DB Sync State
   const [isDbConnected, setIsDbConnected] = useState<boolean>(false);
@@ -1812,8 +1832,11 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
       });
     });
 
-    // 5. Incoming Checks (Receipt Checks)
-    checks.filter(chk => chk.type === "incoming" && chk.customerId === customerId).forEach(chk => {
+    // 5. Incoming Checks (Receipt Checks & Bounced Checks - Report 18 Item 10)
+    checks.filter(chk =>
+      chk.type === "incoming" &&
+      (chk.customerId === customerId || (customer && chk.partyName?.trim() === customer.nameAr?.trim()))
+    ).forEach(chk => {
       const chkDate = chk.issueDate || (chk.createdAt ? chk.createdAt.split("T")[0] : "2026-01-01");
       const bank = chk.draweeBank || chk.bankName || "البنك";
       allTx.push({
@@ -1826,6 +1849,22 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
         credit: Number(chk.amount) || 0,
         balance: 0,
       });
+
+      // Report 18 Item 10: If check bounced/returned from bank, debit the customer account!
+      if (chk.status === "bounced" || chk.status === "returned") {
+        const bounceDate = chk.collectionDate || chk.dueDate || chkDate;
+        const collBank = chk.collectionBank || bank;
+        allTx.push({
+          id: `${chk.id}-bounced`,
+          date: bounceDate,
+          type: "check_bounced",
+          referenceNumber: `JV-CHK-RET-${chk.checkNumber}`,
+          description: `ارتداد ورفض تحصيل شيك ورقة قبض رقم ${chk.checkNumber} من البنك (${collBank}) وإعادة قيده على حساب العميل (${partnerName})`,
+          debit: Number(chk.amount) || 0,
+          credit: 0,
+          balance: 0,
+        });
+      }
     });
 
     // Sort by Date ascending
@@ -1923,8 +1962,11 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
       });
     });
 
-    // 5. Outgoing Checks (Payment Checks)
-    checks.filter(chk => chk.type === "outgoing" && chk.supplierId === supplierId).forEach(chk => {
+    // 5. Outgoing Checks (Payment Checks & Rejected/Bounced Payable Checks - Report 18 Item 3)
+    checks.filter(chk =>
+      chk.type === "outgoing" &&
+      (chk.supplierId === supplierId || (supplier && chk.partyName?.trim() === supplier.nameAr?.trim()))
+    ).forEach(chk => {
       const chkDate = chk.issueDate || (chk.createdAt ? chk.createdAt.split("T")[0] : "2026-01-01");
       const bank = chk.draweeBank || chk.bankName || "البنك";
       allTx.push({
@@ -1937,6 +1979,22 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
         credit: 0,
         balance: 0,
       });
+
+      // Report 18 Item 3: If payable check was rejected/dishonored by bank, credit the supplier account (increase supplier balance)!
+      if (chk.status === "bounced" || chk.status === "returned") {
+        const bounceDate = chk.collectionDate || chk.dueDate || chkDate;
+        const collBank = chk.collectionBank || bank;
+        allTx.push({
+          id: `${chk.id}-bounced`,
+          date: bounceDate,
+          type: "check_bounced",
+          referenceNumber: `JV-PCHK-RET-${chk.checkNumber}`,
+          description: `رفض صرف شيك ورقة دفع رقم ${chk.checkNumber} من البنك (${collBank}) وإعادة تعلية رصيد المورد (${partnerName})`,
+          debit: 0,
+          credit: Number(chk.amount) || 0,
+          balance: 0,
+        });
+      }
     });
 
     // Sort by Date ascending
@@ -2543,16 +2601,47 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
     const res = await persistCheckStatusDB(checkId, newStatus, targetTreasuryId, collectionBank);
     if (!res.success) throw new Error(res.error || "فشل تحديث حالة الشيك");
     const chk = checks.find(c => c.id === checkId);
-    if (newStatus === "collected" && targetTreasuryId && chk) {
-      const checkAmount = Number(chk.amount) || 0;
+    const checkAmount = Number(chk?.amount) || 0;
+
+    // 1. Collected / Disbursed from Bank -> Update Bank/Treasury Balance
+    if ((newStatus === "collected" || newStatus === "paid") && chk) {
       const delta = chk.type === "incoming" ? checkAmount : -checkAmount;
-      setTreasuryAccounts(prev => prev.map(t => t.id === targetTreasuryId ? { ...t, balance: (Number(t.balance) || 0) + delta } : t));
+      if (targetTreasuryId) {
+        setTreasuryAccounts(prev => prev.map(t => t.id === targetTreasuryId ? { ...t, balance: (Number(t.balance) || 0) + delta } : t));
+      } else if (collectionBank || chk.bankName) {
+        const bankSearch = (collectionBank || chk.bankName || "").trim();
+        setTreasuryAccounts(prev => prev.map(t =>
+          (t.bankName?.trim() === bankSearch || t.nameAr?.trim() === bankSearch)
+            ? { ...t, balance: (Number(t.balance) || 0) + delta }
+            : t
+        ));
+      }
     }
+
+    // 2. Bounced / Dishonored from Bank -> Update Customer (incoming) or Supplier (outgoing) Balance (Report 18 Items 3 & 10)
+    if ((newStatus === "bounced" || newStatus === "returned") && chk) {
+      if (chk.type === "incoming") {
+        setCustomers(prev => prev.map(c =>
+          (c.id === chk.customerId || c.nameAr.trim() === chk.partyName?.trim())
+            ? { ...c, currentBalance: (Number(c.currentBalance) || 0) + checkAmount }
+            : c
+        ));
+      } else if (chk.type === "outgoing") {
+        setSuppliers(prev => prev.map(s =>
+          (s.id === chk.supplierId || s.nameAr.trim() === chk.partyName?.trim())
+            ? { ...s, currentBalance: (Number(s.currentBalance) || 0) + checkAmount }
+            : s
+        ));
+      }
+    }
+
     const updatedCostCenterId = costCenterId !== undefined ? costCenterId : chk?.costCenterId;
+    const today = new Date().toISOString().split("T")[0];
     setChecks(prev => prev.map(c => c.id === checkId ? {
       ...c,
       status: newStatus,
       targetTreasuryId,
+      collectionDate: today,
       ...(collectionBank ? { collectionBank } : {}),
       ...(updatedCostCenterId ? { costCenterId: updatedCostCenterId } : {})
     } : c));

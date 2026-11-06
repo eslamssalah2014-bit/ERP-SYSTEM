@@ -818,9 +818,114 @@ export function generateCheckStatusJournal(
     ? (accounts.find(a => a.id === treasuries.find(t => t.id === targetTreasuryOrBankId)?.glAccountId) || findAccount(accounts, ["1101002", "1101"], "assets"))
     : findAccount(accounts, ["1101002", "1101"], "assets");
   const arAccount = findAccount(accounts, ["1102001", "1102"], "assets");
+  const apAccount = findAccount(accounts, ["2101001", "2101", "2110"], "liabilities");
+  const notesPayableAcc = check.accountId
+    ? (accounts.find(a => a.id === check.accountId && a.code.startsWith("2101002")) || findAccount(accounts, ["2101002", "2101"], "liabilities"))
+    : findAccount(accounts, ["2101002", "2101"], "liabilities");
 
   const today = new Date().toISOString().split("T")[0];
+  const effectiveCostCenterId = costCenterId || check.costCenterId;
 
+  // =========================================================
+  // REPORT 18 ITEM 3: OUTGOING CHECKS (أوراق الدفع - شيكات الموردين)
+  // =========================================================
+  if (check.type === "outgoing") {
+    // 1. Disbursed / Paid from Bank (صرف الشيك من البنك)
+    if (newStatus === "collected" || newStatus === "paid" || newStatus === "cleared") {
+      const lines: JournalLine[] = [
+        {
+          id: "jl_pchk_paid_dr",
+          accountId: notesPayableAcc.id,
+          accountCode: notesPayableAcc.code,
+          accountName: notesPayableAcc.nameAr,
+          debit: amount,
+          credit: 0,
+          costCenterId: undefined,
+          description: `إقفال ورقة دفع شيك رقم ${check.checkNumber} بعد صرفها من البنك لصالح (${check.partyName})`,
+        },
+        {
+          id: "jl_pchk_paid_cr",
+          accountId: bankCashAcc.id,
+          accountCode: bankCashAcc.code,
+          accountName: bankCashAcc.nameAr,
+          debit: 0,
+          credit: amount,
+          costCenterId: undefined,
+          description: `خصم وصرف قيمة ورقة دفع شيك رقم ${check.checkNumber} من البنك لصالح (${check.partyName})`,
+        },
+      ];
+
+      return {
+        organizationId: check.organizationId,
+        branchId: check.branchId,
+        entryNumber: "JV-PCHK-PAID-" + check.checkNumber,
+        date: today,
+        referenceType: "check_collected",
+        referenceId: check.id,
+        description: `إثبات صرف ورقة دفع شيك رقم ${check.checkNumber} من البنك لصالح المورد (${check.partyName})`,
+        lines,
+        totalDebit: amount,
+        totalCredit: amount,
+        isBalanced: true,
+        status: "posted",
+        createdBy: "النظام",
+      };
+    }
+
+    // 2. Rejected / Dishonored from Bank (رفض الصرف من البنك وإعادة تعلية رصيد المورد)
+    if (newStatus === "bounced" || newStatus === "returned") {
+      const supplierAccountLabel = check.partyName
+        ? `${apAccount.nameAr} - ${check.partyName}`
+        : apAccount.nameAr;
+
+      const lines: JournalLine[] = [
+        {
+          id: "jl_pchk_ret_dr",
+          accountId: notesPayableAcc.id,
+          accountCode: notesPayableAcc.code,
+          accountName: notesPayableAcc.nameAr,
+          debit: amount,
+          credit: 0,
+          costCenterId: undefined,
+          description: `إلغاء ورقة دفع شيك رقم ${check.checkNumber} لرفض صرفه من البنك`,
+        },
+        {
+          id: "jl_pchk_ret_cr",
+          accountId: apAccount.id,
+          accountCode: apAccount.code,
+          accountName: supplierAccountLabel,
+          subaccountId: check.supplierId ? `supp_${check.supplierId}` : undefined,
+          subaccountName: check.partyName,
+          debit: 0,
+          credit: amount,
+          costCenterId: effectiveCostCenterId,
+          description: `إعادة تعلية مديونية المورد (${check.partyName}) لرفض صرف الشيك رقم ${check.checkNumber} من البنك`,
+        },
+      ];
+
+      return {
+        organizationId: check.organizationId,
+        branchId: check.branchId,
+        entryNumber: "JV-PCHK-RET-" + check.checkNumber,
+        date: today,
+        referenceType: "check_bounced",
+        referenceId: check.id,
+        description: `إثبات رفض صرف ورقة دفع شيك رقم ${check.checkNumber} من البنك وإعادة قيده لحساب المورد ${check.partyName}`,
+        lines,
+        totalDebit: amount,
+        totalCredit: amount,
+        isBalanced: true,
+        status: "posted",
+        createdBy: "النظام",
+      };
+    }
+
+    return null;
+  }
+
+  // =========================================================
+  // INCOMING CHECKS (أوراق القبض - شيكات العملاء)
+  // =========================================================
   if (newStatus === "under_collection") {
     const lines: JournalLine[] = [
       {
@@ -852,7 +957,7 @@ export function generateCheckStatusJournal(
       date: today,
       referenceType: "check_under_collection",
       referenceId: check.id,
-      description: `إثبات إرسال شيك ${check.checkNumber} برسم التحصيل`,
+      description: `إثبات إرسال شيك ${check.checkNumber} برسم التحصيل (${check.partyName})`,
       lines,
       totalDebit: amount,
       totalCredit: amount,
@@ -863,6 +968,7 @@ export function generateCheckStatusJournal(
   }
 
   if (newStatus === "collected") {
+    const creditAcc = (check.status === "in_treasury" || check.status === "pending") ? notesRecAcc : underCollAcc;
     const lines: JournalLine[] = [
       {
         id: "jl_stat_dr",
@@ -873,17 +979,17 @@ export function generateCheckStatusJournal(
         credit: 0,
         // Requirement 12 D: Bank liquidity account must not receive operational cost center
         costCenterId: undefined,
-        description: `إيداع قيمة شيك محصل رقم ${check.checkNumber} في الحساب البنكي`,
+        description: `إيداع قيمة شيك محصل رقم ${check.checkNumber} في الحساب البنكي (${check.partyName})`,
       },
       {
         id: "jl_stat_cr",
-        accountId: underCollAcc.id,
-        accountCode: underCollAcc.code,
-        accountName: underCollAcc.nameAr,
+        accountId: creditAcc.id,
+        accountCode: creditAcc.code,
+        accountName: creditAcc.nameAr,
         debit: 0,
         credit: amount,
         costCenterId: undefined,
-        description: `إقفال شيك برسم التحصيل رقم ${check.checkNumber} بعد نجاح التحصيل`,
+        description: `إقفال شيك رقم ${check.checkNumber} بعد نجاح التحصيل`,
       },
     ];
 
@@ -894,7 +1000,7 @@ export function generateCheckStatusJournal(
       date: today,
       referenceType: "check_collected",
       referenceId: check.id,
-      description: `إثبات تحصيل وإيداع الشيك رقم ${check.checkNumber} بالبنك`,
+      description: `إثبات تحصيل وإيداع الشيك رقم ${check.checkNumber} بالبنك (${check.partyName})`,
       lines,
       totalDebit: amount,
       totalCredit: amount,
@@ -905,27 +1011,35 @@ export function generateCheckStatusJournal(
   }
 
   if (newStatus === "bounced" || newStatus === "returned") {
+    // Report 18 Item 10: Explicitly name the Customer Subaccount in the Debit line & Journal Entry
+    const customerAccountLabel = check.partyName
+      ? `${arAccount.nameAr} - ${check.partyName}`
+      : arAccount.nameAr;
+    const creditAcc = (check.status === "in_treasury" || check.status === "pending") ? notesRecAcc : underCollAcc;
+
     const lines: JournalLine[] = [
       {
         id: "jl_stat_dr",
         accountId: arAccount.id,
         accountCode: arAccount.code,
-        accountName: arAccount.nameAr,
+        accountName: customerAccountLabel,
+        subaccountId: check.customerId ? `cust_${check.customerId}` : undefined,
+        subaccountName: check.partyName,
         debit: amount,
         credit: 0,
         // Requirement 12 D: Only operational customer counterparty line receives the cost center
-        costCenterId: check.costCenterId,
-        description: `إعادة إثبات مديونية العميل لارتداد الشيك رقم ${check.checkNumber}`,
+        costCenterId: effectiveCostCenterId,
+        description: `إعادة إثبات مديونية العميل (${check.partyName}) لارتداد الشيك رقم ${check.checkNumber}`,
       },
       {
         id: "jl_stat_cr",
-        accountId: underCollAcc.id,
-        accountCode: underCollAcc.code,
-        accountName: underCollAcc.nameAr,
+        accountId: creditAcc.id,
+        accountCode: creditAcc.code,
+        accountName: creditAcc.nameAr,
         debit: 0,
         credit: amount,
         costCenterId: undefined,
-        description: `إلغاء شيك برسم التحصيل لارتداده رقم ${check.checkNumber}`,
+        description: `إلغاء شيك برسم التحصيل لارتداده رقم ${check.checkNumber} (${check.partyName})`,
       },
     ];
 
@@ -936,7 +1050,7 @@ export function generateCheckStatusJournal(
       date: today,
       referenceType: "check_bounced",
       referenceId: check.id,
-      description: `إثبات ارتداد ورفض الشيك رقم ${check.checkNumber} وإعادة قيده على العميل`,
+      description: `إثبات ارتداد ورفض الشيك رقم ${check.checkNumber} وإعادة قيده على حساب العميل ${check.partyName}`,
       lines,
       totalDebit: amount,
       totalCredit: amount,

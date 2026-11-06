@@ -94,12 +94,17 @@ export default function Dashboard() {
   const receivableChecks = useMemo(() => checks.filter(c => c.type === "incoming"), [checks]);
   const payableChecks = useMemo(() => checks.filter(c => c.type === "outgoing"), [checks]);
 
-  const pendingReceivableChecks = useMemo(() => 
-    receivableChecks.filter(c => c.status === "pending" || c.status === "under_collection"),
-    [receivableChecks]
-  );
+  // Report 18 Item 7: Show ONLY Receivable Checks currently in company treasury (NOT sent to bank yet) and due for collection up to today
+  const pendingReceivableChecks = useMemo(() => {
+    const today = new Date().toISOString().split("T")[0];
+    return receivableChecks.filter(c =>
+      (c.status === "in_treasury" || c.status === "pending") &&
+      (!c.dueDate || c.dueDate <= today)
+    );
+  }, [receivableChecks]);
+
   const pendingPayableChecks = useMemo(() => 
-    payableChecks.filter(c => c.status === "pending"),
+    payableChecks.filter(c => c.status === "pending" || c.status === "in_treasury"),
     [payableChecks]
   );
 
@@ -469,7 +474,7 @@ export default function Dashboard() {
           <div className="p-2.5 rounded-xl bg-slate-950/50 border border-slate-800/80 mb-3 flex items-center justify-between text-xs">
             <span className="text-slate-400">
               {activeCheckTab === "incoming"
-                ? (isAr ? "إجمالي شيكات القبض المستحقة:" : "Pending Receivable Total:")
+                ? (isAr ? "شيكات بالخزينة مستحقة ولم ترسل للبنك:" : "In-Treasury Due Receivable Checks:")
                 : (isAr ? "إجمالي شيكات الدفع المستحقة:" : "Pending Payable Total:")}
             </span>
             <span className="font-mono font-bold text-emerald-400">
@@ -485,7 +490,7 @@ export default function Dashboard() {
             {activeCheckTab === "incoming" ? (
               pendingReceivableChecks.length === 0 ? (
                 <div className="text-xs text-slate-500 text-center py-8">
-                  {isAr ? "لا توجد شيكات قبض معلقة للتحصيل" : "No pending receivable checks"}
+                  {isAr ? "لا توجد شيكات قبض مستحقة في الخزينة غير مرسلة للتحصيل حتى تاريخه" : "No due receivable checks in treasury"}
                 </div>
               ) : (
                 pendingReceivableChecks.map(chk => (

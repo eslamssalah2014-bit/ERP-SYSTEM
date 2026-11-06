@@ -76,11 +76,11 @@ function KardexContent() {
     return true;
   });
 
-  // Calculate actual live current stock
-  const currentTotalStock = selectedProduct
-    ? (selectedWarehouseId === "all"
-        ? Object.values(selectedProduct.warehouseStock || {}).reduce((a, b) => a + b, 0)
-        : (selectedProduct.warehouseStock[selectedWarehouseId] || 0))
+  // Report 18 Item 5: Actual live stock at top of Kardex must strictly match the cumulative Kardex balance at bottom
+  const currentTotalStock: number = selectedProduct
+    ? (allKardexRecords.length > 0
+        ? (Number(allKardexRecords[allKardexRecords.length - 1].runningBalance) || 0)
+        : 0)
     : 0;
 
   const currentValuation = currentTotalStock * (selectedProduct?.costPrice || 0);
