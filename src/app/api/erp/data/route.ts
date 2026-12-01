@@ -1,5 +1,12 @@
 import { NextResponse } from "next/server";
-import { supabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
+import { isSupabaseConfigured } from "@/lib/supabase";
+import {
+  requestScopedSupabaseAdmin as supabaseAdmin,
+  runWithTenantContext,
+  getActiveTenantCompanyId,
+  TenantAccessError,
+} from "@/lib/saas/request-context";
+import { TenantStorageService } from "@/lib/saas/tenant-connection-manager";
 import { initialAccounts, initialTreasuryAccounts } from "@/lib/seed-data";
 import fs from "fs";
 import path from "path";
@@ -16,10 +23,8 @@ const DEFAULT_CATEGORY_ID = "00000000-0000-0000-0000-000000000021";
 const DEFAULT_UNIT_ID = "00000000-0000-0000-0000-000000000011";
 const DEFAULT_TREASURY_ID = "00000000-0000-0000-0000-000000000301";
 
-// Persistent dual-layer storage for Fixed Assets and Depreciation Settings
+// Persistent tenant-scoped dual-layer storage for Fixed Assets, Depreciation Settings & User Permissions
 const DATA_DIR = path.join(process.cwd(), "data");
-const FIXED_ASSETS_FILE = path.join(DATA_DIR, "fixed_assets.json");
-const DEPRECIATION_SETTINGS_FILE = path.join(DATA_DIR, "depreciation_settings.json");
 
 function ensureDataDir() {
   if (!fs.existsSync(DATA_DIR)) {
@@ -32,8 +37,12 @@ function ensureDataDir() {
 function loadLocalFixedAssets(): any[] {
   try {
     ensureDataDir();
-    if (fs.existsSync(FIXED_ASSETS_FILE)) {
-      const content = fs.readFileSync(FIXED_ASSETS_FILE, "utf-8");
+    const { readPath } = TenantStorageService.getTenantSidecarFilePath(
+      getActiveTenantCompanyId(),
+      "fixed_assets.json"
+    );
+    if (fs.existsSync(readPath)) {
+      const content = fs.readFileSync(readPath, "utf-8");
       return JSON.parse(content) || [];
     }
   } catch (_) {}
@@ -43,7 +52,11 @@ function loadLocalFixedAssets(): any[] {
 function saveLocalFixedAssets(assets: any[]) {
   try {
     ensureDataDir();
-    fs.writeFileSync(FIXED_ASSETS_FILE, JSON.stringify(assets, null, 2), "utf-8");
+    const { writePath } = TenantStorageService.getTenantSidecarFilePath(
+      getActiveTenantCompanyId(),
+      "fixed_assets.json"
+    );
+    fs.writeFileSync(writePath, JSON.stringify(assets, null, 2), "utf-8");
   } catch (err) {
     console.warn("Could not save to local fixed_assets.json:", err);
   }
@@ -52,8 +65,12 @@ function saveLocalFixedAssets(assets: any[]) {
 function loadLocalDepreciationSettings(): any[] {
   try {
     ensureDataDir();
-    if (fs.existsSync(DEPRECIATION_SETTINGS_FILE)) {
-      const content = fs.readFileSync(DEPRECIATION_SETTINGS_FILE, "utf-8");
+    const { readPath } = TenantStorageService.getTenantSidecarFilePath(
+      getActiveTenantCompanyId(),
+      "depreciation_settings.json"
+    );
+    if (fs.existsSync(readPath)) {
+      const content = fs.readFileSync(readPath, "utf-8");
       return JSON.parse(content) || [];
     }
   } catch (_) {}
@@ -63,20 +80,25 @@ function loadLocalDepreciationSettings(): any[] {
 function saveLocalDepreciationSettings(settings: any[]) {
   try {
     ensureDataDir();
-    fs.writeFileSync(DEPRECIATION_SETTINGS_FILE, JSON.stringify(settings, null, 2), "utf-8");
+    const { writePath } = TenantStorageService.getTenantSidecarFilePath(
+      getActiveTenantCompanyId(),
+      "depreciation_settings.json"
+    );
+    fs.writeFileSync(writePath, JSON.stringify(settings, null, 2), "utf-8");
   } catch (err) {
     console.warn("Could not save to local depreciation_settings.json:", err);
   }
 }
 
-// Requirement 9: Persistent Storage for User Permissions Matrix
-const USER_PERMISSIONS_FILE = path.join(DATA_DIR, "user_permissions.json");
-
 function loadLocalUserPermissions(): Record<string, string[]> {
   try {
     ensureDataDir();
-    if (fs.existsSync(USER_PERMISSIONS_FILE)) {
-      const content = fs.readFileSync(USER_PERMISSIONS_FILE, "utf-8");
+    const { readPath } = TenantStorageService.getTenantSidecarFilePath(
+      getActiveTenantCompanyId(),
+      "user_permissions.json"
+    );
+    if (fs.existsSync(readPath)) {
+      const content = fs.readFileSync(readPath, "utf-8");
       return JSON.parse(content) || {};
     }
   } catch (_) {}
@@ -86,7 +108,11 @@ function loadLocalUserPermissions(): Record<string, string[]> {
 function saveLocalUserPermissions(perms: Record<string, string[]>) {
   try {
     ensureDataDir();
-    fs.writeFileSync(USER_PERMISSIONS_FILE, JSON.stringify(perms, null, 2), "utf-8");
+    const { writePath } = TenantStorageService.getTenantSidecarFilePath(
+      getActiveTenantCompanyId(),
+      "user_permissions.json"
+    );
+    fs.writeFileSync(writePath, JSON.stringify(perms, null, 2), "utf-8");
   } catch (err) {
     console.warn("Could not save to local user_permissions.json:", err);
   }
@@ -94,13 +120,13 @@ function saveLocalUserPermissions(perms: Record<string, string[]>) {
 
 
 // UUID Validator & Sanitizer (RFC 4122 compliant + Nil UUID + flexible hex groups)
-export function isValidUUID(str: any): boolean {
+function isValidUUID(str: any): boolean {
   if (!str || typeof str !== "string") return false;
   const trimmed = str.trim();
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(trimmed);
 }
 
-export function cleanUUID(str: any, fallback: string | null = null): string | null {
+function cleanUUID(str: any, fallback: string | null = null): string | null {
   if (!str) return fallback;
   if (typeof str !== "string") {
     if (typeof str === "object" && str !== null) {
@@ -113,7 +139,7 @@ export function cleanUUID(str: any, fallback: string | null = null): string | nu
   return isValidUUID(trimmed) ? trimmed : (fallback !== undefined ? fallback : trimmed);
 }
 
-export function extractEntityId(payload: any): string | null {
+function extractEntityId(payload: any): string | null {
   if (!payload) return null;
   if (typeof payload === "string") {
     const trimmed = payload.trim();
@@ -152,7 +178,7 @@ function noCacheResponse(payload: any, status = 200) {
 // PHYSICAL SCHEMA VALIDATION & SANITIZATION LAYER
 // Protects PostgreSQL from undefined/non-existent columns across all CRUD actions
 // ==========================================
-export const PHYSICAL_TABLE_COLUMNS: Record<string, string[]> = {
+const PHYSICAL_TABLE_COLUMNS: Record<string, string[]> = {
   organizations: [
     "id", "name_ar", "name_en", "tax_number", "commercial_register",
     "country", "currency", "default_vat_rate", "address", "logo_url",
@@ -282,7 +308,7 @@ export const PHYSICAL_TABLE_COLUMNS: Record<string, string[]> = {
   ]
 };
 
-export function sanitizeRowForTable<T = any>(tableName: string, row: Record<string, any>): T {
+function sanitizeRowForTable<T = any>(tableName: string, row: Record<string, any>): T {
   const allowed = PHYSICAL_TABLE_COLUMNS[tableName];
   if (!allowed) return { ...row } as T;
   const sanitized: Record<string, any> = {};
@@ -579,7 +605,7 @@ async function autoPostDocumentJournal(
 // SYSTEM ENTITY MAPPERS (SNAKE_CASE -> CAMELCASE)
 // ==========================================
 
-export function mapOrganization(o: any) {
+function mapOrganization(o: any) {
   if (!o) return undefined;
   return {
     id: o.id,
@@ -596,7 +622,7 @@ export function mapOrganization(o: any) {
   };
 }
 
-export function mapBranch(b: any) {
+function mapBranch(b: any) {
   if (!b) return null;
   return {
     id: b.id,
@@ -611,7 +637,7 @@ export function mapBranch(b: any) {
   };
 }
 
-export function mapUser(u: any, permissions: string[] = []) {
+function mapUser(u: any, permissions: string[] = []) {
   if (!u) return null;
   return {
     id: u.id,
@@ -627,7 +653,7 @@ export function mapUser(u: any, permissions: string[] = []) {
   };
 }
 
-export function mapProduct(p: any, stockMap: { [whId: string]: number } = {}) {
+function mapProduct(p: any, stockMap: { [whId: string]: number } = {}) {
   if (!p) return null;
   return {
     id: p.id,
@@ -649,7 +675,7 @@ export function mapProduct(p: any, stockMap: { [whId: string]: number } = {}) {
   };
 }
 
-export function mapCustomerCategory(c: any) {
+function mapCustomerCategory(c: any) {
   if (!c) return null;
   return {
     id: c.id,
@@ -661,7 +687,7 @@ export function mapCustomerCategory(c: any) {
   };
 }
 
-export function mapCustomer(c: any, categoryName?: string) {
+function mapCustomer(c: any, categoryName?: string) {
   if (!c) return null;
 
   const knownOpenings: Record<string, number> = {
@@ -697,7 +723,7 @@ export function mapCustomer(c: any, categoryName?: string) {
     };
 }
 
-export function mapSupplier(s: any) {
+function mapSupplier(s: any) {
   if (!s) return null;
   return {
     id: s.id,
@@ -717,7 +743,7 @@ export function mapSupplier(s: any) {
   };
 }
 
-export function mapWarehouse(w: any) {
+function mapWarehouse(w: any) {
   if (!w) return null;
   return {
     id: w.id,
@@ -733,7 +759,7 @@ export function mapWarehouse(w: any) {
   };
 }
 
-export function mapCategory(c: any) {
+function mapCategory(c: any) {
   if (!c) return null;
   return {
     id: c.id,
@@ -746,7 +772,7 @@ export function mapCategory(c: any) {
   };
 }
 
-export function mapUnit(u: any) {
+function mapUnit(u: any) {
   if (!u) return null;
   return {
     id: u.id,
@@ -758,7 +784,7 @@ export function mapUnit(u: any) {
   };
 }
 
-export function mapCostCenter(cc: any) {
+function mapCostCenter(cc: any) {
   if (!cc) return null;
   return {
     id: cc.id,
@@ -774,7 +800,7 @@ export function mapCostCenter(cc: any) {
   };
 }
 
-export function mapAccount(a: any) {
+function mapAccount(a: any) {
   if (!a) return null;
   return {
     id: a.id,
@@ -793,7 +819,7 @@ export function mapAccount(a: any) {
   };
 }
 
-export function mapTreasuryAccount(t: any) {
+function mapTreasuryAccount(t: any) {
   if (!t) return null;
   return {
     id: t.id,
@@ -812,7 +838,7 @@ export function mapTreasuryAccount(t: any) {
   };
 }
 
-export function mapCashReceipt(r: any) {
+function mapCashReceipt(r: any) {
   if (!r) return null;
   return {
     id: r.id,
@@ -833,7 +859,7 @@ export function mapCashReceipt(r: any) {
   };
 }
 
-export function mapCashPayment(p: any) {
+function mapCashPayment(p: any) {
   if (!p) return null;
   return {
     id: p.id,
@@ -854,7 +880,7 @@ export function mapCashPayment(p: any) {
   };
 }
 
-export function mapCheck(chk: any) {
+function mapCheck(chk: any) {
   if (!chk) return null;
   const rawNotes = chk.notes || "";
   const vMatch = rawNotes.match(/\[VOUCHER:([^\]]*)\]/);
@@ -892,7 +918,7 @@ export function mapCheck(chk: any) {
   };
 }
 
-export function mapSalesInvoice(inv: any, items: any[] = []) {
+function mapSalesInvoice(inv: any, items: any[] = []) {
   if (!inv) return null;
   const rawNotes = inv.notes || "";
   let invoiceType = inv.invoice_type || (inv.invoice_number?.startsWith("QUOT-") ? "quotation" : "tax_invoice");
@@ -947,7 +973,7 @@ export function mapSalesInvoice(inv: any, items: any[] = []) {
   };
 }
 
-export function mapSalesReturn(ret: any, items: any[] = []) {
+function mapSalesReturn(ret: any, items: any[] = []) {
   if (!ret) return null;
   return {
     id: ret.id,
@@ -973,7 +999,7 @@ export function mapSalesReturn(ret: any, items: any[] = []) {
   };
 }
 
-export function mapPurchaseInvoice(inv: any, items: any[] = []) {
+function mapPurchaseInvoice(inv: any, items: any[] = []) {
   if (!inv) return null;
   const rawNotes = inv.notes || "";
   let invoiceType = inv.invoice_type || (inv.invoice_number?.startsWith("PO-") ? "purchase_order" : "purchase_invoice");
@@ -1027,7 +1053,7 @@ export function mapPurchaseInvoice(inv: any, items: any[] = []) {
   };
 }
 
-export function mapPurchaseReturn(ret: any, items: any[] = []) {
+function mapPurchaseReturn(ret: any, items: any[] = []) {
   if (!ret) return null;
   return {
     id: ret.id,
@@ -1053,7 +1079,7 @@ export function mapPurchaseReturn(ret: any, items: any[] = []) {
   };
 }
 
-export function mapJournalEntry(je: any, lines: any[] = []) {
+function mapJournalEntry(je: any, lines: any[] = []) {
   if (!je) return null;
   return {
     id: je.id,
@@ -1073,7 +1099,7 @@ export function mapJournalEntry(je: any, lines: any[] = []) {
   };
 }
 
-export function mapStockMovement(sm: any) {
+function mapStockMovement(sm: any) {
   if (!sm) return null;
   const rawNotes = sm.notes || "";
   const pMatch = rawNotes.match(/\[PARTNER:([^:]*):([^:]*):([^\]]*)\]/);
@@ -1102,7 +1128,7 @@ export function mapStockMovement(sm: any) {
   };
 }
 
-export function mapAuditLog(log: any) {
+function mapAuditLog(log: any) {
   if (!log) return null;
   return {
     id: log.id,
@@ -1117,7 +1143,7 @@ export function mapAuditLog(log: any) {
   };
 }
 
-export function mapProductChangeLog(log: any) {
+function mapProductChangeLog(log: any) {
   if (!log) return null;
   return {
     id: log.id,
@@ -1133,7 +1159,7 @@ export function mapProductChangeLog(log: any) {
   };
 }
 
-export function mapPeriodClosing(closing: any) {
+function mapPeriodClosing(closing: any) {
   if (!closing) return null;
   return {
     id: closing.id,
@@ -1149,7 +1175,7 @@ export function mapPeriodClosing(closing: any) {
   };
 }
 
-export function mapFixedAsset(fa: any) {
+function mapFixedAsset(fa: any) {
   if (!fa) return null;
   const assetId = fa.id || generateId();
   return {
@@ -1174,7 +1200,7 @@ export function mapFixedAsset(fa: any) {
   };
 }
 
-export function mapDepreciationSetting(ds: any) {
+function mapDepreciationSetting(ds: any) {
   if (!ds) return null;
   return {
     id: ds.id || ds.accountId || generateId(),
@@ -1191,6 +1217,7 @@ export function mapDepreciationSetting(ds: any) {
 
 let hasSeededBaseline = false;
 async function ensureBaselineEntities(supabase: any) {
+  if (getActiveTenantCompanyId() !== DEFAULT_ORG_ID) return;
   if (hasSeededBaseline) return;
   try {
     // 1. Ensure default Organization only if missing (never overwrite saved settings)
@@ -1368,13 +1395,14 @@ async function ensureBaselineEntities(supabase: any) {
 // ==========================================
 // GET: FULL HYDRATION (ACROSS ALL MODULES)
 // ==========================================
-export async function GET() {
+export async function GET(request: Request) {
   if (!isSupabaseConfigured || !supabaseAdmin) {
     return noCacheResponse({ success: false, message: "Supabase not configured" }, 500);
   }
 
   try {
-    await ensureBaselineEntities(supabaseAdmin);
+    return await runWithTenantContext(request, async (tenantStore) => {
+      await ensureBaselineEntities(supabaseAdmin);
 
     const [
       orgRes,
@@ -1743,9 +1771,25 @@ export async function GET() {
         depreciationSettings,
         productChangeLogs: [],
         periodClosings: [],
+        tenantContext: {
+          companyId: tenantStore.context.company.id,
+          companyCode: tenantStore.context.company.companyCode,
+          companyName: tenantStore.context.company.companyName,
+          companySlug: tenantStore.context.company.companySlug,
+          companyStatus: tenantStore.context.company.companyStatus,
+          roleCode: tenantStore.context.membership.roleCode,
+          schemaVersion: tenantStore.context.databaseRegistry.schemaVersion,
+        },
       },
     });
+    });
   } catch (error: any) {
+    if (error instanceof TenantAccessError) {
+      return noCacheResponse(
+        { success: false, code: error.code, error: error.message },
+        error.statusCode
+      );
+    }
     console.error("Error in GET /api/erp/data:", error);
     return noCacheResponse({ success: false, error: error.message }, 500);
   }
@@ -1810,8 +1854,13 @@ export async function POST(request: Request) {
   }
 
   try {
+    return await runWithTenantContext(request, async (tenantStore) => {
+    const activeTenantOrgId = tenantStore.context.company.id;
     const body = await request.json();
     const { action, payload } = body;
+    if (payload && typeof payload === "object" && !payload.organizationId) {
+      payload.organizationId = activeTenantOrgId;
+    }
 
     switch (action) {
       // ==========================================
@@ -5203,7 +5252,14 @@ export async function POST(request: Request) {
       default:
         return noCacheResponse({ success: false, message: `Unknown action: ${action}` }, 400);
     }
+    });
   } catch (error: any) {
+    if (error instanceof TenantAccessError) {
+      return noCacheResponse(
+        { success: false, code: error.code, error: error.message },
+        error.statusCode
+      );
+    }
     console.error("Error in POST /api/erp/data:", error);
     return noCacheResponse({ success: false, error: error.message || "Failed to persist to database" }, 500);
   }

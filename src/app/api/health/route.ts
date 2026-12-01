@@ -1,50 +1,57 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { TenantConnectionManager } from "@/lib/saas/tenant-connection-manager";
+import { CentralControlPlane } from "@/lib/saas/control-plane";
 
 export const dynamic = "force-dynamic";
 
 const startTime = Date.now();
 
-export async function GET() {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
+export async function GET(request: Request) {
   let dbStatus = "unconfigured";
   let dbLatencyMs = 0;
+  let activeTenantSlug = "company-001";
+  let activeSchemaVersion = "00009";
 
-  if (supabaseUrl && supabaseKey) {
-    try {
-      const sb = createClient(supabaseUrl, supabaseKey, {
-        auth: { persistSession: false },
-      });
-      const t0 = Date.now();
-      const { data, error } = await sb.from("organizations").select("id").limit(1);
-      dbLatencyMs = Date.now() - t0;
+  try {
+    const t0 = Date.now();
+    const { client, context } = TenantConnectionManager.resolveRequestTenant(request);
+    activeTenantSlug = context.company.companySlug;
+    activeSchemaVersion = context.databaseRegistry.schemaVersion;
+    const { error } = await client.from("organizations").select("id").limit(1);
+    dbLatencyMs = Date.now() - t0;
 
-      if (error) {
-        dbStatus = `error: ${error.message}`;
-      } else {
-        dbStatus = "connected";
-      }
-    } catch (err: any) {
-      dbStatus = `exception: ${err.message || String(err)}`;
+    if (error) {
+      dbStatus = `error: ${error.message}`;
+    } else {
+      dbStatus = "connected";
     }
+  } catch (err: any) {
+    dbStatus = `exception: ${err.message || String(err)}`;
   }
 
+  const state = CentralControlPlane.getState();
   const isHealthy = dbStatus === "connected" || dbStatus === "unconfigured";
 
   const payload = {
     status: isHealthy ? "healthy" : "degraded",
-    service: "sanad-erp",
+    service: "sanad-erp-multi-tenant-saas",
+    architecture: "database-per-tenant",
     environment: process.env.NODE_ENV || "production",
     uptimeSeconds: Math.floor((Date.now() - startTime) / 1000),
     timestamp: new Date().toISOString(),
-    database: {
-      provider: "supabase-postgresql",
+    controlPlane: {
+      totalCompanies: state.companies.length,
+      activeCompanies: state.companies.filter((c) => c.companyStatus === "active").length,
+      suspendedCompanies: state.companies.filter((c) => c.companyStatus === "suspended").length,
+      currentAppVersion: "2.5.0",
+    },
+    tenantDatabase: {
+      companySlug: activeTenantSlug,
+      schemaVersion: activeSchemaVersion,
       status: dbStatus,
       latencyMs: dbLatencyMs,
     },
-    version: "0.1.0",
+    version: "2.5.0",
   };
 
   return NextResponse.json(payload, {

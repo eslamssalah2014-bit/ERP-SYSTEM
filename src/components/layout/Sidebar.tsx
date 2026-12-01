@@ -23,7 +23,7 @@ interface NavItem {
 
 export default function Sidebar() {
   const pathname = usePathname();
-  const { locale, organization, notifications } = useERP();
+  const { locale, organization, currentUser } = useERP();
   const isAr = locale === "ar";
   // Requirement 13: Default collapsed state on login/app open
   const [openSections, setOpenSections] = useState<{ [key: string]: boolean }>({});
@@ -162,7 +162,17 @@ export default function Sidebar() {
       titleEn: "Settings",
       href: "/settings",
       icon: Settings,
-    }
+    },
+    ...(currentUser?.role === "super_admin"
+      ? [
+          {
+            titleAr: "إدارة المنصة السحابية (SaaS)",
+            titleEn: "SaaS Control Plane",
+            href: "/super-admin",
+            icon: ShieldCheck,
+          },
+        ]
+      : []),
   ];
 
   return (

@@ -2,7 +2,7 @@
 
 import React, { Suspense } from "react";
 import { useParams } from "next/navigation";
-import { CustomerStatementContent } from "../../statement/page";
+import { CustomerStatementContent } from "@/components/customers/CustomerStatementContent";
 import TableSkeleton from "@/components/ui/TableSkeleton";
 
 function DynamicNestedStatementPage() {

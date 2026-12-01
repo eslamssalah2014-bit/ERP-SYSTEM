@@ -52,4 +52,9 @@ make_seed_data.js
 # backups
 backups/
 
+# local saas control-plane runtime & isolated tenant stores
+data/control-plane/
+data/tenants/
+
+
 
