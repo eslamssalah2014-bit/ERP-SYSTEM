@@ -301,3 +301,25 @@ CREATE TABLE IF NOT EXISTS platform_audit_logs (
 CREATE INDEX IF NOT EXISTS idx_platform_audit_logs_company ON platform_audit_logs(target_company_id);
 CREATE INDEX IF NOT EXISTS idx_platform_audit_logs_created ON platform_audit_logs(created_at DESC);
 
+-- -----------------------------------------------------------------------------
+-- 12. ROW-LEVEL SECURITY HARDENING (SERVER-SIDE SERVICE_ROLE ACCESS ONLY)
+-- Blocks any accidental browser/anon-key queries against the Control Plane.
+-- Server-side backend routes using CENTRAL_SUPABASE_SERVICE_ROLE_KEY bypass RLS.
+-- -----------------------------------------------------------------------------
+ALTER TABLE platform_roles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE subscription_plans ENABLE ROW LEVEL SECURITY;
+ALTER TABLE platform_companies ENABLE ROW LEVEL SECURITY;
+ALTER TABLE tenant_encrypted_secrets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE tenant_database_registry ENABLE ROW LEVEL SECURITY;
+ALTER TABLE platform_users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE company_memberships ENABLE ROW LEVEL SECURITY;
+ALTER TABLE subscriptions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE subscription_history ENABLE ROW LEVEL SECURITY;
+ALTER TABLE application_versions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE migration_registry ENABLE ROW LEVEL SECURITY;
+ALTER TABLE tenant_migration_history ENABLE ROW LEVEL SECURITY;
+ALTER TABLE tenant_backups ENABLE ROW LEVEL SECURITY;
+ALTER TABLE tenant_provisioning_jobs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE platform_audit_logs ENABLE ROW LEVEL SECURITY;
+
+

@@ -8,7 +8,7 @@ import {
   TenantAccessError,
   TenantConnectionManager,
 } from './tenant-connection-manager';
-import { COMPANY_001_ID } from './control-plane';
+import { COMPANY_001_ID, CentralControlPlane } from './control-plane';
 
 // =============================================================================
 // SANAD ERP - REQUEST-SCOPED TENANT CONTEXT (AsyncLocalStorage)
@@ -23,10 +23,11 @@ export interface RequestTenantStore {
 
 const tenantAsyncStorage = new AsyncLocalStorage<RequestTenantStore>();
 
-export function runWithTenantContext<T>(
+export async function runWithTenantContext<T>(
   request: Request | undefined | null,
   fn: (store: RequestTenantStore) => Promise<T>
 ): Promise<T> {
+  await CentralControlPlane.ensureReady();
   const store = TenantConnectionManager.resolveRequestTenant(request);
   return tenantAsyncStorage.run(store, () => fn(store));
 }

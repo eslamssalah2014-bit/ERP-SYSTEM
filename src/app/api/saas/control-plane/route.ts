@@ -27,8 +27,10 @@ function requirePlatformAdmin(request: Request) {
 
 export async function GET(request: Request) {
   try {
+    await CentralControlPlane.ensureReady(true);
     const adminUser = requirePlatformAdmin(request);
     const state = CentralControlPlane.getState();
+    const storageDiagnostics = CentralControlPlane.getStorageDiagnostics();
 
     const latestVersion =
       state.migrationRegistry[state.migrationRegistry.length - 1]?.versionNumber || '00010';
@@ -91,6 +93,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       success: true,
+      storageDiagnostics,
       adminUser: {
         id: adminUser.id,
         email: adminUser.email,
@@ -134,6 +137,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    await CentralControlPlane.ensureReady();
     const adminUser = requirePlatformAdmin(request);
     const body = await request.json();
     const { action, payload } = body;
@@ -145,6 +149,7 @@ export async function POST(request: Request) {
           actorUserId: adminUser.id,
           actorEmail: adminUser.email,
         });
+        await CentralControlPlane.flushToCloud();
         return NextResponse.json({
           success: true,
           message: `تم تجهيز وتفعيل شركة (${result.company.companyName}) بنجاح عبر معالج الـ 9 خطوات.`,
@@ -162,6 +167,7 @@ export async function POST(request: Request) {
           actorEmail: adminUser.email,
           actorRole: adminUser.platformRole,
         });
+        await CentralControlPlane.flushToCloud();
         return NextResponse.json({
           success: true,
           message: `تم تحديث حالة الشركة (${updated.companyName}) إلى [${newStatus}].`,
@@ -205,6 +211,7 @@ export async function POST(request: Request) {
           severity: 'info',
           description: `تم تحديث البيانات الأساسية وإعدادات الاشتراك لشركة (${company.companyName}).`,
         });
+        await CentralControlPlane.flushToCloud();
 
         return NextResponse.json({ success: true, company });
       }
@@ -221,6 +228,7 @@ export async function POST(request: Request) {
           actorEmail: adminUser.email,
           actorRole: adminUser.platformRole,
         });
+        await CentralControlPlane.flushToCloud();
         return NextResponse.json({
           success: true,
           message: 'تم حفظ عضوية وصلاحيات المستخدم في الشركة بنجاح.',
@@ -244,6 +252,7 @@ export async function POST(request: Request) {
             });
             results.push(r);
           }
+          await CentralControlPlane.flushToCloud();
           return NextResponse.json({
             success: true,
             message: `تم تنفيذ ترقيات المخطط (${executionMode}) بنجاح على ${results.length} شركة.`,
@@ -257,6 +266,7 @@ export async function POST(request: Request) {
             actorUserId: adminUser.id,
             actorEmail: adminUser.email,
           });
+          await CentralControlPlane.flushToCloud();
           return NextResponse.json({
             success: true,
             message: `تم تنفيذ الترقية (${executionMode}) بنجاح. الإصدار الحالي: ${result.currentSchemaVersion}`,
@@ -272,6 +282,7 @@ export async function POST(request: Request) {
           actorUserId: adminUser.id,
           actorEmail: adminUser.email,
         });
+        await CentralControlPlane.flushToCloud();
         return NextResponse.json({
           success: true,
           message: 'تم أخذ لقطة النسخ الاحتياطي والتحقق من مجاميع الرقابة بنجاح.',
@@ -307,6 +318,7 @@ export async function POST(request: Request) {
           severity: 'info',
           description: `تم إصدار نسخة التطبيق المركزية الجديدة (${newRelease.versionNumber} - ${newRelease.releaseTitle}).`,
         });
+        await CentralControlPlane.flushToCloud();
         return NextResponse.json({ success: true, release: newRelease });
       }
 

@@ -13,6 +13,7 @@ import {
 } from './control-plane';
 import { IsolatedTenantDatabaseEngine } from './isolated-tenant-db';
 import { TenantSecretVault } from './secret-vault';
+import { getWritableBaseDir, safeEnsureDir, safeWriteFile } from './storage-paths';
 import {
   CompanyMembership,
   PlatformCompany,
@@ -352,18 +353,19 @@ export class TenantStorageService {
   } {
     const safeFilename = path.basename(filename);
     const legacyPath = path.join(process.cwd(), 'data', safeFilename);
+    const writableRoot = getWritableBaseDir('data');
 
     if (companyId === COMPANY_001_ID) {
+      const writableFile = path.join(writableRoot, safeFilename);
+      const readPath = fs.existsSync(writableFile) ? writableFile : legacyPath;
       return {
-        readPath: legacyPath,
-        writePath: legacyPath,
+        readPath,
+        writePath: writableFile,
       };
     }
 
-    const tenantDir = path.join(process.cwd(), 'data', 'tenants', companyId);
-    if (!fs.existsSync(tenantDir)) {
-      fs.mkdirSync(tenantDir, { recursive: true });
-    }
+    const tenantDir = path.join(writableRoot, 'tenants', companyId);
+    safeEnsureDir(tenantDir);
     const tenantFile = path.join(tenantDir, safeFilename);
     return {
       readPath: tenantFile,
@@ -372,7 +374,7 @@ export class TenantStorageService {
   }
 
   /**
-   * Stores a file inside a tenant-isolated bucket (`data/tenants/<companyId>/storage/<bucket>/<filename>`)
+   * Stores a file inside a tenant-isolated bucket (`tenants/<companyId>/storage/<bucket>/<filename>`)
    * and validates that no cross-tenant path traversal can occur.
    */
   static saveTenantFile(params: {
@@ -383,19 +385,16 @@ export class TenantStorageService {
   }): { storageUri: string; isolatedPath: string; sizeBytes: number } {
     const safeFile = path.basename(params.fileName).replace(/[^a-zA-Z0-9._-]/g, '_');
     const dir = path.join(
-      process.cwd(),
-      'data',
+      getWritableBaseDir('data'),
       'tenants',
       params.companyId,
       'storage',
       params.bucket
     );
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
-    }
+    safeEnsureDir(dir);
     const fullPath = path.join(dir, safeFile);
     const buf = Buffer.from(params.contentBase64OrText, 'utf8');
-    fs.writeFileSync(fullPath, buf);
+    safeWriteFile(fullPath, buf);
     return {
       storageUri: `sanad-storage://${params.companyId}/${params.bucket}/${safeFile}`,
       isolatedPath: fullPath,
@@ -482,13 +481,12 @@ export class TenantBackupService {
       totalTreasuryBalance: Number(sumField(dataDump.treasury_accounts, 'balance').toFixed(4)),
     };
 
-    const backupDir = path.join(process.cwd(), 'backups', 'tenants', company.companySlug);
-    if (!fs.existsSync(backupDir)) {
-      fs.mkdirSync(backupDir, { recursive: true });
-    }
+    const backupRoot = getWritableBaseDir('backups');
+    const backupDir = path.join(backupRoot, 'tenants', company.companySlug);
+    safeEnsureDir(backupDir);
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
     const relativePath = `backups/tenants/${company.companySlug}/backup_${params.backupType}_${timestamp}.json`;
-    const absolutePath = path.join(process.cwd(), relativePath);
+    const absolutePath = path.join(backupDir, `backup_${params.backupType}_${timestamp}.json`);
 
     const serialized = JSON.stringify(
       {
@@ -503,7 +501,7 @@ export class TenantBackupService {
       null,
       2
     );
-    fs.writeFileSync(absolutePath, serialized, 'utf8');
+    safeWriteFile(absolutePath, serialized);
 
     const record: TenantBackupRecord = {
       id: crypto.randomUUID(),

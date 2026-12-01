@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { PlatformCompany } from './types';
+import { getWritableBaseDir, safeEnsureDir, safeWriteFile } from './storage-paths';
 
 if (typeof window !== 'undefined') {
   throw new Error('SECURITY_VIOLATION: isolated-tenant-db.ts is strictly server-only.');
@@ -11,8 +12,7 @@ if (typeof window !== 'undefined') {
 // SANAD ERP - ISOLATED TENANT DATABASE ENGINE
 // Provides a dedicated, physically isolated database store per tenant company
 // with a 100% @supabase/supabase-js-compatible query builder interface.
-// Used when a company is provisioned in 'isolated_tenant_partition' mode or
-// before connecting to an external cloud Supabase instance.
+// Uses in-memory cache + Vercel-safe writable directory fallback (never throws EROFS).
 // =============================================================================
 
 export interface TenantDatabaseSnapshot {
@@ -23,10 +23,8 @@ export interface TenantDatabaseSnapshot {
   tables: Record<string, Array<Record<string, any>>>;
 }
 
-const TENANTS_BASE_DIR = path.join(process.cwd(), 'data', 'tenants');
-
 function getTenantDir(companyId: string): string {
-  return path.join(TENANTS_BASE_DIR, companyId);
+  return path.join(getWritableBaseDir('data'), 'tenants', companyId);
 }
 
 function getTenantDbFile(companyId: string): string {
@@ -539,44 +537,52 @@ class IsolatedQueryBuilder {
 }
 
 export class IsolatedTenantDatabaseEngine {
+  private static memorySnapshots = new Map<string, TenantDatabaseSnapshot>();
+
   static ensureInitialized(
     company: PlatformCompany,
     adminUser?: { id: string; email: string; fullName: string }
   ): TenantDatabaseSnapshot {
+    const cached = this.memorySnapshots.get(company.id);
+    if (cached) return cached;
+
     const dir = getTenantDir(company.id);
     const file = getTenantDbFile(company.id);
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
-    }
-    if (!fs.existsSync(file)) {
-      const seed = buildBaselineTenantSeed(company, adminUser);
-      fs.writeFileSync(file, JSON.stringify(seed, null, 2), 'utf8');
-      return seed;
-    }
+    safeEnsureDir(dir);
+
     try {
-      return JSON.parse(fs.readFileSync(file, 'utf8')) as TenantDatabaseSnapshot;
+      if (fs.existsSync(file)) {
+        const loaded = JSON.parse(fs.readFileSync(file, 'utf8')) as TenantDatabaseSnapshot;
+        this.memorySnapshots.set(company.id, loaded);
+        return loaded;
+      }
     } catch {
-      const seed = buildBaselineTenantSeed(company, adminUser);
-      fs.writeFileSync(file, JSON.stringify(seed, null, 2), 'utf8');
-      return seed;
+      // Fall through to seed
     }
+
+    const seed = buildBaselineTenantSeed(company, adminUser);
+    this.memorySnapshots.set(company.id, seed);
+    safeWriteFile(file, JSON.stringify(seed, null, 2));
+    return seed;
   }
 
   static loadSnapshot(companyId: string): TenantDatabaseSnapshot {
+    const cached = this.memorySnapshots.get(companyId);
+    if (cached) return cached;
+
     const file = getTenantDbFile(companyId);
     if (!fs.existsSync(file)) {
       throw new Error(`ISOLATED_TENANT_DB_MISSING: Database file not initialized for company ${companyId}`);
     }
-    return JSON.parse(fs.readFileSync(file, 'utf8')) as TenantDatabaseSnapshot;
+    const loaded = JSON.parse(fs.readFileSync(file, 'utf8')) as TenantDatabaseSnapshot;
+    this.memorySnapshots.set(companyId, loaded);
+    return loaded;
   }
 
   static saveSnapshot(companyId: string, snapshot: TenantDatabaseSnapshot): void {
-    const dir = getTenantDir(companyId);
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
-    }
     snapshot.updatedAt = new Date().toISOString();
-    fs.writeFileSync(getTenantDbFile(companyId), JSON.stringify(snapshot, null, 2), 'utf8');
+    this.memorySnapshots.set(companyId, snapshot);
+    safeWriteFile(getTenantDbFile(companyId), JSON.stringify(snapshot, null, 2));
   }
 
   /**
@@ -616,16 +622,12 @@ export class IsolatedTenantDatabaseEngine {
         from(bucketName: string) {
           const safeBucket = bucketName.replace(/[^a-zA-Z0-9_-]/g, '_');
           const bucketDir = path.join(storageRoot, safeBucket);
-          if (!fs.existsSync(bucketDir)) {
-            fs.mkdirSync(bucketDir, { recursive: true });
-          }
+          safeEnsureDir(bucketDir);
           return {
             async upload(filePath: string, content: Buffer | string) {
               const normalizedRel = filePath.replace(/\.\./g, '').replace(/^\/+/, '');
               const targetPath = path.join(bucketDir, normalizedRel);
-              const parent = path.dirname(targetPath);
-              if (!fs.existsSync(parent)) fs.mkdirSync(parent, { recursive: true });
-              fs.writeFileSync(targetPath, content);
+              safeWriteFile(targetPath, content);
               return { data: { path: `${companyId}/${safeBucket}/${normalizedRel}` }, error: null };
             },
             async list(prefix = '') {

@@ -14,6 +14,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
   try {
+    await CentralControlPlane.ensureReady();
     const { userId, activeCompanyId } = TenantResolver.extractRequestIdentity(request);
     const user = CentralControlPlane.getUserById(userId);
     if (!user) {
@@ -82,6 +83,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    await CentralControlPlane.ensureReady();
     const body = await request.json();
     const { action } = body;
 
@@ -162,6 +164,7 @@ export async function POST(request: Request) {
         severity: 'info',
         description: `تسجيل دخول ناجح للمستخدم (${user.email}) إلى شركة (${targetMembership.company.companyName}).`,
       });
+      await CentralControlPlane.flushToCloud();
 
       const response = NextResponse.json({
         success: true,
@@ -231,6 +234,7 @@ export async function POST(request: Request) {
         severity: 'info',
         description: `قام المستخدم (${context.user.email}) بالتبديل إلى شركة (${context.company.companyName}).`,
       });
+      await CentralControlPlane.flushToCloud();
 
       const response = NextResponse.json({
         success: true,

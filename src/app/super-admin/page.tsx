@@ -180,13 +180,29 @@ export default function SuperAdminPortalPage() {
             <ShieldAlert className="w-7 h-7 text-white" />
           </div>
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-xl font-black text-white">
                 بوابة الإدارة المركزية للمنصة – Sanad SaaS Control Plane
               </h1>
               <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-mono font-bold">
                 App v{metrics.currentAppVersion || "2.5.0"} • Schema v{metrics.latestSchemaVersion || "00010"}
               </span>
+              {cpData?.storageDiagnostics && (
+                <span
+                  className={
+                    "px-2.5 py-0.5 rounded-full border text-[11px] font-bold " +
+                    (cpData.storageDiagnostics.mode === "central_supabase"
+                      ? "bg-sky-500/15 border-sky-500/40 text-sky-300"
+                      : "bg-amber-500/15 border-amber-500/40 text-amber-300")
+                  }
+                >
+                  {cpData.storageDiagnostics.mode === "central_supabase"
+                    ? "Control Plane: Central Supabase Cloud ✓"
+                    : cpData.storageDiagnostics.mode === "local_file"
+                    ? "Control Plane: Local Registry (أضف CENTRAL_SUPABASE_URL للسحابة)"
+                    : "Control Plane: Vercel Safe Mode (أضف CENTRAL_SUPABASE_URL للحفظ الدائم)"}
+                </span>
+              )}
             </div>
             <p className="text-xs text-slate-300 mt-1">
               معمارية قاعدة بيانات مستقلة لكل شركة (Database-per-Tenant) • تشفير مفاتيح الاتصال AES-256-GCM • تحديثات وترقيات مركزية آمنة

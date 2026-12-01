@@ -13,6 +13,7 @@ export async function GET(request: Request) {
   let activeSchemaVersion = "00009";
 
   try {
+    await CentralControlPlane.ensureReady();
     const t0 = Date.now();
     const { client, context } = TenantConnectionManager.resolveRequestTenant(request);
     activeTenantSlug = context.company.companySlug;
@@ -30,6 +31,7 @@ export async function GET(request: Request) {
   }
 
   const state = CentralControlPlane.getState();
+  const storageDiagnostics = CentralControlPlane.getStorageDiagnostics();
   const isHealthy = dbStatus === "connected" || dbStatus === "unconfigured";
 
   const payload = {
@@ -40,6 +42,9 @@ export async function GET(request: Request) {
     uptimeSeconds: Math.floor((Date.now() - startTime) / 1000),
     timestamp: new Date().toISOString(),
     controlPlane: {
+      storageMode: storageDiagnostics.mode,
+      centralSupabaseConfigured: storageDiagnostics.centralSupabaseConfigured,
+      lastCloudError: storageDiagnostics.lastCloudError,
       totalCompanies: state.companies.length,
       activeCompanies: state.companies.filter((c) => c.companyStatus === "active").length,
       suspendedCompanies: state.companies.filter((c) => c.companyStatus === "suspended").length,

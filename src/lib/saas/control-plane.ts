@@ -25,6 +25,17 @@ import {
   TenantProvisioningJob,
 } from './types';
 import { TenantSecretVault } from './secret-vault';
+import {
+  getWritableBaseDir,
+  isProjectDirWritable,
+  safeEnsureDir,
+  safeWriteFile,
+} from './storage-paths';
+import {
+  isCentralSupabaseConfigured,
+  loadControlPlaneFromSupabase,
+  syncControlPlaneToSupabase,
+} from './control-plane-cloud';
 
 // =============================================================================
 // SANAD ERP - CENTRAL CONTROL PLANE SERVICE
@@ -36,10 +47,21 @@ import { TenantSecretVault } from './secret-vault';
 // 5. Subscriptions, Plans, Limits & History
 // 6. Central Migration Registry, Checksums & Tenant Migration History
 // 7. Tenant Backups & 9-Step Idempotent Provisioning Jobs
+//
+// Persistence Strategy (100% Vercel & Serverless Safe):
+// - Primary Cloud Mode: Dedicated Central Control Plane Supabase project
+//   (CENTRAL_SUPABASE_URL + CENTRAL_SUPABASE_SERVICE_ROLE_KEY).
+// - Fallback Mode: Writable local directory (dev/VPS) or os.tmpdir() + in-memory
+//   cache on read-only serverless filesystems (never throws EROFS).
 // =============================================================================
 
-const CONTROL_PLANE_DIR = path.join(process.cwd(), 'data', 'control-plane');
-const CONTROL_PLANE_FILE = path.join(CONTROL_PLANE_DIR, 'central_registry.json');
+function getControlPlaneDir(): string {
+  return path.join(getWritableBaseDir('data'), 'control-plane');
+}
+
+function getControlPlaneFile(): string {
+  return path.join(getControlPlaneDir(), 'central_registry.json');
+}
 
 export const COMPANY_001_ID = '00000000-0000-0000-0000-000000000001';
 export const SUPER_ADMIN_USER_ID = '00000000-0000-0000-0000-000000000003';
@@ -594,62 +616,179 @@ function createInitialControlPlaneState(): CentralControlPlaneState {
 }
 
 export class CentralControlPlane {
-  private static ensureDirectory(): void {
-    if (!fs.existsSync(CONTROL_PLANE_DIR)) {
-      fs.mkdirSync(CONTROL_PLANE_DIR, { recursive: true });
+  private static memoryState: CentralControlPlaneState | null = null;
+  private static lastCloudHydrateAt = 0;
+  private static pendingCloudSync: Promise<{ ok: boolean; error?: string }> | null = null;
+  private static lastCloudError: string | null = null;
+  private static readonly CLOUD_CACHE_TTL_MS = 15 * 1000; // 15s cache per serverless instance
+
+  private static syncCompany001EnvSecret(state: CentralControlPlaneState): CentralControlPlaneState {
+    const company001SecretIdx = state.encryptedSecrets.findIndex((s) => s.companyId === COMPANY_001_ID);
+    const prodUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://gcsyqxnzflvhtprsfelr.supabase.co';
+    const prodAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
+    const prodServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || prodAnonKey;
+    const projectRef = prodUrl.replace('https://', '').split('.')[0] || 'gcsyqxnzflvhtprsfelr';
+
+    if (prodAnonKey || prodServiceKey) {
+      const refreshedSecret = TenantSecretVault.encryptCredentials(
+        COMPANY_001_ID,
+        {
+          supabaseUrl: prodUrl,
+          anonKey: prodAnonKey,
+          serviceRoleKey: prodServiceKey,
+          projectReference: projectRef,
+        },
+        company001SecretIdx >= 0
+          ? state.encryptedSecrets[company001SecretIdx].id
+          : '30000000-0000-0000-0000-000000000001'
+      );
+      if (company001SecretIdx >= 0) {
+        state.encryptedSecrets[company001SecretIdx] = refreshedSecret;
+      } else {
+        state.encryptedSecrets.push(refreshedSecret);
+      }
     }
+
+    const dbReg = state.databaseRegistry.find((d) => d.companyId === COMPANY_001_ID);
+    if (dbReg && prodUrl) {
+      dbReg.supabaseUrl = prodUrl;
+      dbReg.supabaseProjectReference = projectRef;
+    }
+
+    return state;
   }
 
   /**
-   * Loads the Central Control Plane state, initializing and encrypting Company 001 credentials if needed.
+   * Reports the active persistence mode for /api/health and /super-admin diagnostics.
+   */
+  static getStorageDiagnostics(): {
+    mode: 'central_supabase' | 'local_file' | 'ephemeral_tmp_fallback';
+    centralSupabaseConfigured: boolean;
+    writableFilesystem: boolean;
+    lastCloudError: string | null;
+  } {
+    const cloudConfigured = isCentralSupabaseConfigured();
+    const localWritable = isProjectDirWritable();
+    return {
+      mode: cloudConfigured
+        ? 'central_supabase'
+        : localWritable
+        ? 'local_file'
+        : 'ephemeral_tmp_fallback',
+      centralSupabaseConfigured: cloudConfigured,
+      writableFilesystem: localWritable,
+      lastCloudError: this.lastCloudError,
+    };
+  }
+
+  /**
+   * Hydrates Central Control Plane state from the dedicated Central Supabase Project
+   * (`CENTRAL_SUPABASE_URL` + `CENTRAL_SUPABASE_SERVICE_ROLE_KEY`) if configured.
+   * Safe to call at the beginning of every serverless API request.
+   */
+  static async ensureReady(forceRefresh = false): Promise<CentralControlPlaneState> {
+    const localOrInitial = this.getState();
+
+    if (!isCentralSupabaseConfigured()) {
+      return localOrInitial;
+    }
+
+    const now = Date.now();
+    if (!forceRefresh && this.memoryState && now - this.lastCloudHydrateAt < this.CLOUD_CACHE_TTL_MS) {
+      return this.syncCompany001EnvSecret(this.memoryState);
+    }
+
+    const { state: cloudState, error } = await loadControlPlaneFromSupabase(localOrInitial);
+    if (error) {
+      this.lastCloudError = error;
+      console.warn('[CentralControlPlane] Falling back to memory/tmp state:', error);
+      return localOrInitial;
+    }
+
+    if (cloudState) {
+      this.lastCloudError = null;
+      this.memoryState = this.syncCompany001EnvSecret(cloudState);
+      this.lastCloudHydrateAt = now;
+      safeWriteFile(getControlPlaneFile(), JSON.stringify(this.memoryState, null, 2));
+      return this.memoryState;
+    }
+
+    // Central Supabase DB is configured & reachable, but brand-new (0 companies) -> auto-seed!
+    const seeded = this.syncCompany001EnvSecret(localOrInitial);
+    const syncRes = await syncControlPlaneToSupabase(seeded);
+    if (syncRes.ok) {
+      this.lastCloudError = null;
+      this.memoryState = seeded;
+      this.lastCloudHydrateAt = now;
+    } else {
+      this.lastCloudError = syncRes.error || 'Initial seed sync failed';
+    }
+    return seeded;
+  }
+
+  /**
+   * Awaits any in-flight Central Supabase persistence write before returning from a serverless API route.
+   */
+  static async flushToCloud(): Promise<{ ok: boolean; error?: string }> {
+    if (!isCentralSupabaseConfigured()) {
+      return { ok: true };
+    }
+    if (this.pendingCloudSync) {
+      const res = await this.pendingCloudSync;
+      this.pendingCloudSync = null;
+      return res;
+    }
+    if (this.memoryState) {
+      const res = await syncControlPlaneToSupabase(this.memoryState);
+      if (!res.ok) this.lastCloudError = res.error || 'Cloud sync failed';
+      else this.lastCloudError = null;
+      return res;
+    }
+    return { ok: true };
+  }
+
+  /**
+   * Loads the Central Control Plane state synchronously from in-memory cache or writable file,
+   * never throwing EROFS on read-only serverless filesystems.
    */
   static getState(): CentralControlPlaneState {
-    this.ensureDirectory();
-    if (!fs.existsSync(CONTROL_PLANE_FILE)) {
-      const initial = createInitialControlPlaneState();
-      fs.writeFileSync(CONTROL_PLANE_FILE, JSON.stringify(initial, null, 2), 'utf8');
-      return initial;
+    if (this.memoryState) {
+      return this.syncCompany001EnvSecret(this.memoryState);
     }
+
+    const filePath = getControlPlaneFile();
+    safeEnsureDir(getControlPlaneDir());
 
     try {
-      const raw = fs.readFileSync(CONTROL_PLANE_FILE, 'utf8');
-      const parsed = JSON.parse(raw) as CentralControlPlaneState;
-      // Ensure Company 001 encrypted secret stays synced with current environment variables
-      const company001SecretIdx = parsed.encryptedSecrets.findIndex((s) => s.companyId === COMPANY_001_ID);
-      const prodUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://gcsyqxnzflvhtprsfelr.supabase.co';
-      const prodAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
-      const prodServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || prodAnonKey;
-      const projectRef = prodUrl.replace('https://', '').split('.')[0] || 'gcsyqxnzflvhtprsfelr';
-
-      if (prodAnonKey || prodServiceKey) {
-        const refreshedSecret = TenantSecretVault.encryptCredentials(
-          COMPANY_001_ID,
-          {
-            supabaseUrl: prodUrl,
-            anonKey: prodAnonKey,
-            serviceRoleKey: prodServiceKey,
-            projectReference: projectRef,
-          },
-          company001SecretIdx >= 0 ? parsed.encryptedSecrets[company001SecretIdx].id : '30000000-0000-0000-0000-000000000001'
-        );
-        if (company001SecretIdx >= 0) {
-          parsed.encryptedSecrets[company001SecretIdx] = refreshedSecret;
-        } else {
-          parsed.encryptedSecrets.push(refreshedSecret);
-        }
+      if (fs.existsSync(filePath)) {
+        const raw = fs.readFileSync(filePath, 'utf8');
+        const parsed = JSON.parse(raw) as CentralControlPlaneState;
+        this.memoryState = this.syncCompany001EnvSecret(parsed);
+        return this.memoryState;
       }
-      return parsed;
     } catch {
-      const initial = createInitialControlPlaneState();
-      fs.writeFileSync(CONTROL_PLANE_FILE, JSON.stringify(initial, null, 2), 'utf8');
-      return initial;
+      // Fall through to fresh initial state
     }
+
+    const initial = this.syncCompany001EnvSecret(createInitialControlPlaneState());
+    this.memoryState = initial;
+    safeWriteFile(filePath, JSON.stringify(initial, null, 2));
+    return initial;
   }
 
   static saveState(state: CentralControlPlaneState): void {
-    this.ensureDirectory();
     state.updatedAt = new Date().toISOString();
-    fs.writeFileSync(CONTROL_PLANE_FILE, JSON.stringify(state, null, 2), 'utf8');
+    this.memoryState = this.syncCompany001EnvSecret(state);
+    this.lastCloudHydrateAt = Date.now();
+    safeWriteFile(getControlPlaneFile(), JSON.stringify(this.memoryState, null, 2));
+
+    if (isCentralSupabaseConfigured()) {
+      this.pendingCloudSync = syncControlPlaneToSupabase(this.memoryState).then((res) => {
+        if (!res.ok) this.lastCloudError = res.error || 'Cloud sync failed';
+        else this.lastCloudError = null;
+        return res;
+      });
+    }
   }
 
   static appendAuditLog(entry: Omit<PlatformAuditLog, 'id' | 'createdAt'>): PlatformAuditLog {
