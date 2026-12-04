@@ -798,6 +798,10 @@ export class TenantProvisioningService {
     fiscalYearStart?: string;
     language?: string;
     subscriptionPlanId?: string;
+    subscriptionStatus?: 'trial' | 'active';
+    billingCycle?: 'monthly' | 'annual';
+    trialDays?: number;
+    isSelfSignup?: boolean;
     connectionMode?: 'schema_per_tenant' | 'dedicated_supabase' | 'isolated_tenant_partition';
     supabaseProjectReference?: string;
     supabaseUrl?: string;
@@ -846,7 +850,25 @@ export class TenantProvisioningService {
     const companyId = existingCompany?.id || crypto.randomUUID();
     const companyNumber = String(state.companies.length + 1).padStart(3, '0');
     const companyCode = `company-${companyNumber}`;
-    const planId = params.subscriptionPlanId || state.plans[0].id;
+    const selectedPlan =
+      state.plans.find(
+        (p) => p.id === params.subscriptionPlanId || p.planCode === params.subscriptionPlanId
+      ) || state.plans[0];
+    const planId = selectedPlan.id;
+    const isFreePlan = selectedPlan.planCode === 'free';
+    const effectiveSubscriptionStatus: 'trial' | 'active' =
+      params.subscriptionStatus || (params.isSelfSignup && !isFreePlan ? 'trial' : 'active');
+    const effectiveBillingCycle: 'monthly' | 'annual' =
+      params.billingCycle || (isFreePlan ? 'monthly' : 'annual');
+    const trialDays = Math.max(1, params.trialDays ?? 14);
+    const subscriptionEndDate =
+      effectiveSubscriptionStatus === 'trial'
+        ? new Date(Date.now() + trialDays * 24 * 60 * 60 * 1000).toISOString()
+        : isFreePlan
+        ? new Date(Date.now() + 10 * 365 * 24 * 60 * 60 * 1000).toISOString()
+        : effectiveBillingCycle === 'monthly'
+        ? new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString()
+        : new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();
 
     const stepsLog: ProvisioningStepLog[] = [
       { stepNumber: 1, stepCode: 'create_company_record', stepTitle: 'إنشاء سجل الشركة في المستوى المركزي (Pending Setup)', status: 'completed', startedAt: now, completedAt: now },
@@ -878,10 +900,14 @@ export class TenantProvisioningService {
       companyStatus: 'active',
       subscriptionPlanId: planId,
       subscriptionStartDate: now,
-      subscriptionEndDate: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
+      subscriptionEndDate,
       isPrimaryProductionTenant: false,
       metadata: {
-        provisionedViaWizard: true,
+        provisionedViaWizard: !params.isSelfSignup,
+        provisionedViaSelfSignup: Boolean(params.isSelfSignup),
+        trialStartedAt: effectiveSubscriptionStatus === 'trial' ? now : undefined,
+        trialDays: effectiveSubscriptionStatus === 'trial' ? trialDays : undefined,
+        hasUsedTrial: effectiveSubscriptionStatus === 'trial',
         idempotencyKey,
       },
       createdAt: now,
@@ -923,7 +949,7 @@ export class TenantProvisioningService {
           currency: company.currency || 'EGP',
           default_vat_rate: 14,
           address: company.companyAddress || 'القاهرة، مصر',
-          plan_tier: 'enterprise',
+          plan_tier: selectedPlan.planCode || 'free',
         }]);
       }
 
@@ -1175,11 +1201,11 @@ export class TenantProvisioningService {
       id: crypto.randomUUID(),
       companyId: company.id,
       planId,
-      status: 'active' as const,
-      billingCycle: 'annual' as const,
+      status: effectiveSubscriptionStatus,
+      billingCycle: effectiveBillingCycle,
       currentPeriodStart: now,
       currentPeriodEnd: company.subscriptionEndDate,
-      autoRenew: true,
+      autoRenew: !isFreePlan,
       usageMetrics: {
         activeUsers: 1,
         monthlyInvoices: 0,
@@ -1212,9 +1238,12 @@ export class TenantProvisioningService {
       companyId: company.id,
       subscriptionId: subscription.id,
       eventType: 'created',
-      newStatus: 'active',
-      notes: `تم تأسيس وتفعيل شركة (${company.companyName}) عبر معالج التجهيز الآلي ذو الـ 9 خطوات.`,
-      performedBy: params.actorUserId || SUPER_ADMIN_USER_ID,
+      newStatus: effectiveSubscriptionStatus,
+      notes:
+        effectiveSubscriptionStatus === 'trial'
+          ? `تم تأسيس شركة (${company.companyName}) وتفعيل فترة تجربة مجانية لمدة ${trialDays} يوماً على (${selectedPlan.planNameAr}).`
+          : `تم تأسيس وتفعيل شركة (${company.companyName}) على (${selectedPlan.planNameAr}).`,
+      performedBy: params.actorUserId || adminUser.id,
       createdAt: now,
     });
     state.provisioningJobs.unshift(provisioningJob);

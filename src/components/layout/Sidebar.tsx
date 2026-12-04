@@ -159,6 +159,12 @@ export default function Sidebar() {
       icon: ShieldCheck,
     },
     {
+      titleAr: "الاشتراك والباقات",
+      titleEn: "Subscription & Plans",
+      href: "/subscription",
+      icon: CreditCard,
+    },
+    {
       titleAr: "الإعدادات العامة",
       titleEn: "Settings",
       href: "/settings",

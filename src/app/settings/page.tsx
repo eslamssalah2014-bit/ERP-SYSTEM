@@ -541,14 +541,17 @@ export default function SettingsPage() {
       {/* TAB 1: General & Tax Settings */}
       {activeTab === "general" && (
         <form onSubmit={handleSave} className="bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-sm space-y-6 text-xs">
-          <div className="p-4 bg-emerald-500/10 border border-emerald-500/20 rounded-2xl flex items-center justify-between">
+          <div className="p-4 bg-emerald-500/10 border border-emerald-500/20 rounded-2xl flex flex-wrap items-center justify-between gap-3">
             <div>
-              <div className="font-bold text-white text-sm">{isAr ? "حالة حساب المنشأة: باقة الأعمال المتكاملة" : "Company Account: Enterprise Plan"}</div>
-              <div className="text-slate-400 text-[11px] mt-0.5">{isAr ? "مستخدمين غير محدودين - مستودعات وفروع متعددة - فوترة إلكترونية ZATCA / ETA" : "Unlimited users, multi-branch, electronic invoicing active"}</div>
+              <div className="font-bold text-white text-sm">{isAr ? "إدارة الباقة والاشتراك السحابي" : "Company Subscription & Plan"}</div>
+              <div className="text-slate-400 text-[11px] mt-0.5">{isAr ? "استعرض استهلاكك، جرّب أي باقة لمدة 14 يوماً مجاناً، أو رقّي اشتراكك مباشرة" : "View usage quotas, start a 14-day free trial, or upgrade your plan"}</div>
             </div>
-            <span className="px-3 py-1 bg-emerald-600 text-white rounded-full font-bold text-xs">
-              {isAr ? "مفعلة" : "Active"}
-            </span>
+            <a
+              href="/subscription"
+              className="px-4 py-2 bg-[#6C00FF] hover:bg-[#5B00D9] text-white rounded-xl font-bold text-xs transition-colors"
+            >
+              {isAr ? "إدارة الباقات والاشتراك ←" : "Manage Plans →"}
+            </a>
           </div>
 
           <div className="grid grid-cols-2 gap-4">

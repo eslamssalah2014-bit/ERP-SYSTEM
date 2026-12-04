@@ -36,6 +36,13 @@ import {
   loadControlPlaneFromSupabase,
   syncControlPlaneToSupabase,
 } from './control-plane-cloud';
+import {
+  ENTERPRISE_PLAN_ID,
+  FREE_PLAN_ID,
+  LEGACY_STARTER_PLAN_ID,
+  OFFICIAL_SUBSCRIPTION_PLANS,
+  PROFESSIONAL_PLAN_ID,
+} from './plans-catalog';
 
 // =============================================================================
 // SANAD ERP - CENTRAL CONTROL PLANE SERVICE
@@ -67,9 +74,7 @@ export const COMPANY_001_ID = '00000000-0000-0000-0000-000000000001';
 export const SUPER_ADMIN_USER_ID = '00000000-0000-0000-0000-000000000003';
 export const ACCOUNTANT_USER_ID = 'b2365972-a362-4638-8bf2-12887fa65c5e';
 
-const ENTERPRISE_PLAN_ID = '10000000-0000-0000-0000-000000000001';
-const PROFESSIONAL_PLAN_ID = '10000000-0000-0000-0000-000000000002';
-const STARTER_PLAN_ID = '10000000-0000-0000-0000-000000000003';
+const STARTER_PLAN_ID = LEGACY_STARTER_PLAN_ID;
 
 function computeFileSha256(filePath: string, fallbackSeed: string): string {
   try {
@@ -280,77 +285,7 @@ function createInitialControlPlaneState(): CentralControlPlaneState {
       },
     ],
     plans: [
-      {
-        id: ENTERPRISE_PLAN_ID,
-        planCode: 'enterprise',
-        planNameAr: 'الباقة المؤسسية المتكاملة (Enterprise SaaS)',
-        planNameEn: 'Enterprise Dedicated Cloud',
-        billingCycle: 'annual',
-        priceMonthly: 4500,
-        priceAnnual: 48000,
-        currency: 'EGP',
-        maxUsers: 100,
-        maxBranches: 25,
-        maxWarehouses: 50,
-        maxMonthlyInvoices: 100000,
-        storageLimitMb: 51200,
-        enabledModules: [
-          'accounting',
-          'inventory',
-          'sales',
-          'purchases',
-          'treasury',
-          'checks',
-          'fixed_assets',
-          'cost_centers',
-          'reports',
-          'pos',
-        ],
-        isActive: true,
-      },
-      {
-        id: PROFESSIONAL_PLAN_ID,
-        planCode: 'professional',
-        planNameAr: 'الباقة الاحترافية للأعمال (Professional)',
-        planNameEn: 'Professional Business Plan',
-        billingCycle: 'annual',
-        priceMonthly: 2200,
-        priceAnnual: 24000,
-        currency: 'EGP',
-        maxUsers: 25,
-        maxBranches: 5,
-        maxWarehouses: 10,
-        maxMonthlyInvoices: 15000,
-        storageLimitMb: 10240,
-        enabledModules: [
-          'accounting',
-          'inventory',
-          'sales',
-          'purchases',
-          'treasury',
-          'checks',
-          'cost_centers',
-          'reports',
-        ],
-        isActive: true,
-      },
-      {
-        id: STARTER_PLAN_ID,
-        planCode: 'starter',
-        planNameAr: 'الباقة الأساسية للشركات الناشئة (Starter)',
-        planNameEn: 'Starter Cloud Plan',
-        billingCycle: 'monthly',
-        priceMonthly: 950,
-        priceAnnual: 10000,
-        currency: 'EGP',
-        maxUsers: 5,
-        maxBranches: 1,
-        maxWarehouses: 2,
-        maxMonthlyInvoices: 2500,
-        storageLimitMb: 2048,
-        enabledModules: ['accounting', 'inventory', 'sales', 'purchases', 'treasury', 'reports'],
-        isActive: true,
-      },
+      ...OFFICIAL_SUBSCRIPTION_PLANS.map((p) => ({ ...p, enabledModules: [...p.enabledModules] })),
     ],
     companies: [
       {
@@ -654,6 +589,31 @@ export class CentralControlPlane {
       dbReg.supabaseUrl = prodUrl;
       dbReg.supabaseProjectReference = projectRef;
     }
+
+    // Ensure official 3-tier Mokhalasa plans (Free + Pro + Enterprise) always exist & stay synchronized
+    if (!Array.isArray(state.plans)) {
+      state.plans = [];
+    }
+    for (const official of OFFICIAL_SUBSCRIPTION_PLANS) {
+      const idx = state.plans.findIndex(
+        (p) => p.id === official.id || p.planCode === official.planCode
+      );
+      const copy = { ...official, enabledModules: [...official.enabledModules] };
+      if (idx >= 0) {
+        state.plans[idx] = { ...state.plans[idx], ...copy };
+      } else {
+        state.plans.push(copy);
+      }
+    }
+    // Keep unused starter plan marked inactive so only the 3 official tiers appear in active catalogs
+    for (const p of state.plans) {
+      if (p.id === STARTER_PLAN_ID || p.planCode === 'starter') {
+        p.isActive = false;
+      }
+    }
+    // Sort official active plans in clean order: Free -> Pro -> Enterprise
+    const planOrder: Record<string, number> = { free: 1, professional: 2, enterprise: 3 };
+    state.plans.sort((a, b) => (planOrder[a.planCode] ?? 99) - (planOrder[b.planCode] ?? 99));
 
     return state;
   }

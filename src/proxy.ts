@@ -8,7 +8,15 @@ import type { NextRequest } from 'next/server';
 // 3. Public allowlist: /login, /api/saas/auth, /api/health, and static assets.
 // =============================================================================
 
-const PUBLIC_PATHS = ['/login', '/api/saas/auth', '/api/health'];
+const PUBLIC_PATHS = [
+  '/welcome',
+  '/signup',
+  '/login',
+  '/api/saas/auth',
+  '/api/saas/signup',
+  '/api/saas/plans',
+  '/api/health',
+];
 const PLATFORM_ADMIN_ROLES = new Set([
   'super_admin',
   'platform_admin',
@@ -59,6 +67,11 @@ export function proxy(request: NextRequest) {
         },
         { status: 401 }
       );
+    }
+
+    // Unauthenticated visitors landing on the root domain see the official Mokhalasa website
+    if (pathname === '/' || pathname === '') {
+      return NextResponse.redirect(new URL('/welcome', request.url));
     }
 
     const loginUrl = new URL('/login', request.url);

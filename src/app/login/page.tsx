@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, Suspense } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useERP } from "@/context/erp-context";
 import BrandLogo from "@/components/layout/BrandLogo";
@@ -22,12 +23,17 @@ function CentralLoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const nextPath = searchParams.get("next") || "";
+  const urlError = searchParams.get("error") || "";
   const { refreshData } = useERP();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(
+    urlError === "google_not_configured"
+      ? "تسجيل الدخول عبر Google يحتاج إلى إضافة GOOGLE_CLIENT_ID و GOOGLE_CLIENT_SECRET في إعدادات الخادم (Render). يمكنك الدخول بالبريد وكلمة المرور الآن."
+      : ""
+  );
 
   const resolveDestination = (platformRole: string) => {
     const isPlatformAdmin = PLATFORM_STAFF_ROLES.has(platformRole);
@@ -143,6 +149,37 @@ function CentralLoginContent() {
           <ArrowLeft className="w-4 h-4" />
         </button>
       </form>
+
+      <div className="flex items-center gap-3 text-[11px] text-slate-500">
+        <div className="flex-1 h-px bg-slate-800" />
+        <span>أو</span>
+        <div className="flex-1 h-px bg-slate-800" />
+      </div>
+
+      <a
+        href="/api/saas/auth/google?mode=login"
+        className="w-full py-2.5 px-4 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-700 hover:border-violet-500/60 text-white font-bold text-xs flex items-center justify-center gap-2.5 transition-all"
+      >
+        <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+          <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.55-.2-2.27H12v4.3h6.44a5.5 5.5 0 0 1-2.39 3.61v3h3.87c2.26-2.08 3.57-5.15 3.57-8.64Z" />
+          <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3c-1.07.72-2.44 1.14-4.06 1.14-3.12 0-5.77-2.11-6.72-4.95H1.28v3.09A12 12 0 0 0 12 24Z" />
+          <path fill="#FBBC05" d="M5.28 14.28A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.28V6.63H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.37l4-3.09Z" />
+          <path fill="#EA4335" d="M12 4.77c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.63l4 3.09C6.23 6.88 8.88 4.77 12 4.77Z" />
+        </svg>
+        <span>المتابعة بحساب Google</span>
+      </a>
+
+      <div className="pt-4 border-t border-slate-800 flex flex-col items-center gap-2 text-xs text-slate-400">
+        <div>
+          ليس لديك حساب شركة بعد؟{" "}
+          <Link href="/signup?plan=professional&trial=1" className="text-violet-400 hover:text-violet-300 font-black">
+            أنشئ شركتك وجرّب 14 يوم مجاناً
+          </Link>
+        </div>
+        <Link href="/welcome" className="text-[11px] text-slate-500 hover:text-slate-300">
+          ← العودة إلى الموقع الرسمي لمخالصة
+        </Link>
+      </div>
     </div>
   );
 }

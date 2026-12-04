@@ -160,4 +160,44 @@ export class TenantSecretVault {
       return null;
     }
   }
+
+  /**
+   * Signs an arbitrary short-lived HMAC-SHA256 token (e.g. Google OAuth state / pending signup identity).
+   */
+  static signShortLivedToken<T extends Record<string, unknown>>(payload: T, ttlMs = 15 * 60 * 1000): string {
+    const key = getMasterKeyBuffer();
+    const wrapped = {
+      ...payload,
+      issuedAt: Date.now(),
+      expiresAt: Date.now() + ttlMs,
+    };
+    const encoded = Buffer.from(JSON.stringify(wrapped), 'utf8').toString('base64url');
+    const sig = crypto.createHmac('sha256', key).update(encoded).digest('base64url');
+    return `${encoded}.${sig}`;
+  }
+
+  /**
+   * Verifies and decodes a short-lived HMAC-SHA256 token.
+   */
+  static verifyShortLivedToken<T extends Record<string, unknown>>(token?: string | null): (T & { issuedAt: number; expiresAt: number }) | null {
+    if (!token || !token.includes('.')) return null;
+    const [encoded, providedSig] = token.split('.');
+    if (!encoded || !providedSig) return null;
+
+    const key = getMasterKeyBuffer();
+    const expectedSig = crypto.createHmac('sha256', key).update(encoded).digest('base64url');
+    const a = Buffer.from(providedSig);
+    const b = Buffer.from(expectedSig);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+
+    try {
+      const decoded = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
+      if (typeof decoded.expiresAt === 'number' && Date.now() > decoded.expiresAt) {
+        return null;
+      }
+      return decoded;
+    } catch {
+      return null;
+    }
+  }
 }

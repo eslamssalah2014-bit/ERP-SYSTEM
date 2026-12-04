@@ -17,22 +17,29 @@ export default function RootLayout({
   const router = useRouter();
   const pathname = usePathname();
 
-  const isAuthPage = pathname === "/login" || pathname?.startsWith("/login/");
+  const isAuthPage =
+    pathname === "/login" ||
+    pathname?.startsWith("/login/") ||
+    pathname === "/signup" ||
+    pathname?.startsWith("/signup/");
+  const isMarketingPage =
+    pathname === "/welcome" || pathname?.startsWith("/welcome/");
+  const isStandalonePage = isAuthPage || isMarketingPage;
 
-  // Requirement 13: Open on Dashboard on initial session open, without hijacking /login or /super-admin
+  // Requirement 13: Open on Dashboard on initial session open, without hijacking public/auth/super-admin routes
   useEffect(() => {
-    if (isAuthPage) return;
+    if (isStandalonePage) return;
     try {
       const isSessionActive = sessionStorage.getItem("sanad_session_active");
       if (!isSessionActive) {
         sessionStorage.setItem("sanad_session_active", "true");
-        if (pathname !== "/" && !pathname?.startsWith("/super-admin")) {
+        if (pathname !== "/" && !pathname?.startsWith("/super-admin") && !pathname?.startsWith("/subscription")) {
           router.replace("/");
         }
         window.dispatchEvent(new Event("sanad_sidebar_reset"));
       }
     } catch (_) {}
-  }, [pathname, router, isAuthPage]);
+  }, [pathname, router, isStandalonePage]);
 
   return (
     <html lang="ar" dir="rtl" className="dark">
@@ -43,10 +50,14 @@ export default function RootLayout({
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
       </head>
-      <body className="bg-slate-950 text-slate-100 font-sans antialiased overflow-hidden selection:bg-[#6C00FF] selection:text-white">
+      <body className={`bg-slate-950 text-slate-100 font-sans antialiased ${isStandalonePage ? "overflow-y-auto overflow-x-hidden" : "overflow-hidden"} selection:bg-[#6C00FF] selection:text-white`}>
         <ERPProvider>
-          {isAuthPage ? (
-            <div className="min-h-screen w-screen overflow-y-auto bg-slate-950 flex items-center justify-center p-4">
+          {isMarketingPage ? (
+            <div className="min-h-screen w-full bg-[#030B1A]">
+              {children}
+            </div>
+          ) : isAuthPage ? (
+            <div className="min-h-screen w-full bg-[#030B1A] flex items-center justify-center p-4 py-10">
               {children}
             </div>
           ) : (
