@@ -178,13 +178,22 @@ export default function Sidebar() {
 
   return (
     <aside className="w-64 bg-slate-900 border-r border-slate-800 flex flex-col h-screen select-none shrink-0 transition-all">
-      <div className="min-h-16 px-4 py-2.5 flex flex-col justify-center gap-1 border-b border-slate-800">
-        <div className="flex items-center justify-between gap-2">
+      <div className="px-4 py-3 flex flex-col items-stretch gap-2.5 border-b border-slate-800">
+        <div className="flex items-center justify-center">
           <BrandLogo size="sm" />
         </div>
-        <span className="text-[11px] text-slate-400 font-semibold truncate px-0.5">
-          {isAr ? organization.nameAr : organization.nameEn}
-        </span>
+        <div
+          className="sidebar-company-badge flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-800/80 border border-slate-700/70 shadow-sm"
+          title={isAr ? organization.nameAr : organization.nameEn}
+        >
+          <div className="w-6 h-6 rounded-lg bg-[#6C00FF]/15 border border-[#6C00FF]/30 flex items-center justify-center shrink-0">
+            <Building2 className="w-3.5 h-3.5 text-violet-400" />
+          </div>
+          <span className="text-xs font-bold text-white truncate flex-1">
+            {isAr ? organization.nameAr : organization.nameEn}
+          </span>
+          <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+        </div>
       </div>
 
       <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1.5 custom-scrollbar">

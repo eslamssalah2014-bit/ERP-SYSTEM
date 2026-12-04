@@ -287,6 +287,20 @@ html.light aside nav .sidebar-sub-item {
   background-color: transparent !important;
 }
 
+html.light .sidebar-company-badge {
+  background-color: #f4f6fb !important;
+  border-color: #d7dfef !important;
+  color: #051329 !important;
+}
+
+html.light .sidebar-company-badge span {
+  color: #051329 !important;
+}
+
+html.light .sidebar-company-badge svg {
+  color: #6c00ff !important;
+}
+
 html.light aside nav .sidebar-nav-item svg {
   color: #051329 !important;
 }
