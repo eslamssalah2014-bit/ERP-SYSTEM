@@ -2,19 +2,38 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
 // =============================================================================
-// SANAD ERP - NEXT.JS 16 AUTHENTICATION & ROUTE PROTECTION PROXY
-// Enforces mandatory central authentication across all ERP pages and APIs.
-// Public allowlist: /login, /api/saas/auth, /api/health, and static assets.
-// Cryptographic HMAC-SHA256 verification is additionally enforced server-side
-// inside TenantResolver for every API call.
+// SANAD / MOKHALASA ERP - NEXT.JS 16 AUTHENTICATION & ROUTE PROTECTION PROXY
+// 1. Enforces mandatory central authentication across all ERP pages and APIs.
+// 2. Blocks non-platform tenant users from ever accessing /super-admin at the edge.
+// 3. Public allowlist: /login, /api/saas/auth, /api/health, and static assets.
 // =============================================================================
 
 const PUBLIC_PATHS = ['/login', '/api/saas/auth', '/api/health'];
+const PLATFORM_ADMIN_ROLES = new Set([
+  'super_admin',
+  'platform_admin',
+  'support_admin',
+  'billing_admin',
+]);
 
 function isPublicPath(pathname: string): boolean {
   return PUBLIC_PATHS.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
   );
+}
+
+function decodeTokenPlatformRole(token: string): string | null {
+  try {
+    const [encodedPayload] = token.split('.');
+    if (!encodedPayload) return null;
+    const base64 = encodedPayload.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+    const jsonStr = atob(padded);
+    const parsed = JSON.parse(jsonStr);
+    return typeof parsed?.platformRole === 'string' ? parsed.platformRole : null;
+  } catch {
+    return null;
+  }
 }
 
 export function proxy(request: NextRequest) {
@@ -30,7 +49,7 @@ export function proxy(request: NextRequest) {
 
   const hasSignedFormat = Boolean(token && token.includes('.') && token.length > 24);
 
-  if (!hasSignedFormat) {
+  if (!hasSignedFormat || !token) {
     if (pathname.startsWith('/api/')) {
       return NextResponse.json(
         {
@@ -47,6 +66,14 @@ export function proxy(request: NextRequest) {
       loginUrl.searchParams.set('next', pathname);
     }
     return NextResponse.redirect(loginUrl);
+  }
+
+  // Strictly block tenant users from ever opening /super-admin
+  if (pathname === '/super-admin' || pathname.startsWith('/super-admin/')) {
+    const platformRole = decodeTokenPlatformRole(token);
+    if (!platformRole || !PLATFORM_ADMIN_ROLES.has(platformRole)) {
+      return NextResponse.redirect(new URL('/', request.url));
+    }
   }
 
   return NextResponse.next();

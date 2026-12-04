@@ -125,7 +125,7 @@ export function buildBaselineTenantSeed(
           organization_id: orgId,
           email: adminUser?.email || company.companyEmail || `admin@${company.companySlug}.com`,
           name: adminUser?.fullName || `مدير ${company.companyName}`,
-          role: 'super_admin',
+          role: 'tenant_admin',
           branch_id: branchId,
           avatar_url: null,
           is_active: true,

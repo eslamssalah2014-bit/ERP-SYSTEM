@@ -131,6 +131,8 @@ interface ERPContextType {
   // Active Context
   currentUser: User;
   setCurrentUser: (u: User) => void;
+  platformRole: string;
+  isPlatformAdmin: boolean;
   organization: Organization;
   setOrganization: (org: Organization) => void;
   updateOrganization: (org: Partial<Organization>) => Promise<void>;
@@ -398,6 +400,12 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
   const [users, setUsers] = useState<User[]>([]);
   const [userPermissions, setUserPermissions] = useState<Record<string, string[]>>({});
   const [currentUser, setCurrentUser] = useState<User>(EMPTY_USER);
+  const [platformRole, setPlatformRole] = useState<string>("");
+  const isPlatformAdmin =
+    platformRole === "super_admin" ||
+    platformRole === "platform_admin" ||
+    platformRole === "support_admin" ||
+    platformRole === "billing_admin";
 
   // Master Data State (Initialized empty to guarantee 0 stale/ghost records before API hydration)
   const [categories, setCategories] = useState<ProductCategory[]>([]);
@@ -443,6 +451,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
         setBranches([]);
         setActiveBranchId("");
         setUsers([]);
+        setPlatformRole("");
         setProducts([]);
         setCategories([]);
         setCustomerCategories([]);
@@ -496,6 +505,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
           setUsers([]);
         }
         if (liveData.authenticatedUser) {
+          setPlatformRole(liveData.authenticatedUser.platformRole || "standard_user");
           const matchedTenantUser = (liveData.users || []).find(
             (u) =>
               u.id === liveData.authenticatedUser!.id ||
@@ -505,8 +515,8 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
             liveData.authenticatedUser.platformRole === "super_admin"
               ? "super_admin"
               : liveData.authenticatedUser.role === "company_admin"
-              ? "tenant_admin"
-              : liveData.authenticatedUser.role || matchedTenantUser?.role || "viewer"
+                ? "tenant_admin"
+                : liveData.authenticatedUser.role || matchedTenantUser?.role || "viewer"
           ) as UserRole;
           setCurrentUser({
             id: matchedTenantUser?.id || liveData.authenticatedUser.id,
@@ -3126,7 +3136,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
         locale, setLocale, direction, theme, setTheme,
         isDbConnected, isLoadingData, refreshData: loadDatabaseData,
         toasts, showToast, dismissToast,
-        currentUser, setCurrentUser, organization, setOrganization, updateOrganization,
+        currentUser, setCurrentUser, platformRole, isPlatformAdmin, organization, setOrganization, updateOrganization,
         branches, activeBranchId, setActiveBranchId, users,
         userPermissions, addUser, updateUser, deleteUser, resetUserPassword, saveUserPermissions,
         products, categories, customerCategories, units, warehouses, stockMovements,

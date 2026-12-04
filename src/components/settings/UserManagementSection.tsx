@@ -28,6 +28,7 @@ export default function UserManagementSection({ isAr }: { isAr: boolean }) {
     saveUserPermissions,
     branches,
     currentUser,
+    isPlatformAdmin,
     showToast,
   } = useERP();
 
@@ -309,9 +310,14 @@ export default function UserManagementSection({ isAr }: { isAr: boolean }) {
   const getRoleBadge = (role: UserRole) => {
     switch (role) {
       case "super_admin":
-        return { label: isAr ? "مدير نظام أعلى" : "Super Admin", color: "bg-purple-500/15 text-purple-300 border-purple-500/30" };
+        return {
+          label: isPlatformAdmin
+            ? (isAr ? "مدير نظام أعلى" : "Super Admin")
+            : (isAr ? "مدير الشركة" : "Company Admin"),
+          color: "bg-purple-500/15 text-purple-300 border-purple-500/30",
+        };
       case "tenant_admin":
-        return { label: isAr ? "مدير المنشأة" : "Tenant Admin", color: "bg-blue-500/15 text-blue-300 border-blue-500/30" };
+        return { label: isAr ? "مدير الشركة" : "Company Admin", color: "bg-blue-500/15 text-blue-300 border-blue-500/30" };
       case "accountant":
         return { label: isAr ? "محاسب مالي" : "Accountant", color: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30" };
       case "inventory_manager":
@@ -473,7 +479,7 @@ export default function UserManagementSection({ isAr }: { isAr: boolean }) {
                         {isSuper ? (
                           <span className="inline-flex items-center gap-1 text-[11px] font-bold text-purple-300">
                             <ShieldCheck className="w-3.5 h-3.5" />
-                            <span>{isAr ? "كامل الصلاحيات (Admin)" : "Full Super Admin"}</span>
+                            <span>{isAr ? "كامل الصلاحيات" : "Full Access"}</span>
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-300">
@@ -576,7 +582,7 @@ export default function UserManagementSection({ isAr }: { isAr: boolean }) {
                 required
                 value={newUserEmail}
                 onChange={e => setNewUserEmail(e.target.value)}
-                placeholder="user@sanad-erp.com"
+                placeholder="user@company.com"
                 className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-sky-500"
               />
             </div>
@@ -609,8 +615,10 @@ export default function UserManagementSection({ isAr }: { isAr: boolean }) {
                   <option value="inventory_manager">{isAr ? "مسؤول مستودعات" : "Inventory Manager"}</option>
                   <option value="sales_rep">{isAr ? "مندوب مبيعات" : "Sales Rep"}</option>
                   <option value="cashier">{isAr ? "أمين صندوق / كاشير" : "Cashier"}</option>
-                  <option value="tenant_admin">{isAr ? "مدير المنشأة" : "Tenant Admin"}</option>
-                  <option value="super_admin">{isAr ? "مدير نظام أعلى" : "Super Admin"}</option>
+                  <option value="tenant_admin">{isAr ? "مدير الشركة" : "Company Admin"}</option>
+                  {isPlatformAdmin && (
+                    <option value="super_admin">{isAr ? "مدير نظام أعلى" : "Super Admin"}</option>
+                  )}
                 </select>
               </div>
 
@@ -722,8 +730,10 @@ export default function UserManagementSection({ isAr }: { isAr: boolean }) {
                   <option value="inventory_manager">{isAr ? "مسؤول مستودعات" : "Inventory Manager"}</option>
                   <option value="sales_rep">{isAr ? "مندوب مبيعات" : "Sales Rep"}</option>
                   <option value="cashier">{isAr ? "أمين صندوق / كاشير" : "Cashier"}</option>
-                  <option value="tenant_admin">{isAr ? "مدير المنشأة" : "Tenant Admin"}</option>
-                  <option value="super_admin">{isAr ? "مدير نظام أعلى" : "Super Admin"}</option>
+                  <option value="tenant_admin">{isAr ? "مدير الشركة" : "Company Admin"}</option>
+                  {isPlatformAdmin && (
+                    <option value="super_admin">{isAr ? "مدير نظام أعلى" : "Super Admin"}</option>
+                  )}
                 </select>
               </div>
 

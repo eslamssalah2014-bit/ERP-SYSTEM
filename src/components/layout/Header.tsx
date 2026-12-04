@@ -13,7 +13,7 @@ export default function Header({ onOpenSearch }: { onOpenSearch?: () => void }) 
   const router = useRouter();
   const {
     organization, branches, activeBranchId, setActiveBranchId,
-    currentUser, locale, setLocale,
+    currentUser, isPlatformAdmin, locale, setLocale,
     theme, setTheme, notifications, markNotificationRead, refreshData,
     isDbConnected, isLoadingData
   } = useERP();
@@ -122,13 +122,32 @@ export default function Header({ onOpenSearch }: { onOpenSearch?: () => void }) 
   const isAr = locale === "ar";
   const unreadNotifs = notifications.filter(n => !n.read);
   const activeBranch = branches.find(b => b.id === activeBranchId) || branches[0];
-  const isSuperAdmin = currentUser?.role === "super_admin" || tenantAuthInfo?.user?.platformRole === "super_admin";
+  const isSuperAdmin =
+    isPlatformAdmin ||
+    tenantAuthInfo?.user?.platformRole === "super_admin" ||
+    tenantAuthInfo?.user?.platformRole === "platform_admin";
+  const canSwitchCompanies = isSuperAdmin || (tenantAuthInfo?.memberships?.length || 0) > 1;
+
+  const formatUserRoleLabel = (role: string) => {
+    if (isSuperAdmin) return isAr ? "مدير المنصة" : "Platform Admin";
+    const labels: Record<string, { ar: string; en: string }> = {
+      tenant_admin: { ar: "مدير الشركة", en: "Company Admin" },
+      company_admin: { ar: "مدير الشركة", en: "Company Admin" },
+      accountant: { ar: "محاسب مالي", en: "Accountant" },
+      inventory_manager: { ar: "أمين مستودع", en: "Inventory Manager" },
+      sales_rep: { ar: "مندوب مبيعات", en: "Sales Rep" },
+      cashier: { ar: "كاشير", en: "Cashier" },
+      viewer: { ar: "مراقب", en: "Viewer" },
+    };
+    const match = labels[role];
+    return match ? (isAr ? match.ar : match.en) : role.replace("_", " ");
+  };
 
   return (
     <header className="h-16 bg-slate-900/80 backdrop-blur-md border-b border-slate-800 px-6 flex items-center justify-between sticky top-0 z-30">
-      {/* Company Switcher, Branch Selector & Search Trigger */}
+      {/* Company Switcher (Only for Platform Admins or Multi-Company Users), Branch Selector & Search Trigger */}
       <div className="flex items-center gap-3">
-        {/* Multi-Tenant Company Switcher */}
+        {canSwitchCompanies && (
         <div className="relative">
           <button
             onClick={() => setShowCompanyMenu(!showCompanyMenu)}
@@ -202,6 +221,7 @@ export default function Header({ onOpenSearch }: { onOpenSearch?: () => void }) 
             </div>
           )}
         </div>
+        )}
 
         {/* Branch Dropdown */}
         <div className="relative">
@@ -395,8 +415,8 @@ export default function Header({ onOpenSearch }: { onOpenSearch?: () => void }) 
               <div className="text-xs font-bold text-slate-200 leading-tight">
                 {tenantAuthInfo?.user?.fullName || currentUser.name || "..."}
               </div>
-              <div className="text-[10px] text-emerald-400 font-medium capitalize">
-                {(currentUser.role || "").replace("_", " ")}
+              <div className="text-[10px] text-emerald-400 font-medium">
+                {formatUserRoleLabel(currentUser.role || "")}
               </div>
             </div>
           </button>
@@ -406,8 +426,8 @@ export default function Header({ onOpenSearch }: { onOpenSearch?: () => void }) 
               <div className="px-3 py-2.5 border-b border-slate-700 text-xs">
                 <div className="font-bold text-white">{tenantAuthInfo?.user?.fullName || currentUser.name}</div>
                 <div className="text-[11px] text-slate-400 font-mono">{tenantAuthInfo?.user?.email || currentUser.email}</div>
-                <div className="text-[10px] text-emerald-400 mt-1 font-semibold capitalize">
-                  {currentUser.role.replace("_", " ")}
+                <div className="text-[10px] text-emerald-400 mt-1 font-semibold">
+                  {formatUserRoleLabel(currentUser.role || "")}
                 </div>
               </div>
               <div className="py-1 space-y-1">

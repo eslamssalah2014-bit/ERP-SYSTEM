@@ -24,7 +24,7 @@ interface NavItem {
 
 export default function Sidebar() {
   const pathname = usePathname();
-  const { locale, organization, currentUser, isLoadingData } = useERP();
+  const { locale, organization, isPlatformAdmin, isLoadingData } = useERP();
   const isAr = locale === "ar";
   // Requirement 13: Default collapsed state on login/app open
   const [openSections, setOpenSections] = useState<{ [key: string]: boolean }>({});
@@ -164,7 +164,7 @@ export default function Sidebar() {
       href: "/settings",
       icon: Settings,
     },
-    ...(currentUser?.role === "super_admin"
+    ...(isPlatformAdmin
       ? [
           {
             titleAr: "إدارة المنصة السحابية (SaaS)",

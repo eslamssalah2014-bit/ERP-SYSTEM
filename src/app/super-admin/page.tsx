@@ -97,18 +97,26 @@ export default function SuperAdminPortalPage() {
     setLoading(true);
     try {
       const res = await fetch("/api/saas/control-plane", { cache: "no-store" });
+      if (res.status === 401) {
+        router.replace("/login");
+        return;
+      }
+      if (res.status === 403) {
+        router.replace("/");
+        return;
+      }
       const data = await res.json();
       if (data.success) {
         setCpData(data);
       } else {
-        setBannerMsg({ type: "error", text: data.error || "تعذر تحميل بيانات المنصة المركزية" });
+        router.replace("/");
       }
     } catch {
       setBannerMsg({ type: "error", text: "خطأ في الاتصال بخادم المستوى المركزي" });
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [router]);
 
   useEffect(() => {
     loadControlPlane();
@@ -170,6 +178,10 @@ export default function SuperAdminPortalPage() {
         جاري تحميل المستوى المركزي لإدارة المنصة (Mokhalasa SaaS Control Plane)...
       </div>
     );
+  }
+
+  if (!cpData) {
+    return null;
   }
 
   const metrics = cpData?.metrics || {};

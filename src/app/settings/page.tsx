@@ -543,7 +543,7 @@ export default function SettingsPage() {
         <form onSubmit={handleSave} className="bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-sm space-y-6 text-xs">
           <div className="p-4 bg-emerald-500/10 border border-emerald-500/20 rounded-2xl flex items-center justify-between">
             <div>
-              <div className="font-bold text-white text-sm">{isAr ? "باقة الاشتراك: Enterprise SaaS" : "Subscription: Enterprise"}</div>
+              <div className="font-bold text-white text-sm">{isAr ? "حالة حساب المنشأة: باقة الأعمال المتكاملة" : "Company Account: Enterprise Plan"}</div>
               <div className="text-slate-400 text-[11px] mt-0.5">{isAr ? "مستخدمين غير محدودين - مستودعات وفروع متعددة - فوترة إلكترونية ZATCA / ETA" : "Unlimited users, multi-branch, electronic invoicing active"}</div>
             </div>
             <span className="px-3 py-1 bg-emerald-600 text-white rounded-full font-bold text-xs">
