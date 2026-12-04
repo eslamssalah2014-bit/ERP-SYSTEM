@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useERP } from "@/context/erp-context";
+import BrandLogo from "@/components/layout/BrandLogo";
 import {
   LayoutDashboard, Package, Warehouse, FileSpreadsheet, ShoppingCart,
   ShoppingBag, Users, Truck, Wallet, CheckSquare, BookOpen,
@@ -177,18 +178,13 @@ export default function Sidebar() {
 
   return (
     <aside className="w-64 bg-slate-900 border-r border-slate-800 flex flex-col h-screen select-none shrink-0 transition-all">
-      <div className="h-16 px-4 flex items-center gap-3 border-b border-slate-800">
-        <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-400 flex items-center justify-center text-white font-bold text-xl shadow-lg shadow-emerald-900/30">
-          س
+      <div className="min-h-16 px-4 py-2.5 flex flex-col justify-center gap-1 border-b border-slate-800">
+        <div className="flex items-center justify-between gap-2">
+          <BrandLogo size="sm" />
         </div>
-        <div className="flex flex-col min-w-0">
-          <span className="font-bold text-white text-base truncate tracking-tight">
-            {isAr ? "سَنَد ERP" : "SANAD ERP"}
-          </span>
-          <span className="text-xs text-slate-400 truncate">
-            {isAr ? organization.nameAr : organization.nameEn}
-          </span>
-        </div>
+        <span className="text-[11px] text-slate-400 font-semibold truncate px-0.5">
+          {isAr ? organization.nameAr : organization.nameEn}
+        </span>
       </div>
 
       <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1.5 custom-scrollbar">
@@ -205,25 +201,25 @@ export default function Sidebar() {
                 <div>
                   <button
                     onClick={() => toggleSection(sectionKey)}
-                    className={"w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm font-semibold transition-all " + (
+                    className={"w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm font-semibold transition-all cursor-pointer " + (
                       isActive
-                        ? "bg-sky-500/15 text-sky-200 border-r-2 border-sky-400 shadow-sm shadow-sky-950/50"
-                        : "text-sky-300/90 hover:bg-sky-500/10 hover:text-sky-100"
+                        ? "bg-[#6C00FF]/20 text-violet-200 border-r-2 border-[#7C22FF] shadow-sm shadow-[#6C00FF]/20"
+                        : "text-slate-200 hover:bg-[#6C00FF]/12 hover:text-white"
                     )}
                   >
                     <div className="flex items-center gap-3">
-                      <Icon className={"w-5 h-5 " + (isActive ? "text-sky-300" : "text-sky-400/80")} />
+                      <Icon className={"w-5 h-5 " + (isActive ? "text-violet-300" : "text-violet-400/85")} />
                       <span>{isAr ? item.titleAr : item.titleEn}</span>
                     </div>
                     <ChevronDown
-                      className={"w-4 h-4 text-sky-400/70 transition-transform duration-200 " + (
+                      className={"w-4 h-4 text-violet-400/75 transition-transform duration-200 " + (
                         isOpen ? "transform rotate-180" : ""
                       )}
                     />
                   </button>
 
                   {isOpen && (
-                    <div className="mt-1 mr-4 pl-2 space-y-1 border-r-2 border-amber-500/20">
+                    <div className="mt-1 mr-4 pl-2 space-y-1 border-r-2 border-[#6C00FF]/30">
                       {item.children.map((child, cIdx) => {
                         const isChildActive = pathname === child.href;
                         return (
@@ -232,8 +228,8 @@ export default function Sidebar() {
                             href={child.href}
                             className={"block px-3 py-1.5 rounded-lg text-xs font-medium transition-all " + (
                               isChildActive
-                                ? "bg-yellow-500/15 text-yellow-300 font-bold border-r-2 border-yellow-400 shadow-sm"
-                                : "text-amber-200/80 hover:text-amber-100 hover:bg-yellow-500/10"
+                                ? "bg-[#6C00FF]/20 text-violet-200 font-bold border-r-2 border-[#8B3DFF] shadow-sm"
+                                : "text-slate-300 hover:text-white hover:bg-[#6C00FF]/10"
                             )}
                           >
                             {isAr ? child.titleAr : child.titleEn}
@@ -248,12 +244,12 @@ export default function Sidebar() {
                   href={item.href}
                   className={"flex items-center justify-between px-3 py-2 rounded-xl text-sm font-semibold transition-all " + (
                     isActive
-                      ? "bg-sky-500/20 text-sky-200 border-r-2 border-sky-400 shadow-sm shadow-sky-950/50"
-                      : "text-sky-300/90 hover:bg-sky-500/10 hover:text-sky-100"
+                      ? "bg-[#6C00FF]/20 text-violet-200 border-r-2 border-[#7C22FF] shadow-sm shadow-[#6C00FF]/20"
+                      : "text-slate-200 hover:bg-[#6C00FF]/12 hover:text-white"
                   )}
                 >
                   <div className="flex items-center gap-3">
-                    <Icon className={"w-5 h-5 " + (isActive ? "text-sky-300" : "text-sky-400/80")} />
+                    <Icon className={"w-5 h-5 " + (isActive ? "text-violet-300" : "text-violet-400/85")} />
                     <span>{isAr ? item.titleAr : item.titleEn}</span>
                   </div>
                   {item.badge && (
@@ -271,7 +267,7 @@ export default function Sidebar() {
       <div className="p-3 border-t border-slate-800">
         <Link
           href="/pos"
-          className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-gradient-to-r from-emerald-600 to-teal-500 text-white rounded-xl font-bold text-sm shadow-lg shadow-emerald-900/40 hover:opacity-95 transition-opacity"
+          className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-[#6C00FF] hover:bg-[#5B00D9] text-white rounded-xl font-bold text-sm shadow-lg shadow-[#6C00FF]/30 transition-all"
         >
           <MonitorPlay className="w-4 h-4" />
           <span>{isAr ? "نقطة البيع (POS السريع)" : "POS Terminal"}</span>

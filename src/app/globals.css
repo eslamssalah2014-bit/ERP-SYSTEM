@@ -1,13 +1,22 @@
 @import "tailwindcss";
 
 :root {
-  --background: #020617;
+  --background: #040d1e;
   --foreground: #f8fafc;
+  --brand-navy: #051329;
+  --brand-navy-surface: #07142b;
+  --brand-navy-elevated: #0e1f3d;
+  --brand-navy-border: #172d54;
+  --brand-violet: #6c00ff;
+  --brand-violet-hover: #5b00d9;
+  --brand-violet-bright: #8b3dff;
+  --brand-violet-soft: #c4b5fd;
+  color-scheme: dark;
 }
 
 html.light {
   --background: #ffffff;
-  --foreground: #000000;
+  --foreground: #051329;
   color-scheme: light;
 }
 
@@ -18,8 +27,112 @@ body {
 }
 
 /* =========================================================
-   REPORT 18 - ITEM 2: LIGHT MODE (الوضع النهاري)
-   White backgrounds (#ffffff) and Black text (#000000)
+   MOKHALASA (مخالصة) DARK MODE PALETTE
+   Deep Midnight Navy (#040D1E / #07142B) + Electric Violet (#6C00FF)
+   Verified high-contrast ratios across all surfaces & inputs
+   ========================================================= */
+html.dark body,
+html.dark main,
+html.dark .bg-slate-950 {
+  background-color: #040d1e !important;
+  color: #f8fafc;
+}
+
+html.dark .bg-slate-950\/60,
+html.dark .bg-slate-950\/70,
+html.dark .bg-slate-950\/80,
+html.dark .bg-slate-950\/90 {
+  background-color: rgba(4, 13, 30, 0.88) !important;
+}
+
+html.dark .bg-slate-900,
+html.dark aside,
+html.dark header {
+  background-color: #07142b !important;
+}
+
+html.dark .bg-slate-900\/80,
+html.dark .bg-slate-900\/90,
+html.dark .bg-slate-900\/95,
+html.dark .bg-slate-900\/60 {
+  background-color: rgba(7, 20, 43, 0.92) !important;
+}
+
+html.dark .bg-slate-800,
+html.dark .bg-slate-800\/90,
+html.dark .bg-slate-800\/80 {
+  background-color: #0e1f3d !important;
+}
+
+html.dark .bg-slate-800\/60,
+html.dark .bg-slate-800\/50,
+html.dark .bg-slate-800\/40 {
+  background-color: rgba(14, 31, 61, 0.72) !important;
+}
+
+html.dark .border-slate-800,
+html.dark .border-slate-800\/80,
+html.dark .border-slate-800\/60,
+html.dark .border-slate-900 {
+  border-color: #172d54 !important;
+}
+
+html.dark .border-slate-700,
+html.dark .border-slate-700\/60,
+html.dark .border-slate-700\/50 {
+  border-color: #233f70 !important;
+}
+
+html.dark .divide-slate-800 > :not([hidden]) ~ :not([hidden]),
+html.dark .divide-slate-800\/60 > :not([hidden]) ~ :not([hidden]),
+html.dark .divide-slate-800\/70 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #172d54 !important;
+}
+
+/* Primary Mokhalasa Electric Violet Buttons & Gradients (Dark + Light) */
+.bg-emerald-600,
+.bg-indigo-600,
+[class*="from-emerald-600"],
+[class*="from-indigo-600"] {
+  background-image: linear-gradient(135deg, #6c00ff 0%, #832bff 100%) !important;
+  background-color: #6c00ff !important;
+  border-color: rgba(139, 61, 255, 0.5) !important;
+  color: #ffffff !important;
+}
+
+.bg-emerald-600:hover,
+.bg-indigo-600:hover,
+[class*="from-emerald-600"]:hover,
+[class*="from-indigo-600"]:hover {
+  background-image: linear-gradient(135deg, #5b00d9 0%, #741df5 100%) !important;
+  background-color: #5b00d9 !important;
+}
+
+/* Accessible violet focus ring in dark & light modes */
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: #7c22ff !important;
+  box-shadow: 0 0 0 2px rgba(108, 0, 255, 0.22);
+}
+
+/* Dark Mode Input Readability Guarantee */
+html.dark input:not([type="checkbox"]):not([type="radio"]),
+html.dark select,
+html.dark textarea {
+  background-color: #051024;
+  color: #f8fafc;
+  border-color: #1e3766;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #7c93b8;
+}
+
+/* =========================================================
+   MOKHALASA LIGHT MODE (الوضع النهاري)
+   Crisp White (#FFFFFF) + Deep Mokhalasa Navy (#051329) + Electric Violet (#6C00FF)
    ========================================================= */
 html.light body,
 html.light main,
@@ -31,12 +144,13 @@ html.light .bg-slate-950\/90,
 html.light .bg-slate-950\/40,
 html.light .bg-slate-950\/50 {
   background-color: #ffffff !important;
-  color: #000000 !important;
+  color: #051329 !important;
 }
 
 html.light .bg-slate-900,
 html.light .bg-slate-900\/80,
 html.light .bg-slate-900\/90,
+html.light .bg-slate-900\/95,
 html.light .bg-slate-900\/60,
 html.light .bg-slate-900\/50,
 html.light .bg-slate-900\/40,
@@ -44,7 +158,14 @@ html.light .bg-slate-900\/30,
 html.light aside,
 html.light header {
   background-color: #ffffff !important;
-  color: #000000 !important;
+  color: #051329 !important;
+}
+
+html.light .mokhalasa-logo-frame {
+  border-color: transparent !important;
+  box-shadow: none !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
 }
 
 html.light .bg-slate-800,
@@ -55,15 +176,23 @@ html.light .bg-slate-800\/50,
 html.light .bg-slate-800\/40,
 html.light .bg-slate-800\/30,
 html.light .bg-slate-800\/20 {
-  background-color: #f1f5f9 !important;
-  color: #000000 !important;
+  background-color: #f4f3ff !important;
+  color: #051329 !important;
 }
 
 html.light .bg-slate-700,
 html.light .bg-slate-700\/50,
 html.light .bg-slate-700\/40 {
-  background-color: #e2e8f0 !important;
-  color: #000000 !important;
+  background-color: #e9e5ff !important;
+  color: #051329 !important;
+}
+
+html.light .bg-indigo-950\/70,
+html.light .bg-indigo-950\/60,
+html.light .bg-indigo-950\/40,
+html.light .bg-violet-950\/60 {
+  background-color: #f3ecff !important;
+  color: #051329 !important;
 }
 
 /* Borders & Dividers in Light Mode */
@@ -76,7 +205,7 @@ html.light .border-slate-700,
 html.light .border-slate-700\/60,
 html.light .border-slate-700\/50,
 html.light .border-slate-900 {
-  border-color: #cbd5e1 !important;
+  border-color: #dce3f0 !important;
 }
 
 html.light .divide-slate-800 > :not([hidden]) ~ :not([hidden]),
@@ -87,34 +216,37 @@ html.light .divide-slate-700 > :not([hidden]) ~ :not([hidden]) {
   border-color: #e2e8f0 !important;
 }
 
-/* White & Light Slate Text -> Black Text in Light Mode */
+/* White & Light Slate Text -> Deep Mokhalasa Navy (#051329) in Light Mode */
 html.light .text-white,
 html.light .text-slate-50,
 html.light .text-slate-100,
 html.light .text-slate-200,
 html.light .text-slate-300 {
-  color: #000000 !important;
+  color: #051329 !important;
 }
 
 html.light .text-slate-400,
 html.light .text-slate-500 {
-  color: #1e293b !important;
+  color: #334155 !important;
 }
 
-/* High-contrast semantic status text in Light Mode */
+/* High-contrast semantic & brand status text in Light Mode */
 html.light .text-emerald-400,
 html.light .text-emerald-300 {
   color: #047857 !important;
 }
 
 html.light .text-sky-400,
-html.light .text-sky-300 {
-  color: #0369a1 !important;
+html.light .text-sky-300,
+html.light .text-sky-200 {
+  color: #051329 !important;
 }
 
 html.light .text-amber-400,
-html.light .text-amber-300 {
-  color: #b45309 !important;
+html.light .text-amber-300,
+html.light .text-amber-200,
+html.light .text-yellow-300 {
+  color: #6c00ff !important;
 }
 
 html.light .text-rose-400,
@@ -123,8 +255,13 @@ html.light .text-rose-300 {
 }
 
 html.light .text-indigo-400,
-html.light .text-indigo-300 {
-  color: #4338ca !important;
+html.light .text-indigo-300,
+html.light .text-indigo-200,
+html.light .text-violet-300,
+html.light .text-violet-400,
+html.light .text-purple-300,
+html.light .text-purple-400 {
+  color: #6c00ff !important;
 }
 
 /* Inputs, Selects & Textareas in Light Mode */
@@ -132,7 +269,7 @@ html.light input:not([type="checkbox"]):not([type="radio"]),
 html.light select,
 html.light textarea {
   background-color: #ffffff !important;
-  color: #000000 !important;
+  color: #051329 !important;
   border-color: #94a3b8 !important;
 }
 
@@ -141,7 +278,7 @@ html.light textarea::placeholder {
   color: #64748b !important;
 }
 
-/* Preserve white text inside solid colored primary buttons & badges */
+/* Preserve crisp white text inside solid colored primary buttons & badges */
 html.light .bg-emerald-600,
 html.light .bg-emerald-500,
 html.light .bg-sky-600,
@@ -154,11 +291,15 @@ html.light .bg-indigo-600,
 html.light .bg-indigo-500,
 html.light .bg-blue-600,
 html.light .bg-purple-600,
+html.light .bg-violet-600,
+html.light [class*="bg-[#6C00FF]"],
+html.light [class*="from-[#6C00FF]"],
 html.light [class*="from-emerald-600"],
 html.light [class*="from-sky-600"],
 html.light [class*="from-amber-600"],
 html.light [class*="from-rose-600"],
-html.light [class*="from-indigo-600"] {
+html.light [class*="from-indigo-600"],
+html.light [class*="from-violet-600"] {
   color: #ffffff !important;
 }
 
@@ -174,20 +315,24 @@ html.light .bg-indigo-600 *,
 html.light .bg-indigo-500 *,
 html.light .bg-blue-600 *,
 html.light .bg-purple-600 *,
+html.light .bg-violet-600 *,
+html.light [class*="bg-[#6C00FF]"] *,
+html.light [class*="from-[#6C00FF]"] *,
 html.light [class*="from-emerald-600"] *,
 html.light [class*="from-sky-600"] *,
 html.light [class*="from-amber-600"] *,
 html.light [class*="from-rose-600"] *,
-html.light [class*="from-indigo-600"] * {
+html.light [class*="from-indigo-600"] *,
+html.light [class*="from-violet-600"] * {
   color: #ffffff !important;
 }
 
 html.light .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: #c4b5fd;
 }
 
 html.light .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: #6c00ff;
 }
 
 /* Custom modern scrollbar */
@@ -201,12 +346,12 @@ html.light .custom-scrollbar::-webkit-scrollbar-thumb:hover {
 }
 
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: #1e293b;
+  background: #1d3560;
   border-radius: 9999px;
 }
 
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: #334155;
+  background: #6c00ff;
 }
 
 @media print {
@@ -224,7 +369,7 @@ html.light .custom-scrollbar::-webkit-scrollbar-thumb:hover {
     overflow-y: visible !important;
     position: static !important;
     background: white !important;
-    color: #0f172a !important;
+    color: #051329 !important;
   }
 
   aside, header, button, nav, .no-print, [role="navigation"] {
@@ -259,24 +404,24 @@ html.light .custom-scrollbar::-webkit-scrollbar-thumb:hover {
 
   th, td {
     border: 1px solid #cbd5e1 !important;
-    color: #0f172a !important;
+    color: #051329 !important;
     padding: 6px 8px !important;
   }
 
   th {
-    background-color: #f1f5f9 !important;
+    background-color: #f4f3ff !important;
     font-weight: bold !important;
   }
 
   .bg-slate-900, .bg-slate-950, .bg-slate-800 {
     background: white !important;
-    color: #0f172a !important;
+    color: #051329 !important;
     border-color: #cbd5e1 !important;
     box-shadow: none !important;
   }
 
   .text-white, .text-slate-200, .text-slate-300, .text-slate-400 {
-    color: #0f172a !important;
+    color: #051329 !important;
   }
 
   .print-only {
@@ -293,4 +438,3 @@ html.light .custom-scrollbar::-webkit-scrollbar-thumb:hover {
     break-after: always !important;
   }
 }
-

@@ -180,7 +180,7 @@ export default function JournalVoucherPrintModal({ entry, isOpen, onClose }: Jou
             </div>
 
             <div className="flex justify-between items-center mt-6 text-[10px] text-slate-500 font-mono border-t border-slate-200 pt-2">
-              <span>سند ERP — نظام إدارة الموارد المالية والمحاسبية</span>
+              <span>مخالصة (Mokhalasa ERP) — نظام إدارة الموارد المالية والمحاسبية</span>
               <span>تاريخ الطباعة: {new Date().toLocaleString("ar-EG")}</span>
             </div>
           </div>

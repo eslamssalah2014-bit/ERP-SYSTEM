@@ -37,13 +37,13 @@ export default function RootLayout({
   return (
     <html lang="ar" dir="rtl" className="dark">
       <head>
-        <title>سند ERP | المنظومة السحابية المتكاملة لإدارة المنشآت</title>
-        <meta name="description" content="منظومة سحابية متكاملة لإدارة المخزون والمبيعات والمشتريات والحسابات العامة والفوترة الإلكترونية للشركات في مصر والخليج" />
+        <title>مخالصة | Mokhalasa ERP – المنظومة السحابية المتكاملة لإدارة المنشآت</title>
+        <meta name="description" content="مخالصة (Mokhalasa ERP) — منظومة سحابية متكاملة لإدارة المخزون والمبيعات والمشتريات والحسابات العامة والفوترة الإلكترونية" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
       </head>
-      <body className="bg-slate-950 text-slate-100 font-sans antialiased overflow-hidden selection:bg-emerald-500 selection:text-white">
+      <body className="bg-slate-950 text-slate-100 font-sans antialiased overflow-hidden selection:bg-[#6C00FF] selection:text-white">
         <ERPProvider>
           {isAuthPage ? (
             <div className="min-h-screen w-screen overflow-y-auto bg-slate-950 flex items-center justify-center p-4">

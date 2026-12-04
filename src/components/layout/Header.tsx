@@ -137,7 +137,7 @@ export default function Header({ onOpenSearch }: { onOpenSearch?: () => void }) 
           >
             <Layers className="w-4 h-4 text-indigo-400" />
             <span className="max-w-[170px] truncate">
-              {organization?.nameAr || tenantAuthInfo?.activeCompany?.companyName || "شركة سند القائمة"}
+              {organization?.nameAr || tenantAuthInfo?.activeCompany?.companyName || "شركة مخالصة"}
             </span>
             <ChevronDown className="w-3.5 h-3.5 text-indigo-400" />
           </button>

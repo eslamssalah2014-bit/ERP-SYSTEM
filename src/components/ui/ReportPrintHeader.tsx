@@ -80,7 +80,7 @@ export function ReportPrintFooter({
         </div>
       </div>
       <div className="flex justify-between items-center mt-6 text-[9px] text-slate-500 font-mono border-t border-slate-200 pt-1">
-        <span>سند ERP — نظام الحسابات العامة وإدارة الموارد</span>
+        <span>مخالصة (Mokhalasa ERP) — نظام الحسابات العامة وإدارة الموارد</span>
         <span>صفحة تقرير رسمية صادرة آلياً</span>
       </div>
     </div>

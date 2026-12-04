@@ -167,7 +167,7 @@ export default function SuperAdminPortalPage() {
   if (loading && !cpData) {
     return (
       <div className="p-8 text-center text-slate-300 text-sm font-bold">
-        جاري تحميل المستوى المركزي لإدارة المنصة (Sanad SaaS Control Plane)...
+        جاري تحميل المستوى المركزي لإدارة المنصة (Mokhalasa SaaS Control Plane)...
       </div>
     );
   }
@@ -185,7 +185,7 @@ export default function SuperAdminPortalPage() {
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-xl font-black text-white">
-                بوابة الإدارة المركزية للمنصة – Sanad SaaS Control Plane
+                بوابة الإدارة المركزية للمنصة – مخالصة (Mokhalasa SaaS)
               </h1>
               <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-mono font-bold">
                 App v{metrics.currentAppVersion || "2.5.0"} • Schema v{metrics.latestSchemaVersion || "00010"}
@@ -1163,7 +1163,7 @@ export default function SuperAdminPortalPage() {
           </form>
 
           <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-3">
-            <h3 className="text-sm font-black text-white">سجل إصدارات تطبيق Sanad ERP الموحد</h3>
+            <h3 className="text-sm font-black text-white">سجل إصدارات تطبيق مخالصة (Mokhalasa ERP) الموحد</h3>
             {(cpData?.applicationVersions || []).map((v: any) => (
               <div
                 key={v.id}

@@ -3,8 +3,8 @@
 import React, { useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useERP } from "@/context/erp-context";
+import BrandLogo from "@/components/layout/BrandLogo";
 import {
-  ShieldCheck,
   Lock,
   Mail,
   ArrowLeft,
@@ -77,14 +77,12 @@ function CentralLoginContent() {
   };
 
   return (
-    <div className="w-full max-w-md bg-slate-900/95 border border-slate-800 rounded-3xl p-8 shadow-2xl space-y-6">
+    <div className="w-full max-w-md bg-slate-900/95 border border-[#6C00FF]/30 rounded-3xl p-8 shadow-2xl shadow-[#6C00FF]/15 space-y-6">
       <div className="flex flex-col items-center text-center border-b border-slate-800 pb-6 space-y-3">
-        <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-emerald-950/60">
-          <ShieldCheck className="w-7 h-7 text-white" />
-        </div>
+        <BrandLogo size="lg" className="px-4 py-2" />
         <div>
-          <h1 className="text-xl font-black text-white">
-            سند ERP السحابي – تسجيل الدخول
+          <h1 className="text-lg font-black text-white">
+            تسجيل الدخول – مخالصة السحابية
           </h1>
           <p className="text-xs text-slate-400 mt-1">
             أدخل بيانات حسابك للوصول إلى لوحة التحكم المركزية أو نظام شركتك
@@ -105,14 +103,14 @@ function CentralLoginContent() {
             البريد الإلكتروني
           </label>
           <div className="relative">
-            <Mail className="w-4 h-4 text-slate-500 absolute right-3.5 top-3" />
+            <Mail className="w-4 h-4 text-violet-400/80 absolute right-3.5 top-3" />
             <input
               type="email"
               required
               autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl pr-10 pl-4 py-2.5 text-xs text-white focus:outline-none focus:border-emerald-500"
+              className="w-full bg-slate-950 border border-slate-800 rounded-xl pr-10 pl-4 py-2.5 text-xs text-white focus:outline-none focus:border-[#7C22FF]"
               placeholder="name@company.com"
             />
           </div>
@@ -123,14 +121,14 @@ function CentralLoginContent() {
             كلمة المرور
           </label>
           <div className="relative">
-            <Lock className="w-4 h-4 text-slate-500 absolute right-3.5 top-3" />
+            <Lock className="w-4 h-4 text-violet-400/80 absolute right-3.5 top-3" />
             <input
               type="password"
               required
               autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl pr-10 pl-4 py-2.5 text-xs text-white focus:outline-none focus:border-emerald-500"
+              className="w-full bg-slate-950 border border-slate-800 rounded-xl pr-10 pl-4 py-2.5 text-xs text-white focus:outline-none focus:border-[#7C22FF]"
               placeholder="••••••••"
             />
           </div>
@@ -139,7 +137,7 @@ function CentralLoginContent() {
         <button
           type="submit"
           disabled={loading}
-          className="w-full py-3 px-5 bg-gradient-to-r from-emerald-600 to-teal-500 hover:opacity-95 text-white font-bold text-xs rounded-xl shadow-lg shadow-emerald-950/60 flex items-center justify-center gap-2 cursor-pointer mt-2"
+          className="w-full py-3 px-5 bg-[#6C00FF] hover:bg-[#5B00D9] text-white font-bold text-xs rounded-xl shadow-lg shadow-[#6C00FF]/30 flex items-center justify-center gap-2 cursor-pointer mt-2 transition-all"
         >
           <span>{loading ? "جاري تسجيل الدخول..." : "تسجيل الدخول"}</span>
           <ArrowLeft className="w-4 h-4" />

@@ -14,7 +14,7 @@ export function generateZatcaTlvBase64(
   vatAmount: number
 ): string {
   try {
-    const tag1 = toTLS(1, sellerName || "Sanad ERP");
+    const tag1 = toTLS(1, sellerName || "Mokhalasa ERP");
     const tag2 = toTLS(2, vatNumber || "300000000000003");
     const tag3 = toTLS(3, timestamp || new Date().toISOString());
     const tag4 = toTLS(4, totalAmount.toFixed(2));
