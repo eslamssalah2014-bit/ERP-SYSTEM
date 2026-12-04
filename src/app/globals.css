@@ -278,7 +278,16 @@ html.light textarea::placeholder {
   color: #64748b !important;
 }
 
-/* Preserve crisp white text inside solid colored primary buttons & badges */
+/* Dark hero banners -> crisp Mokhalasa lavender-white banner in Light Mode */
+html.light [class*="from-slate-900"],
+html.light [class*="from-slate-950"] {
+  background-image: linear-gradient(135deg, #f5f0ff 0%, #ffffff 55%, #ede5ff 100%) !important;
+  background-color: #f8f5ff !important;
+  color: #051329 !important;
+  border-color: #d8c8ff !important;
+}
+
+/* Preserve crisp white text inside solid colored primary buttons & badges ONLY (exact class match, never selection:*) */
 html.light .bg-emerald-600,
 html.light .bg-emerald-500,
 html.light .bg-sky-600,
@@ -292,14 +301,13 @@ html.light .bg-indigo-500,
 html.light .bg-blue-600,
 html.light .bg-purple-600,
 html.light .bg-violet-600,
-html.light [class*="bg-[#6C00FF]"],
-html.light [class*="from-[#6C00FF]"],
-html.light [class*="from-emerald-600"],
-html.light [class*="from-sky-600"],
-html.light [class*="from-amber-600"],
-html.light [class*="from-rose-600"],
-html.light [class*="from-indigo-600"],
-html.light [class*="from-violet-600"] {
+html.light .bg-\[\#6C00FF\],
+html.light .from-emerald-600,
+html.light .from-sky-600,
+html.light .from-amber-600,
+html.light .from-rose-600,
+html.light .from-indigo-600,
+html.light .from-violet-600 {
   color: #ffffff !important;
 }
 
@@ -316,14 +324,13 @@ html.light .bg-indigo-500 *,
 html.light .bg-blue-600 *,
 html.light .bg-purple-600 *,
 html.light .bg-violet-600 *,
-html.light [class*="bg-[#6C00FF]"] *,
-html.light [class*="from-[#6C00FF]"] *,
-html.light [class*="from-emerald-600"] *,
-html.light [class*="from-sky-600"] *,
-html.light [class*="from-amber-600"] *,
-html.light [class*="from-rose-600"] *,
-html.light [class*="from-indigo-600"] *,
-html.light [class*="from-violet-600"] * {
+html.light .bg-\[\#6C00FF\] *,
+html.light .from-emerald-600 *,
+html.light .from-sky-600 *,
+html.light .from-amber-600 *,
+html.light .from-rose-600 *,
+html.light .from-indigo-600 *,
+html.light .from-violet-600 * {
   color: #ffffff !important;
 }
 
