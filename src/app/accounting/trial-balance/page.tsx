@@ -74,17 +74,17 @@ export default function TrialBalancePage() {
       />
 
       {/* Page Header */}
-      <div className="bg-slate-900 p-6 rounded-3xl border border-slate-800 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4 print:hidden">
+      <div className="bg-[var(--bg-surface)] p-6 rounded-[var(--radius-md)] border border-[var(--border)] flex flex-col md:flex-row items-start md:items-center justify-between gap-4 print:hidden">
         <div>
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-500 flex items-center justify-center text-white shadow-lg shadow-emerald-900/40">
+            <div className="w-12 h-12 rounded-[var(--radius-md)] bg-[var(--brand)] flex items-center justify-center text-[var(--brand-on)]">
               <Scale className="w-6 h-6" />
             </div>
             <div>
-              <h1 className="text-xl font-bold text-white flex items-center gap-2">
+              <h1 className="text-xl font-bold text-[var(--text-primary)] flex items-center gap-2">
                 <span>{isAr ? "ميزان المراجعة بالأرصدة والمجاميع (Trial Balance)" : "Trial Balance (6 Columns)"}</span>
               </h1>
-              <p className="text-xs text-slate-400 mt-0.5">
+              <p className="text-xs text-[var(--text-secondary)] mt-0.5">
                 {isAr
                   ? "المصفوفة السداسية الرسمية: أرصدة افتتاحية + حركات الفترة = أرصدة ختامية مع التحقق التلقائي من التوازن"
                   : "6-Column Matrix: Opening Balances + Period Movements = Closing Balances with automatic equilibrium"}
@@ -97,7 +97,7 @@ export default function TrialBalancePage() {
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             onClick={() => window.print()}
-            className="flex items-center gap-1.5 px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-xl border border-slate-700 transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 px-4 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] text-xs font-bold rounded-[var(--radius-sm)] border border-[var(--border-strong)] transition-colors cursor-pointer"
           >
             <Printer className="w-4 h-4" />
             <span>{isAr ? "طباعة الميزان" : "Print"}</span>
@@ -105,9 +105,9 @@ export default function TrialBalancePage() {
 
           <button
             onClick={handleExportExcel}
-            className="flex items-center gap-1.5 px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-xl border border-slate-700 transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 px-4 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] text-xs font-bold rounded-[var(--radius-sm)] border border-[var(--border-strong)] transition-colors cursor-pointer"
           >
-            <Download className="w-4 h-4 text-emerald-400" />
+            <Download className="w-4 h-4 text-[var(--positive)]" />
             <span>{isAr ? "تصدير Excel (XLSX)" : "Export Excel"}</span>
           </button>
         </div>
@@ -116,10 +116,10 @@ export default function TrialBalancePage() {
       {/* Balanced Indicator Banner */}
       <div
         className={
-          "p-4 rounded-2xl border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs font-bold print:hidden " +
+          "p-4 rounded-[var(--radius-md)] border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs font-bold print:hidden " +
           (tbData.isBalanced
-            ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-400"
-            : "bg-rose-500/10 border-rose-500/20 text-rose-400")
+            ? "bg-[var(--positive-subtle)] border-[var(--border-strong)] text-[var(--positive)]"
+            : "bg-[var(--negative-subtle)] border-[var(--negative)] text-[var(--negative)]")
         }
       >
         <div className="flex items-center gap-2.5">
@@ -137,28 +137,28 @@ export default function TrialBalancePage() {
 
         <div className="flex flex-wrap items-center gap-4 font-mono text-xs">
           <div>
-            <span className="text-slate-400 ml-1 font-sans">{isAr ? "افتتاحي:" : "Opening:"}</span>
-            <span className="text-white font-bold">{formatCurrency(tbData.totalOpeningDebit, organization.currency, locale)}</span>
+            <span className="text-[var(--text-secondary)] ml-1 font-sans">{isAr ? "افتتاحي:" : "Opening:"}</span>
+            <span className="text-[var(--text-primary)] font-bold">{formatCurrency(tbData.totalOpeningDebit, organization.currency, locale)}</span>
           </div>
           <div>
-            <span className="text-slate-400 ml-1 font-sans">{isAr ? "حركات:" : "Movements:"}</span>
-            <span className="text-sky-400 font-bold">{formatCurrency(tbData.totalPeriodDebit, organization.currency, locale)}</span>
+            <span className="text-[var(--text-secondary)] ml-1 font-sans">{isAr ? "حركات:" : "Movements:"}</span>
+            <span className="text-[var(--brand)] font-bold">{formatCurrency(tbData.totalPeriodDebit, organization.currency, locale)}</span>
           </div>
           <div>
-            <span className="text-slate-400 ml-1 font-sans">{isAr ? "ختامي:" : "Closing:"}</span>
-            <span className="text-emerald-400 font-bold">{formatCurrency(tbData.totalEndingDebit, organization.currency, locale)}</span>
+            <span className="text-[var(--text-secondary)] ml-1 font-sans">{isAr ? "ختامي:" : "Closing:"}</span>
+            <span className="text-[var(--positive)] font-bold">{formatCurrency(tbData.totalEndingDebit, organization.currency, locale)}</span>
           </div>
         </div>
       </div>
 
       {/* Filters Toolbar */}
-      <div className="bg-slate-900/80 p-4 rounded-2xl border border-slate-800 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 text-xs print:hidden">
+      <div className="bg-[var(--bg-surface)] p-4 rounded-[var(--radius-md)] border border-[var(--border)] grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 text-xs print:hidden">
         <div>
-          <label className="block text-slate-400 font-bold mb-1">{isAr ? "المستوى الشجري:" : "Hierarchy Level:"}</label>
+          <label className="block text-[var(--text-secondary)] font-bold mb-1">{isAr ? "المستوى الشجري:" : "Hierarchy Level:"}</label>
           <select
             value={selectedLevel}
             onChange={(e) => setSelectedLevel(e.target.value)}
-            className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-bold focus:outline-none focus:border-emerald-500 cursor-pointer"
+            className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-bold focus:outline-none focus:border-[var(--brand)] cursor-pointer"
           >
             <option value="all">{isAr ? "كافة المستويات (شامل)" : "All Levels"}</option>
             <option value="1">{isAr ? "المستوى 1: الحسابات الرئيسية الكبرى" : "Level 1: Main Groups"}</option>
@@ -169,11 +169,11 @@ export default function TrialBalancePage() {
         </div>
 
         <div>
-          <label className="block text-slate-400 font-bold mb-1">{isAr ? "نوع الحساب:" : "Account Class:"}</label>
+          <label className="block text-[var(--text-secondary)] font-bold mb-1">{isAr ? "نوع الحساب:" : "Account Class:"}</label>
           <select
             value={selectedType}
             onChange={(e) => setSelectedType(e.target.value)}
-            className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-bold focus:outline-none focus:border-emerald-500 cursor-pointer"
+            className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-bold focus:outline-none focus:border-[var(--brand)] cursor-pointer"
           >
             <option value="all">{isAr ? "كافة المجموعات" : "All Classes"}</option>
             <option value="assets">{isAr ? "1. الأصول والموجودات" : "Assets"}</option>
@@ -185,61 +185,61 @@ export default function TrialBalancePage() {
         </div>
 
         <div>
-          <label className="block text-slate-400 font-bold mb-1">{isAr ? "من تاريخ:" : "From Date:"}</label>
+          <label className="block text-[var(--text-secondary)] font-bold mb-1">{isAr ? "من تاريخ:" : "From Date:"}</label>
           <input
             type="date"
             value={fromDate}
             onChange={(e) => setFromDate(e.target.value)}
-            className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+            className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono"
           />
         </div>
 
         <div>
-          <label className="block text-slate-400 font-bold mb-1">{isAr ? "إلى تاريخ:" : "To Date:"}</label>
+          <label className="block text-[var(--text-secondary)] font-bold mb-1">{isAr ? "إلى تاريخ:" : "To Date:"}</label>
           <input
             type="date"
             value={toDate}
             onChange={(e) => setToDate(e.target.value)}
-            className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+            className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono"
           />
         </div>
       </div>
 
       {/* 6-Column Matrix Table */}
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-sm">
+      <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] overflow-hidden">
         <div className="overflow-x-auto">
           <table id="trial-balance-table" className="w-full text-xs text-right border-collapse">
             <thead>
               {/* Group Header */}
-              <tr className="bg-slate-950 text-slate-400 font-bold border-b border-slate-800 text-center">
-                <th colSpan={3} className="p-2 border-l border-slate-800 text-right pr-4">
+              <tr className="bg-[var(--bg-subtle)] text-[var(--text-secondary)] font-bold border-b border-[var(--border)] text-center">
+                <th colSpan={3} className="p-2 border-l border-[var(--border)] text-right pr-4">
                   {isAr ? "بيانات الحساب الدفتري" : "Account Info"}
                 </th>
-                <th colSpan={2} className="p-2 border-l border-slate-800 bg-emerald-950/30 text-emerald-400 font-bold">
+                <th colSpan={2} className="p-2 border-l border-[var(--border)] bg-[var(--positive-subtle)] text-[var(--positive)] font-bold">
                   {isAr ? "الأرصدة الافتتاحية (Opening)" : "Opening Balances"}
                 </th>
-                <th colSpan={2} className="p-2 border-l border-slate-800 bg-sky-950/30 text-sky-400 font-bold">
+                <th colSpan={2} className="p-2 border-l border-[var(--border)] bg-[var(--brand-subtle)] text-[var(--brand)] font-bold">
                   {isAr ? "حركات الفترة (Movements)" : "Period Movements"}
                 </th>
-                <th colSpan={2} className="p-2 bg-emerald-900/30 text-emerald-300 font-bold">
+                <th colSpan={2} className="p-2 bg-[var(--positive-subtle)] text-[var(--positive)] font-bold">
                   {isAr ? "الأرصدة الختامية (Closing)" : "Closing Balances"}
                 </th>
               </tr>
 
               {/* Sub-Column Header */}
-              <tr className="bg-slate-800/90 text-slate-300 font-bold border-b border-slate-700">
+              <tr className="bg-[var(--bg-subtle)] text-[var(--text-primary)] font-bold border-b border-[var(--border-strong)]">
                 <th className="p-3.5 rounded-r-lg font-mono w-24">{isAr ? "كود الحساب" : "Code"}</th>
                 <th className="p-3.5 min-w-[200px]">{isAr ? "اسم الحساب" : "Account Name"}</th>
-                <th className="p-3.5 text-center w-16 border-l border-slate-700">{isAr ? "المستوى" : "Level"}</th>
-                <th className="p-3.5 text-center font-mono w-28 text-emerald-400 bg-emerald-950/20">{isAr ? "مدين" : "Debit"}</th>
-                <th className="p-3.5 text-center font-mono w-28 text-sky-400 bg-emerald-950/20 border-l border-slate-700">{isAr ? "دائن" : "Credit"}</th>
-                <th className="p-3.5 text-center font-mono w-28 text-emerald-300 bg-sky-950/20">{isAr ? "مدين" : "Debit"}</th>
-                <th className="p-3.5 text-center font-mono w-28 text-sky-300 bg-sky-950/20 border-l border-slate-700">{isAr ? "دائن" : "Credit"}</th>
-                <th className="p-3.5 text-center font-mono w-32 text-emerald-400 bg-slate-950/60">{isAr ? "مدين" : "Debit"}</th>
-                <th className="p-3.5 rounded-l-lg text-center font-mono w-32 text-sky-400 bg-slate-950/60">{isAr ? "دائن" : "Credit"}</th>
+                <th className="p-3.5 text-center w-16 border-l border-[var(--border-strong)]">{isAr ? "المستوى" : "Level"}</th>
+                <th className="p-3.5 text-center font-mono w-28 text-[var(--positive)] bg-[var(--positive-subtle)]">{isAr ? "مدين" : "Debit"}</th>
+                <th className="p-3.5 text-center font-mono w-28 text-[var(--brand)] bg-[var(--positive-subtle)] border-l border-[var(--border-strong)]">{isAr ? "دائن" : "Credit"}</th>
+                <th className="p-3.5 text-center font-mono w-28 text-[var(--positive)] bg-[var(--brand-subtle)]">{isAr ? "مدين" : "Debit"}</th>
+                <th className="p-3.5 text-center font-mono w-28 text-[var(--brand)] bg-[var(--brand-subtle)] border-l border-[var(--border-strong)]">{isAr ? "دائن" : "Credit"}</th>
+                <th className="p-3.5 text-center font-mono w-32 text-[var(--positive)] bg-[var(--bg-subtle)]">{isAr ? "مدين" : "Debit"}</th>
+                <th className="p-3.5 rounded-l-lg text-center font-mono w-32 text-[var(--brand)] bg-[var(--bg-subtle)]">{isAr ? "دائن" : "Credit"}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/60 font-mono">
+            <tbody className="divide-y divide-[var(--border)] font-mono">
               {filteredRows.map((r) => {
                 const isParent = r.isParent;
                 return (
@@ -248,42 +248,42 @@ export default function TrialBalancePage() {
                     className={
                       isParent
                         ? r.level === 1
-                          ? "bg-slate-950 font-black text-emerald-400 border-t-2 border-slate-800"
-                          : "bg-slate-800/40 font-bold text-slate-200"
-                        : "hover:bg-slate-800/30 transition-colors"
+                          ? "bg-[var(--bg-subtle)] font-black text-[var(--positive)] border-t-2 border-[var(--border)]"
+                          : "bg-[var(--bg-subtle)] font-bold text-[var(--text-primary)]"
+                        : "hover:bg-[var(--bg-subtle)] transition-colors"
                     }
                   >
-                    <td className="p-3 text-slate-400 font-bold">{r.accountCode}</td>
+                    <td className="p-3 text-[var(--text-secondary)] font-bold">{r.accountCode}</td>
                     <td className="p-3 font-sans" style={{ paddingRight: `${r.level * 14}px` }}>
-                      <span className="font-semibold text-white">
+                      <span className="font-semibold text-[var(--text-primary)]">
                         {isAr ? r.accountNameAr : r.accountNameEn}
                       </span>
                     </td>
-                    <td className="p-3 text-center text-slate-500 text-[10px] border-l border-slate-800">
+                    <td className="p-3 text-center text-[var(--text-secondary)] text-[10px] border-l border-[var(--border)]">
                       مستوى {r.level}
                     </td>
 
                     {/* Opening Balances */}
-                    <td className="p-3 text-center text-emerald-400 bg-emerald-950/10">
+                    <td className="p-3 text-center text-[var(--positive)] bg-[var(--positive-subtle)]">
                       {r.openingDebit > 0 ? formatCurrency(r.openingDebit, organization.currency, locale) : "-"}
                     </td>
-                    <td className="p-3 text-center text-sky-400 bg-emerald-950/10 border-l border-slate-800">
+                    <td className="p-3 text-center text-[var(--brand)] bg-[var(--positive-subtle)] border-l border-[var(--border)]">
                       {r.openingCredit > 0 ? formatCurrency(r.openingCredit, organization.currency, locale) : "-"}
                     </td>
 
                     {/* Period Movements */}
-                    <td className="p-3 text-center text-slate-300 bg-sky-950/10">
+                    <td className="p-3 text-center text-[var(--text-primary)] bg-[var(--brand-subtle)]">
                       {r.periodDebit > 0 ? formatCurrency(r.periodDebit, organization.currency, locale) : "-"}
                     </td>
-                    <td className="p-3 text-center text-slate-300 bg-sky-950/10 border-l border-slate-800">
+                    <td className="p-3 text-center text-[var(--text-primary)] bg-[var(--brand-subtle)] border-l border-[var(--border)]">
                       {r.periodCredit > 0 ? formatCurrency(r.periodCredit, organization.currency, locale) : "-"}
                     </td>
 
                     {/* Closing Balances */}
-                    <td className="p-3 text-center font-bold text-emerald-400 bg-slate-950/40">
+                    <td className="p-3 text-center font-bold text-[var(--positive)] bg-[var(--bg-subtle)]">
                       {r.endingDebit > 0 ? formatCurrency(r.endingDebit, organization.currency, locale) : "-"}
                     </td>
-                    <td className="p-3 text-center font-bold text-sky-400 bg-slate-950/40">
+                    <td className="p-3 text-center font-bold text-[var(--brand)] bg-[var(--bg-subtle)]">
                       {r.endingCredit > 0 ? formatCurrency(r.endingCredit, organization.currency, locale) : "-"}
                     </td>
                   </tr>
@@ -291,26 +291,26 @@ export default function TrialBalancePage() {
               })}
             </tbody>
             <tfoot>
-              <tr className="bg-slate-950 font-mono font-black text-sm text-white border-t-2 border-slate-700">
-                <td colSpan={3} className="p-4 font-sans text-right border-l border-slate-800">
+              <tr className="bg-[var(--bg-subtle)] font-mono font-black text-sm text-[var(--text-primary)] border-t-2 border-[var(--border-strong)]">
+                <td colSpan={3} className="p-4 font-sans text-right border-l border-[var(--border)]">
                   {isAr ? "الإجمالي الكلي لميزان المراجعة (Grand Totals):" : "Grand Totals:"}
                 </td>
-                <td className="p-4 text-center text-emerald-400 bg-emerald-950/40">
+                <td className="p-4 text-center text-[var(--positive)] bg-[var(--positive-subtle)]">
                   {formatCurrency(tbData.totalOpeningDebit, organization.currency, locale)}
                 </td>
-                <td className="p-4 text-center text-sky-400 bg-emerald-950/40 border-l border-slate-800">
+                <td className="p-4 text-center text-[var(--brand)] bg-[var(--positive-subtle)] border-l border-[var(--border)]">
                   {formatCurrency(tbData.totalOpeningCredit, organization.currency, locale)}
                 </td>
-                <td className="p-4 text-center text-slate-300 bg-sky-950/40">
+                <td className="p-4 text-center text-[var(--text-primary)] bg-[var(--brand-subtle)]">
                   {formatCurrency(tbData.totalPeriodDebit, organization.currency, locale)}
                 </td>
-                <td className="p-4 text-center text-slate-300 bg-sky-950/40 border-l border-slate-800">
+                <td className="p-4 text-center text-[var(--text-primary)] bg-[var(--brand-subtle)] border-l border-[var(--border)]">
                   {formatCurrency(tbData.totalPeriodCredit, organization.currency, locale)}
                 </td>
-                <td className="p-4 text-center text-emerald-400 bg-slate-950">
+                <td className="p-4 text-center text-[var(--positive)] bg-[var(--bg-subtle)]">
                   {formatCurrency(tbData.totalEndingDebit, organization.currency, locale)}
                 </td>
-                <td className="p-4 text-center text-sky-400 bg-slate-950">
+                <td className="p-4 text-center text-[var(--brand)] bg-[var(--bg-subtle)]">
                   {formatCurrency(tbData.totalEndingCredit, organization.currency, locale)}
                 </td>
               </tr>

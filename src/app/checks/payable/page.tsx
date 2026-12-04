@@ -140,7 +140,7 @@ export default function PayableNotesPage() {
       code: s.code,
       subtitle: isAr ? `مستحق: ${formatCurrency(s.currentBalance, organization.currency, locale)}` : `Balance: ${formatCurrency(s.currentBalance, organization.currency, locale)}`,
       badge: isAr ? "مورد" : "Supplier",
-      badgeColor: "bg-amber-500/10 text-amber-400 border border-amber-500/20"
+      badgeColor: "bg-[var(--warning-subtle)] text-[var(--warning)] border border-[var(--warning)]"
     }));
   }, [suppliers, organization.currency, locale, isAr]);
 
@@ -151,7 +151,7 @@ export default function PayableNotesPage() {
       code: c.code,
       subtitle: isAr ? `رصيد: ${formatCurrency(c.currentBalance, organization.currency, locale)}` : `Balance: ${formatCurrency(c.currentBalance, organization.currency, locale)}`,
       badge: isAr ? "عميل" : "Customer",
-      badgeColor: "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
+      badgeColor: "bg-[var(--positive-subtle)] text-[var(--positive)] border border-[var(--border-strong)]"
     }));
   }, [customers, organization.currency, locale, isAr]);
 
@@ -162,7 +162,7 @@ export default function PayableNotesPage() {
       code: cc.code,
       subtitle: isAr ? "مركز تكلفة تحليلي" : "Cost Center",
       badge: isAr ? "مركز تكلفة" : "CC",
-      badgeColor: "bg-amber-500/10 text-amber-400 border border-amber-500/20"
+      badgeColor: "bg-[var(--warning-subtle)] text-[var(--warning)] border border-[var(--warning)]"
     }));
   }, [costCenters, isAr]);
 
@@ -173,7 +173,7 @@ export default function PayableNotesPage() {
       code: a.code,
       subtitle: a.type,
       badge: a.type,
-      badgeColor: "bg-sky-500/10 text-sky-400 border border-sky-500/20"
+      badgeColor: "bg-[var(--brand-subtle)] text-[var(--brand)] border border-[var(--border-strong)]"
     }));
   }, [accounts, isAr]);
 
@@ -573,38 +573,38 @@ export default function PayableNotesPage() {
     switch (status) {
       case "pending":
       case "in_treasury":
-        return <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20">{isAr ? "محرر / قيد الصرف" : "Pending"}</span>;
+        return <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--warning-subtle)] text-[var(--warning)] border border-[var(--warning)]">{isAr ? "محرر / قيد الصرف" : "Pending"}</span>;
       case "paid":
       case "cleared":
-        return <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">{isAr ? "تم الصرف" : "Paid"}</span>;
+        return <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--positive-subtle)] text-[var(--positive)] border border-[var(--border-strong)]">{isAr ? "تم الصرف" : "Paid"}</span>;
       case "bounced":
       case "returned":
-        return <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/10 text-rose-400 border border-rose-500/20">{isAr ? "مرتجع / ملغي" : "Cancelled"}</span>;
+        return <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--negative-subtle)] text-[var(--negative)] border border-[var(--negative)]">{isAr ? "مرتجع / ملغي" : "Cancelled"}</span>;
       default:
-        return <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-400">{status}</span>;
+        return <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--bg-subtle)] text-[var(--text-secondary)]">{status}</span>;
     }
   };
 
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-slate-900/60 p-5 rounded-2xl border border-slate-800">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-[var(--bg-surface)] p-5 rounded-[var(--radius-md)] border border-[var(--border)]">
         <div className="flex items-center gap-3">
-          <div className="p-3 bg-amber-500/10 text-amber-400 rounded-xl border border-amber-500/20">
+          <div className="p-3 bg-[var(--warning-subtle)] text-[var(--warning)] rounded-[var(--radius-sm)] border border-[var(--warning)]">
             <CreditCard className="w-6 h-6" />
           </div>
           <div>
-            <div className="flex items-center gap-2 text-xs text-slate-400 mb-1">
-              <Link href="/checks" className="hover:text-amber-400 transition-colors">
+            <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)] mb-1">
+              <Link href="/checks" className="hover:text-[var(--warning)] transition-colors">
                 {isAr ? "الشيكات والبنوك" : "Banks & Checks"}
               </Link>
               <span>/</span>
-              <span className="text-amber-400 font-bold">{isAr ? "سند صرف أ.د" : "Payable Notes Voucher"}</span>
+              <span className="text-[var(--warning)] font-bold">{isAr ? "سند صرف أ.د" : "Payable Notes Voucher"}</span>
             </div>
-            <h1 className="text-xl font-bold text-white tracking-tight">
+            <h1 className="text-xl font-bold text-[var(--text-primary)] tracking-tight">
               {isAr ? "سند صرف أوراق الدفع (شيكات متعددة)" : "Payable Notes Vouchers (Multi-Cheque)"}
             </h1>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <p className="text-xs text-[var(--text-secondary)] mt-0.5">
               {isAr
                 ? "إصدار سندات صرف أوراق الدفع مع دعم شيكات متعددة لكل سند وتحديد بنك الصرف على مستوى كل شيك"
                 : "Issue payable note vouchers with multi-cheque support and cheque-level bank assignment"}
@@ -615,16 +615,16 @@ export default function PayableNotesPage() {
         <div className="flex items-center gap-3">
           <Link
             href="/checks/reports"
-            className="flex items-center gap-2 px-3.5 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-xl border border-slate-700 transition-all cursor-pointer"
+            className="flex items-center gap-2 px-3.5 py-2.5 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] text-xs font-bold rounded-[var(--radius-sm)] border border-[var(--border-strong)] transition-all cursor-pointer"
           >
-            <FileText className="w-4 h-4 text-amber-400" />
+            <FileText className="w-4 h-4 text-[var(--warning)]" />
             <span>{isAr ? "تقارير الشيكات والبنوك" : "Cheques Reports"}</span>
           </Link>
 
           {canManage && (
             <button
               onClick={handleOpenCreateModal}
-              className="flex items-center gap-2 px-4 py-2.5 bg-amber-600 hover:bg-amber-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-amber-900/30 transition-all cursor-pointer"
+              className="flex items-center gap-2 px-4 py-2.5 bg-[var(--warning)] hover:opacity-90 text-[var(--brand-on)] rounded-[var(--radius-sm)] text-xs font-bold transition-all cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>{isAr ? "إضافة سند صرف أ.د جديد" : "New Payable Note Voucher"}</span>
@@ -635,45 +635,45 @@ export default function PayableNotesPage() {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-slate-900/80 p-5 rounded-2xl border border-slate-800">
-          <span className="text-xs text-slate-400 block">{isAr ? "إجمالي قيمة سندات أوراق الدفع" : "Total Payable Vouchers"}</span>
-          <div className="text-2xl font-bold font-mono text-amber-400 mt-1">
+        <div className="bg-[var(--bg-surface)] p-5 rounded-[var(--radius-md)] border border-[var(--border)]">
+          <span className="text-xs text-[var(--text-secondary)] block">{isAr ? "إجمالي قيمة سندات أوراق الدفع" : "Total Payable Vouchers"}</span>
+          <div className="text-2xl font-bold font-mono text-[var(--warning)] mt-1">
             {formatCurrency(totalRegistryAmount, organization.currency, locale)}
           </div>
         </div>
 
-        <div className="bg-slate-900/80 p-5 rounded-2xl border border-slate-800">
-          <span className="text-xs text-slate-400 block">{isAr ? "إجمالي عدد السندات المسجلة" : "Registered Vouchers"}</span>
-          <div className="text-2xl font-bold font-mono text-white mt-1">
+        <div className="bg-[var(--bg-surface)] p-5 rounded-[var(--radius-md)] border border-[var(--border)]">
+          <span className="text-xs text-[var(--text-secondary)] block">{isAr ? "إجمالي عدد السندات المسجلة" : "Registered Vouchers"}</span>
+          <div className="text-2xl font-bold font-mono text-[var(--text-primary)] mt-1">
             {filteredVouchers.length} {isAr ? "سند" : "vouchers"}
           </div>
         </div>
 
-        <div className="bg-slate-900/80 p-5 rounded-2xl border border-slate-800">
-          <span className="text-xs text-slate-400 block">{isAr ? "إجمالي عدد الشيكات المصدرة" : "Total Cheque Lines"}</span>
-          <div className="text-2xl font-bold font-mono text-emerald-400 mt-1">
+        <div className="bg-[var(--bg-surface)] p-5 rounded-[var(--radius-md)] border border-[var(--border)]">
+          <span className="text-xs text-[var(--text-secondary)] block">{isAr ? "إجمالي عدد الشيكات المصدرة" : "Total Cheque Lines"}</span>
+          <div className="text-2xl font-bold font-mono text-[var(--positive)] mt-1">
             {totalChequesCount} {isAr ? "شيك مصدر" : "checks"}
           </div>
         </div>
       </div>
 
       {/* Search & Filter */}
-      <div className="bg-slate-900/80 p-4 rounded-xl border border-slate-800 flex flex-wrap items-center gap-3">
+      <div className="bg-[var(--bg-surface)] p-4 rounded-[var(--radius-sm)] border border-[var(--border)] flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-[200px]">
-          <Search className="w-4 h-4 absolute right-3 top-3 text-slate-500" />
+          <Search className="w-4 h-4 absolute right-3 top-3 text-[var(--text-secondary)]" />
           <input
             type="text"
             placeholder={isAr ? "بحث برقم السند، رقم الشيك، المستفيد، أو البنك..." : "Search by voucher #, check #, payee, bank..."}
             value={searchTerm}
             onChange={e => setSearchTerm(e.target.value)}
-            className="w-full bg-slate-950 border border-slate-800 rounded-lg pr-9 pl-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
+            className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-lg pr-9 pl-3 py-2 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--brand)]"
           />
         </div>
 
         <select
           value={selectedSupplierFilter}
           onChange={e => setSelectedSupplierFilter(e.target.value)}
-          className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-amber-500"
+          className="bg-[var(--bg-subtle)] border border-[var(--border)] rounded-lg px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
         >
           <option value="all">{isAr ? "جميع الموردين" : "All Suppliers"}</option>
           {suppliers.map(s => (
@@ -684,7 +684,7 @@ export default function PayableNotesPage() {
         <select
           value={selectedBankFilter}
           onChange={e => setSelectedBankFilter(e.target.value)}
-          className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-amber-500"
+          className="bg-[var(--bg-subtle)] border border-[var(--border)] rounded-lg px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
         >
           <option value="all">{isAr ? "جميع البنوك المسحوب منها" : "All Issuing Banks"}</option>
           {availableBanks.map(b => (
@@ -695,7 +695,7 @@ export default function PayableNotesPage() {
         <select
           value={selectedStatusFilter}
           onChange={e => setSelectedStatusFilter(e.target.value)}
-          className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-amber-500"
+          className="bg-[var(--bg-subtle)] border border-[var(--border)] rounded-lg px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
         >
           <option value="all">{isAr ? "جميع الحالات" : "All Statuses"}</option>
           <option value="pending">{isAr ? "قيد الصرف" : "Pending"}</option>
@@ -707,102 +707,102 @@ export default function PayableNotesPage() {
           type="date"
           value={dateFrom}
           onChange={e => setDateFrom(e.target.value)}
-          className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-amber-500"
+          className="bg-[var(--bg-subtle)] border border-[var(--border)] rounded-lg px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
         />
 
         <input
           type="date"
           value={dateTo}
           onChange={e => setDateTo(e.target.value)}
-          className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-amber-500"
+          className="bg-[var(--bg-subtle)] border border-[var(--border)] rounded-lg px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
         />
       </div>
 
       {/* Vouchers Table */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-sm">
-        <div className="p-4 bg-slate-950/40 border-b border-slate-800 flex items-center justify-between">
+      <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] overflow-hidden">
+        <div className="p-4 bg-[var(--bg-subtle)] border-b border-[var(--border)] flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <h2 className="text-sm font-bold text-white">
+            <h2 className="text-sm font-bold text-[var(--text-primary)]">
               {isAr ? "سجل سندات صرف أوراق الدفع (أ.د)" : "Payable Notes Voucher Registry"}
             </h2>
-            <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20">
+            <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[var(--warning-subtle)] text-[var(--warning)] border border-[var(--warning)]">
               {filteredVouchers.length} {isAr ? "سند" : "vouchers"}
             </span>
           </div>
-          <span className="text-xs font-mono font-bold text-amber-400">
+          <span className="text-xs font-mono font-bold text-[var(--warning)]">
             {formatCurrency(totalRegistryAmount, organization.currency, locale)}
           </span>
         </div>
 
         {isLoadingData ? (
-          <div className="p-8 text-center text-slate-400">
+          <div className="p-8 text-center text-[var(--text-secondary)]">
             <TableSkeleton rows={5} />
           </div>
         ) : filteredVouchers.length === 0 ? (
-          <div className="p-12 text-center text-slate-500">
-            <AlertCircle className="w-10 h-10 mx-auto text-slate-600 mb-2" />
+          <div className="p-12 text-center text-[var(--text-secondary)]">
+            <AlertCircle className="w-10 h-10 mx-auto text-[var(--text-secondary)] mb-2" />
             <p className="text-sm font-semibold">{isAr ? "لا توجد سندات صرف أ.د مسجلة مطابقة لمعايير البحث" : "No payable vouchers found"}</p>
-            <p className="text-xs text-slate-600 mt-1">{isAr ? "انقر على زر «إضافة سند صرف أ.د جديد» لإدخال سند جديد" : "Click New Voucher to create one"}</p>
+            <p className="text-xs text-[var(--text-secondary)] mt-1">{isAr ? "انقر على زر «إضافة سند صرف أ.د جديد» لإدخال سند جديد" : "Click New Voucher to create one"}</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-xs text-right border-collapse">
               <thead>
-                <tr className="bg-slate-800/80 text-slate-400 font-bold border-b border-slate-700">
+                <tr className="bg-[var(--bg-subtle)] text-[var(--text-secondary)] font-bold border-b border-[var(--border-strong)]">
                   <th className="p-3.5 rounded-r-lg font-mono">1. {isAr ? "رقم السند" : "Voucher #"}</th>
                   <th className="p-3.5 font-mono">2. {isAr ? "التاريخ" : "Date"}</th>
                   <th className="p-3.5">3. {isAr ? "الجهة المستفيدة" : "Payee / Beneficiary"}</th>
                   <th className="p-3.5 text-center font-mono">4. {isAr ? "عدد الشيكات" : "Checks Count"}</th>
-                  <th className="p-3.5 text-center font-mono text-amber-400">5. {isAr ? "إجمالي السند" : "Total Amount"}</th>
+                  <th className="p-3.5 text-center font-mono text-[var(--warning)]">5. {isAr ? "إجمالي السند" : "Total Amount"}</th>
                   <th className="p-3.5 text-center">6. {isAr ? "حالة الشيكات" : "Status"}</th>
                   <th className="p-3.5 rounded-l-lg text-center">7. {isAr ? "الإجراءات" : "Actions"}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60 font-mono">
+              <tbody className="divide-y divide-[var(--border)] font-mono">
                 {filteredVouchers.map(v => (
-                  <tr key={v.voucherNumber} className="hover:bg-slate-800/30 transition-colors">
+                  <tr key={v.voucherNumber} className="hover:bg-[var(--bg-subtle)] transition-colors">
                     {/* 1. Voucher Number */}
-                    <td className="p-3.5 font-bold text-white">
-                      <span className="px-2.5 py-1 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                    <td className="p-3.5 font-bold text-[var(--text-primary)]">
+                      <span className="px-2.5 py-1 rounded-lg bg-[var(--warning-subtle)] text-[var(--warning)] border border-[var(--warning)]">
                         {v.voucherNumber}
                       </span>
                     </td>
 
                     {/* 2. Date */}
-                    <td className="p-3.5 text-slate-300">
+                    <td className="p-3.5 text-[var(--text-primary)]">
                       {formatDate(v.date, locale)}
                     </td>
 
                     {/* 3. Beneficiary Name & Cost Center */}
-                    <td className="p-3.5 font-sans font-bold text-slate-200">
+                    <td className="p-3.5 font-sans font-bold text-[var(--text-primary)]">
                       <div className="flex items-center gap-2">
-                        <User className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
+                        <User className="w-3.5 h-3.5 text-[var(--text-secondary)] flex-shrink-0" />
                         <span>{v.partyName}</span>
                       </div>
                       {v.costCenterId && (
                         <div className="mt-1">
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] bg-amber-500/10 text-amber-400 border border-amber-500/20 font-sans">
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] bg-[var(--warning-subtle)] text-[var(--warning)] border border-[var(--warning)] font-sans">
                             <Layers className="w-2.5 h-2.5" />
                             <span>{costCenters.find(c => c.id === v.costCenterId)?.nameAr || v.costCenterId}</span>
                           </span>
                         </div>
                       )}
                       {v.notes && (
-                        <div className="text-[10px] text-slate-500 font-normal mt-0.5 truncate max-w-xs">
+                        <div className="text-[10px] text-[var(--text-secondary)] font-normal mt-0.5 truncate max-w-xs">
                           {v.notes}
                         </div>
                       )}
                     </td>
 
                     {/* 4. Number of Cheques */}
-                    <td className="p-3.5 text-center text-slate-300 font-bold">
-                      <span className="px-2 py-0.5 rounded-md bg-slate-800 text-slate-200 border border-slate-700">
+                    <td className="p-3.5 text-center text-[var(--text-primary)] font-bold">
+                      <span className="px-2 py-0.5 rounded-md bg-[var(--bg-subtle)] text-[var(--text-primary)] border border-[var(--border-strong)]">
                         {v.checks.length} {isAr ? "شيك" : "checks"}
                       </span>
                     </td>
 
                     {/* 5. Total Amount */}
-                    <td className="p-3.5 text-center text-amber-400 font-black text-sm">
+                    <td className="p-3.5 text-center text-[var(--warning)] font-black text-sm">
                       {formatCurrency(v.totalAmount, organization.currency, locale)}
                     </td>
 
@@ -821,7 +821,7 @@ export default function PayableNotesPage() {
                         <button
                           onClick={() => handleOpenViewVoucher(v)}
                           title={isAr ? "عرض تفاصيل الشيكات والسند" : "View Details"}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-400 hover:bg-slate-800 transition-colors cursor-pointer"
+                          className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--positive)] hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer"
                         >
                           <Eye className="w-4 h-4" />
                         </button>
@@ -830,7 +830,7 @@ export default function PayableNotesPage() {
                           <button
                             onClick={() => handleOpenEditVoucher(v)}
                             title={isAr ? "تعديل بنود السند والشيكات" : "Edit Voucher"}
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-amber-400 hover:bg-slate-800 transition-colors cursor-pointer"
+                            className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--warning)] hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer"
                           >
                             <Edit2 className="w-4 h-4" />
                           </button>
@@ -859,7 +859,7 @@ export default function PayableNotesPage() {
                             setIsPrintModalOpen(true);
                           }}
                           title={isAr ? "طباعة السند" : "Print Voucher"}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-blue-400 hover:bg-slate-800 transition-colors cursor-pointer"
+                          className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--brand)] hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer"
                         >
                           <Printer className="w-4 h-4" />
                         </button>
@@ -868,7 +868,7 @@ export default function PayableNotesPage() {
                           <button
                             onClick={() => handleDeleteVoucher(v)}
                             title={isAr ? "حذف السند" : "Delete Voucher"}
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition-colors cursor-pointer"
+                            className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--negative)] hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -894,38 +894,38 @@ export default function PayableNotesPage() {
           size="xl"
         >
           <div className="space-y-6 text-xs">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-950 p-4 rounded-2xl border border-slate-800">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-[var(--bg-subtle)] p-4 rounded-[var(--radius-md)] border border-[var(--border)]">
               <div>
-                <span className="text-[11px] text-slate-400 block">{isAr ? "رقم السند:" : "Voucher #:"}</span>
-                <span className="text-sm font-mono font-bold text-amber-400 mt-0.5 block">{viewingVoucher.voucherNumber}</span>
+                <span className="text-[11px] text-[var(--text-secondary)] block">{isAr ? "رقم السند:" : "Voucher #:"}</span>
+                <span className="text-sm font-mono font-bold text-[var(--warning)] mt-0.5 block">{viewingVoucher.voucherNumber}</span>
               </div>
               <div>
-                <span className="text-[11px] text-slate-400 block">{isAr ? "تاريخ السند:" : "Voucher Date:"}</span>
-                <span className="text-sm font-mono text-slate-200 mt-0.5 block">{formatDate(viewingVoucher.date, locale)}</span>
+                <span className="text-[11px] text-[var(--text-secondary)] block">{isAr ? "تاريخ السند:" : "Voucher Date:"}</span>
+                <span className="text-sm font-mono text-[var(--text-primary)] mt-0.5 block">{formatDate(viewingVoucher.date, locale)}</span>
               </div>
               <div>
-                <span className="text-[11px] text-slate-400 block">{isAr ? "الجهة المستفيدة:" : "Beneficiary / Payee:"}</span>
-                <span className="text-sm font-bold text-white mt-0.5 block">{viewingVoucher.partyName}</span>
+                <span className="text-[11px] text-[var(--text-secondary)] block">{isAr ? "الجهة المستفيدة:" : "Beneficiary / Payee:"}</span>
+                <span className="text-sm font-bold text-[var(--text-primary)] mt-0.5 block">{viewingVoucher.partyName}</span>
               </div>
               <div>
-                <span className="text-[11px] text-slate-400 block">{isAr ? "إجمالي السند:" : "Total Amount:"}</span>
-                <span className="text-base font-mono font-black text-amber-400 mt-0.5 block">
+                <span className="text-[11px] text-[var(--text-secondary)] block">{isAr ? "إجمالي السند:" : "Total Amount:"}</span>
+                <span className="text-base font-mono font-black text-[var(--warning)] mt-0.5 block">
                   {formatCurrency(viewingVoucher.totalAmount, organization.currency, locale)}
                 </span>
               </div>
               {viewingVoucher.costCenterId && (
                 <div>
-                  <span className="text-[11px] text-slate-400 block">{isAr ? "مركز التكلفة:" : "Cost Center:"}</span>
-                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-400 mt-0.5 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">
+                  <span className="text-[11px] text-[var(--text-secondary)] block">{isAr ? "مركز التكلفة:" : "Cost Center:"}</span>
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--warning)] mt-0.5 bg-[var(--warning-subtle)] px-2 py-0.5 rounded border border-[var(--warning)]">
                     <Layers className="w-3 h-3" />
                     {costCenters.find(c => c.id === viewingVoucher.costCenterId)?.nameAr || viewingVoucher.costCenterId}
                   </span>
                 </div>
               )}
               {viewingVoucher.notes && (
-                <div className="col-span-2 sm:col-span-4 pt-2 border-t border-slate-800/80">
-                  <span className="text-[11px] text-slate-400 block">{isAr ? "ملاحظات السند:" : "Voucher Notes:"}</span>
-                  <p className="text-slate-300 mt-0.5 font-sans leading-relaxed">{viewingVoucher.notes}</p>
+                <div className="col-span-2 sm:col-span-4 pt-2 border-t border-[var(--border)]">
+                  <span className="text-[11px] text-[var(--text-secondary)] block">{isAr ? "ملاحظات السند:" : "Voucher Notes:"}</span>
+                  <p className="text-[var(--text-primary)] mt-0.5 font-sans leading-relaxed">{viewingVoucher.notes}</p>
                 </div>
               )}
             </div>
@@ -933,43 +933,43 @@ export default function PayableNotesPage() {
             {/* Cheque Lines with bank per line (Req 13 B) */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <h3 className="font-bold text-white text-xs flex items-center gap-1.5">
-                  <FileText className="w-4 h-4 text-amber-400" />
+                <h3 className="font-bold text-[var(--text-primary)] text-xs flex items-center gap-1.5">
+                  <FileText className="w-4 h-4 text-[var(--warning)]" />
                   <span>{isAr ? "شيكات أوراق الدفع التابعة للسند (البنك محدد على مستوى كل شيك):" : "Cheque Lines Details:"}</span>
                 </h3>
-                <span className="text-[11px] font-mono text-slate-400">
+                <span className="text-[11px] font-mono text-[var(--text-secondary)]">
                   {viewingVoucher.checks.length} {isAr ? "شيك" : "checks"}
                 </span>
               </div>
 
-              <div className="bg-slate-950 border border-slate-800 rounded-2xl overflow-hidden">
+              <div className="bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-md)] overflow-hidden">
                 <table className="w-full text-xs text-right border-collapse">
                   <thead>
-                    <tr className="bg-slate-900 text-slate-400 font-bold border-b border-slate-800">
+                    <tr className="bg-[var(--bg-surface)] text-[var(--text-secondary)] font-bold border-b border-[var(--border)]">
                       <th className="p-3 rounded-r-lg font-mono">#</th>
                       <th className="p-3 font-mono">1. {isAr ? "رقم الشيك" : "Cheque Number"}</th>
                       <th className="p-3">2. {isAr ? "البنك المسحوب عليه" : "Bank Drawn On"}</th>
                       <th className="p-3 font-mono text-center">3. {isAr ? "تاريخ الاستحقاق" : "Due Date"}</th>
-                      <th className="p-3 font-mono text-center text-amber-400">4. {isAr ? "المبلغ" : "Amount"}</th>
+                      <th className="p-3 font-mono text-center text-[var(--warning)]">4. {isAr ? "المبلغ" : "Amount"}</th>
                       <th className="p-3 text-center rounded-l-lg">5. {isAr ? "الحالة" : "Status"}</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-800/60 font-mono">
+                  <tbody className="divide-y divide-[var(--border)] font-mono">
                     {viewingVoucher.checks.map((chk, idx) => (
-                      <tr key={chk.id} className="hover:bg-slate-900/40">
-                        <td className="p-3 text-slate-500">{idx + 1}</td>
-                        <td className="p-3 font-bold text-white text-xs">
-                          <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-amber-400 font-mono font-bold">
+                      <tr key={chk.id} className="hover:bg-[var(--bg-subtle)]">
+                        <td className="p-3 text-[var(--text-secondary)]">{idx + 1}</td>
+                        <td className="p-3 font-bold text-[var(--text-primary)] text-xs">
+                          <span className="px-2 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border)] text-[var(--warning)] font-mono font-bold">
                             {chk.checkNumber}
                           </span>
                         </td>
-                        <td className="p-3 font-sans font-medium text-slate-200">
+                        <td className="p-3 font-sans font-medium text-[var(--text-primary)]">
                           {chk.bankName || chk.draweeBank}
                         </td>
-                        <td className="p-3 text-center text-slate-300">
+                        <td className="p-3 text-center text-[var(--text-primary)]">
                           {formatDate(chk.dueDate, locale)}
                         </td>
-                        <td className="p-3 text-center font-bold text-amber-400 text-sm">
+                        <td className="p-3 text-center font-bold text-[var(--warning)] text-sm">
                           {formatCurrency(chk.amount, organization.currency, locale)}
                         </td>
                         <td className="p-3 text-center">
@@ -979,9 +979,9 @@ export default function PayableNotesPage() {
                     ))}
                   </tbody>
                   <tfoot>
-                    <tr className="bg-slate-900/80 font-bold border-t border-slate-800 text-white font-mono">
+                    <tr className="bg-[var(--bg-surface)] font-bold border-t border-[var(--border)] text-[var(--text-primary)] font-mono">
                       <td colSpan={4} className="p-3 font-sans">{isAr ? "إجمالي السند:" : "Grand Total:"}</td>
-                      <td className="p-3 text-center text-amber-400 text-sm font-black">
+                      <td className="p-3 text-center text-[var(--warning)] text-sm font-black">
                         {formatCurrency(viewingVoucher.totalAmount, organization.currency, locale)}
                       </td>
                       <td className="p-3 text-center">-</td>
@@ -991,11 +991,11 @@ export default function PayableNotesPage() {
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-2 border-t border-slate-800">
+            <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border)]">
               <button
                 type="button"
                 onClick={() => setIsViewModalOpen(false)}
-                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl font-bold cursor-pointer"
+                className="px-4 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] rounded-[var(--radius-sm)] font-bold cursor-pointer"
               >
                 {isAr ? "إغلاق" : "Close"}
               </button>
@@ -1015,22 +1015,22 @@ export default function PayableNotesPage() {
           size="5xl"
         >
           <form onSubmit={handleSaveEditVoucher} className="space-y-4 text-xs">
-            <div className="space-y-3 bg-slate-950 p-3.5 rounded-2xl border border-slate-800">
+            <div className="space-y-3 bg-[var(--bg-subtle)] p-3.5 rounded-[var(--radius-md)] border border-[var(--border)]">
               {/* Row 1: Date & Wide Cost Center (NO Bank in Header - Req 13 A) */}
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                 <div className="sm:col-span-4">
-                  <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "تاريخ السند:" : "Voucher Date:"}</label>
+                  <label className="block text-[var(--text-secondary)] mb-1 font-semibold">{isAr ? "تاريخ السند:" : "Voucher Date:"}</label>
                   <input
                     type="date"
                     required
                     value={editVoucherDate}
                     onChange={e => setEditVoucherDate(e.target.value)}
-                    className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-amber-500"
+                    className="w-full bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--brand)]"
                   />
                 </div>
 
                 <div className="sm:col-span-8">
-                  <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "مركز التكلفة (تحليلي):" : "Cost Center:"}</label>
+                  <label className="block text-[var(--text-secondary)] mb-1 font-semibold">{isAr ? "مركز التكلفة (تحليلي):" : "Cost Center:"}</label>
                   <SearchableSelect
                     options={costCenterOptions}
                     value={editCostCenterId}
@@ -1043,15 +1043,15 @@ export default function PayableNotesPage() {
               </div>
 
               {/* Beneficiary Selection */}
-              <div className="pt-2 border-t border-slate-900 space-y-2">
+              <div className="pt-2 border-t border-[var(--border)] space-y-2">
                 <div className="flex items-center gap-3">
-                  <span className="text-slate-400 font-semibold">{isAr ? "نوع الجهة المستفيدة:" : "Payee Type:"}</span>
+                  <span className="text-[var(--text-secondary)] font-semibold">{isAr ? "نوع الجهة المستفيدة:" : "Payee Type:"}</span>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => setEditPartyType("supplier")}
                       className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-                        editPartyType === "supplier" ? "bg-amber-600 text-white shadow" : "bg-slate-900 text-slate-400 hover:text-white"
+                        editPartyType === "supplier" ? "bg-[var(--warning)] text-[var(--brand-on)] shadow" : "bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                       }`}
                     >
                       {isAr ? "1. مورد مسجل" : "1. Supplier"}
@@ -1060,7 +1060,7 @@ export default function PayableNotesPage() {
                       type="button"
                       onClick={() => setEditPartyType("customer")}
                       className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-                        editPartyType === "customer" ? "bg-amber-600 text-white shadow" : "bg-slate-900 text-slate-400 hover:text-white"
+                        editPartyType === "customer" ? "bg-[var(--warning)] text-[var(--brand-on)] shadow" : "bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                       }`}
                     >
                       {isAr ? "2. عميل مسجل" : "2. Customer"}
@@ -1069,7 +1069,7 @@ export default function PayableNotesPage() {
                       type="button"
                       onClick={() => setEditPartyType("account")}
                       className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-                        editPartyType === "account" ? "bg-amber-600 text-white shadow" : "bg-slate-900 text-slate-400 hover:text-white"
+                        editPartyType === "account" ? "bg-[var(--warning)] text-[var(--brand-on)] shadow" : "bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                       }`}
                     >
                       {isAr ? "3. شجرة الحسابات" : "3. COA Account"}
@@ -1080,7 +1080,7 @@ export default function PayableNotesPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {editPartyType === "supplier" && (
                     <div>
-                      <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "اختيار المورد:" : "Select Supplier:"}</label>
+                      <label className="block text-[var(--text-secondary)] mb-1 font-semibold">{isAr ? "اختيار المورد:" : "Select Supplier:"}</label>
                       <SearchableSelect
                         options={supplierOptions}
                         value={editSupplierId}
@@ -1098,7 +1098,7 @@ export default function PayableNotesPage() {
 
                   {editPartyType === "customer" && (
                     <div>
-                      <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "اختيار العميل:" : "Select Customer:"}</label>
+                      <label className="block text-[var(--text-secondary)] mb-1 font-semibold">{isAr ? "اختيار العميل:" : "Select Customer:"}</label>
                       <SearchableSelect
                         options={customerOptions}
                         value={editCustomerId}
@@ -1116,7 +1116,7 @@ export default function PayableNotesPage() {
 
                   {editPartyType === "account" && (
                     <div>
-                      <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "الحساب المدين المقابل (دليل الحسابات):" : "Debit Account (COA):"}</label>
+                      <label className="block text-[var(--text-secondary)] mb-1 font-semibold">{isAr ? "الحساب المدين المقابل (دليل الحسابات):" : "Debit Account (COA):"}</label>
                       <SearchableSelect
                         options={accountOptions}
                         value={editAccountId}
@@ -1133,27 +1133,27 @@ export default function PayableNotesPage() {
                   )}
 
                   <div>
-                    <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "اسم المستفيد (يظهر على الشيك):" : "Payee Name:"}</label>
+                    <label className="block text-[var(--text-secondary)] mb-1 font-semibold">{isAr ? "اسم المستفيد (يظهر على الشيك):" : "Payee Name:"}</label>
                     <input
                       type="text"
                       required
                       value={editPartyName}
                       onChange={e => setEditPartyName(e.target.value)}
                       placeholder={isAr ? "اسم المستفيد أو الجهة المنصرف لها..." : "Payee name..."}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-semibold focus:outline-none focus:border-amber-500"
+                      className="w-full bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-semibold focus:outline-none focus:border-[var(--brand)]"
                     />
                   </div>
                 </div>
               </div>
 
               <div>
-                <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "البيان / ملاحظات السند:" : "Voucher Notes:"}</label>
+                <label className="block text-[var(--text-secondary)] mb-1 font-semibold">{isAr ? "البيان / ملاحظات السند:" : "Voucher Notes:"}</label>
                 <input
                   type="text"
                   value={editVoucherNotes}
                   onChange={e => setEditVoucherNotes(e.target.value)}
                   placeholder={isAr ? "بيان السند والغرض من الصرف..." : "Notes..."}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-amber-500"
+                  className="w-full bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
                 />
               </div>
             </div>
@@ -1161,29 +1161,29 @@ export default function PayableNotesPage() {
             {/* Editable Cheque Rows with individual bank assignment (Req 13 B & C) */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <h3 className="font-bold text-white text-xs flex items-center gap-1.5">
-                  <CheckSquare className="w-4 h-4 text-amber-400" />
+                <h3 className="font-bold text-[var(--text-primary)] text-xs flex items-center gap-1.5">
+                  <CheckSquare className="w-4 h-4 text-[var(--warning)]" />
                   <span>{isAr ? "بنود الشيكات (البنك محدد على مستوى كل شيك - قابلة للإضافة والتعديل):" : "Cheque Lines (Bank per line):"}</span>
                 </h3>
                 <button
                   type="button"
                   onClick={handleAddEditCheckRow}
-                  className="flex items-center gap-1 px-3 py-1.5 bg-amber-600/20 hover:bg-amber-600 text-amber-400 hover:text-white rounded-lg text-xs font-bold transition-all cursor-pointer"
+                  className="flex items-center gap-1 px-3 py-1.5 bg-[var(--warning-subtle)] hover:opacity-90 text-[var(--warning)] hover:text-[var(--text-primary)] rounded-lg text-xs font-bold transition-all cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>{isAr ? "إضافة سطر شيك" : "Add Check Line"}</span>
                 </button>
               </div>
 
-              <div className="bg-slate-950 border border-slate-800 rounded-2xl overflow-hidden p-2 space-y-2">
+              <div className="bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-md)] overflow-hidden p-2 space-y-2">
                 {editCheckItems.map((item, idx) => (
-                  <div key={idx} className="grid grid-cols-12 gap-2 bg-slate-900 p-2.5 rounded-xl border border-slate-800 items-center">
-                    <div className="col-span-1 text-center font-mono text-slate-500 text-xs">
+                  <div key={idx} className="grid grid-cols-12 gap-2 bg-[var(--bg-surface)] p-2.5 rounded-[var(--radius-sm)] border border-[var(--border)] items-center">
+                    <div className="col-span-1 text-center font-mono text-[var(--text-secondary)] text-xs">
                       {idx + 1}
                     </div>
 
                     <div className="col-span-3">
-                      <label className="block text-[10px] text-slate-400 mb-0.5">{isAr ? "رقم الشيك:" : "Check #:"}</label>
+                      <label className="block text-[10px] text-[var(--text-secondary)] mb-0.5">{isAr ? "رقم الشيك:" : "Check #:"}</label>
                       <input
                         type="text"
                         required
@@ -1192,13 +1192,13 @@ export default function PayableNotesPage() {
                           const val = e.target.value;
                           setEditCheckItems(prev => prev.map((c, i) => i === idx ? { ...c, checkNumber: val } : c));
                         }}
-                        className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono font-bold text-xs"
+                        className="w-full bg-[var(--bg-subtle)] border border-[var(--border-strong)] rounded-lg px-2.5 py-1.5 text-[var(--text-primary)] font-mono font-bold text-xs"
                       />
                     </div>
 
                     {/* Bank Drawn On at the Cheque Line Level (Req 13 B) */}
                     <div className="col-span-3">
-                      <label className="block text-[10px] text-slate-400 mb-0.5">{isAr ? "البنك المسحوب عليه:" : "Bank Drawn On:"}</label>
+                      <label className="block text-[10px] text-[var(--text-secondary)] mb-0.5">{isAr ? "البنك المسحوب عليه:" : "Bank Drawn On:"}</label>
                       <input
                         type="text"
                         required
@@ -1208,7 +1208,7 @@ export default function PayableNotesPage() {
                           const val = e.target.value;
                           setEditCheckItems(prev => prev.map((c, i) => i === idx ? { ...c, bankName: val } : c));
                         }}
-                        className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs font-semibold"
+                        className="w-full bg-[var(--bg-subtle)] border border-[var(--border-strong)] rounded-lg px-2.5 py-1.5 text-[var(--text-primary)] text-xs font-semibold"
                       />
                       <datalist id={`payable-banks-edit-${idx}`}>
                         {availableBanks.map(b => <option key={b} value={b} />)}
@@ -1216,7 +1216,7 @@ export default function PayableNotesPage() {
                     </div>
 
                     <div className="col-span-2">
-                      <label className="block text-[10px] text-slate-400 mb-0.5">{isAr ? "تاريخ الاستحقاق:" : "Due Date:"}</label>
+                      <label className="block text-[10px] text-[var(--text-secondary)] mb-0.5">{isAr ? "تاريخ الاستحقاق:" : "Due Date:"}</label>
                       <input
                         type="date"
                         required
@@ -1225,12 +1225,12 @@ export default function PayableNotesPage() {
                           const val = e.target.value;
                           setEditCheckItems(prev => prev.map((c, i) => i === idx ? { ...c, dueDate: val } : c));
                         }}
-                        className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white font-mono text-xs"
+                        className="w-full bg-[var(--bg-subtle)] border border-[var(--border-strong)] rounded-lg px-2 py-1.5 text-[var(--text-primary)] font-mono text-xs"
                       />
                     </div>
 
                     <div className="col-span-2">
-                      <label className="block text-[10px] text-slate-400 mb-0.5">{isAr ? "المبلغ:" : "Amount:"}</label>
+                      <label className="block text-[10px] text-[var(--text-secondary)] mb-0.5">{isAr ? "المبلغ:" : "Amount:"}</label>
                       <input
                         type="number"
                         step="0.01"
@@ -1241,7 +1241,7 @@ export default function PayableNotesPage() {
                           const val = parseFloat(e.target.value) || 0;
                           setEditCheckItems(prev => prev.map((c, i) => i === idx ? { ...c, amount: val } : c));
                         }}
-                        className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-amber-400 font-mono font-bold text-xs"
+                        className="w-full bg-[var(--bg-subtle)] border border-[var(--border-strong)] rounded-lg px-2 py-1.5 text-[var(--warning)] font-mono font-bold text-xs"
                       />
                     </div>
 
@@ -1250,7 +1250,7 @@ export default function PayableNotesPage() {
                         type="button"
                         onClick={() => handleRemoveEditCheckRow(idx)}
                         disabled={editCheckItems.length <= 1}
-                        className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-slate-800 disabled:opacity-30 cursor-pointer"
+                        className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--negative)] hover:bg-[var(--bg-subtle)] disabled:opacity-30 cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -1260,25 +1260,25 @@ export default function PayableNotesPage() {
               </div>
             </div>
 
-            <div className="flex justify-between items-center p-3 bg-slate-950 rounded-xl border border-slate-800">
-              <span className="font-bold text-slate-300">{isAr ? "إجمالي مبالغ الشيكات بعد التعديل:" : "Total Amount:"}</span>
-              <span className="text-base font-black font-mono text-amber-400">
+            <div className="flex justify-between items-center p-3 bg-[var(--bg-subtle)] rounded-[var(--radius-sm)] border border-[var(--border)]">
+              <span className="font-bold text-[var(--text-primary)]">{isAr ? "إجمالي مبالغ الشيكات بعد التعديل:" : "Total Amount:"}</span>
+              <span className="text-base font-black font-mono text-[var(--warning)]">
                 {formatCurrency(editCheckItems.reduce((s, c) => s + (Number(c.amount) || 0), 0), organization.currency, locale)}
               </span>
             </div>
 
-            <div className="flex justify-end gap-3 pt-3 border-t border-slate-800">
+            <div className="flex justify-end gap-3 pt-3 border-t border-[var(--border)]">
               <button
                 type="button"
                 onClick={() => setIsEditModalOpen(false)}
-                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl font-bold cursor-pointer"
+                className="px-4 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] rounded-[var(--radius-sm)] font-bold cursor-pointer"
               >
                 {isAr ? "إلغاء" : "Cancel"}
               </button>
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="flex items-center gap-2 px-5 py-2 bg-amber-600 hover:bg-amber-500 text-white rounded-xl font-bold shadow-lg disabled:opacity-50 cursor-pointer"
+                className="flex items-center gap-2 px-5 py-2 bg-[var(--warning)] hover:opacity-90 text-[var(--brand-on)] rounded-[var(--radius-sm)] font-bold disabled:opacity-50 cursor-pointer"
               >
                 {isSubmitting ? (
                   <>
@@ -1305,37 +1305,37 @@ export default function PayableNotesPage() {
       >
         <form onSubmit={handleSubmitVoucher} className="space-y-4 text-xs">
           {formError && (
-            <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 rounded-xl">
+            <div className="p-3 bg-[var(--negative-subtle)] border border-[var(--negative)] text-[var(--negative)] rounded-[var(--radius-sm)]">
               {formError}
             </div>
           )}
 
-          <div className="space-y-3 bg-slate-950 p-3.5 rounded-2xl border border-slate-800">
+          <div className="space-y-3 bg-[var(--bg-subtle)] p-3.5 rounded-[var(--radius-md)] border border-[var(--border)]">
             {/* Row 1: Voucher Number, Date, and Wide Cost Center (NO Bank in Header - Req 13 A) */}
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
               <div className="sm:col-span-3">
-                <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "رقم السند *" : "Voucher # *"}</label>
+                <label className="block text-[var(--text-secondary)] mb-1 font-semibold">{isAr ? "رقم السند *" : "Voucher # *"}</label>
                 <input
                   type="text"
                   required
                   value={voucherNumber}
                   onChange={e => setVoucherNumber(e.target.value)}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono font-bold focus:outline-none focus:border-amber-500"
+                  className="w-full bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono font-bold focus:outline-none focus:border-[var(--brand)]"
                 />
               </div>
               <div className="sm:col-span-3">
-                <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "تاريخ السند *" : "Date *"}</label>
+                <label className="block text-[var(--text-secondary)] mb-1 font-semibold">{isAr ? "تاريخ السند *" : "Date *"}</label>
                 <input
                   type="date"
                   required
                   value={voucherDate}
                   onChange={e => setVoucherDate(e.target.value)}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-amber-500"
+                  className="w-full bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--brand)]"
                 />
               </div>
 
               <div className="sm:col-span-6">
-                <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "مركز التكلفة (تحليلي):" : "Cost Center:"}</label>
+                <label className="block text-[var(--text-secondary)] mb-1 font-semibold">{isAr ? "مركز التكلفة (تحليلي):" : "Cost Center:"}</label>
                 <SearchableSelect
                   options={costCenterOptions}
                   value={costCenterId}
@@ -1348,9 +1348,9 @@ export default function PayableNotesPage() {
             </div>
 
             {/* Beneficiary Options */}
-            <div className="pt-2 border-t border-slate-900 space-y-2">
+            <div className="pt-2 border-t border-[var(--border)] space-y-2">
               <div className="flex items-center gap-3">
-                <span className="text-slate-400 font-semibold">{isAr ? "نوع الجهة المستفيدة:" : "Payee Type:"}</span>
+                <span className="text-[var(--text-secondary)] font-semibold">{isAr ? "نوع الجهة المستفيدة:" : "Payee Type:"}</span>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
@@ -1364,7 +1364,7 @@ export default function PayableNotesPage() {
                       setCustomerId("");
                     }}
                     className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-                      partyType === "supplier" ? "bg-amber-600 text-white shadow" : "bg-slate-900 text-slate-400 hover:text-white"
+                      partyType === "supplier" ? "bg-[var(--warning)] text-[var(--brand-on)] shadow" : "bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                     }`}
                   >
                     {isAr ? "1. مورد مسجل" : "1. Supplier"}
@@ -1381,7 +1381,7 @@ export default function PayableNotesPage() {
                       setSupplierId("");
                     }}
                     className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-                      partyType === "customer" ? "bg-amber-600 text-white shadow" : "bg-slate-900 text-slate-400 hover:text-white"
+                      partyType === "customer" ? "bg-[var(--warning)] text-[var(--brand-on)] shadow" : "bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                     }`}
                   >
                     {isAr ? "2. عميل مسجل" : "2. Customer"}
@@ -1394,7 +1394,7 @@ export default function PayableNotesPage() {
                       setCustomerId("");
                     }}
                     className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-                      partyType === "account" ? "bg-amber-600 text-white shadow" : "bg-slate-900 text-slate-400 hover:text-white"
+                      partyType === "account" ? "bg-[var(--warning)] text-[var(--brand-on)] shadow" : "bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                     }`}
                   >
                     {isAr ? "3. شجرة الحسابات" : "3. COA Account"}
@@ -1405,7 +1405,7 @@ export default function PayableNotesPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {partyType === "supplier" && (
                   <div>
-                    <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "اختيار المورد المستفيد:" : "Select Supplier:"}</label>
+                    <label className="block text-[var(--text-secondary)] mb-1 font-semibold">{isAr ? "اختيار المورد المستفيد:" : "Select Supplier:"}</label>
                     <SearchableSelect
                       options={supplierOptions}
                       value={supplierId}
@@ -1423,7 +1423,7 @@ export default function PayableNotesPage() {
 
                 {partyType === "customer" && (
                   <div>
-                    <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "اختيار العميل المستفيد:" : "Select Customer:"}</label>
+                    <label className="block text-[var(--text-secondary)] mb-1 font-semibold">{isAr ? "اختيار العميل المستفيد:" : "Select Customer:"}</label>
                     <SearchableSelect
                       options={customerOptions}
                       value={customerId}
@@ -1441,7 +1441,7 @@ export default function PayableNotesPage() {
 
                 {partyType === "account" && (
                   <div>
-                    <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "الحساب المدين المقابل (دليل الحسابات):" : "Debit Account (COA):"}</label>
+                    <label className="block text-[var(--text-secondary)] mb-1 font-semibold">{isAr ? "الحساب المدين المقابل (دليل الحسابات):" : "Debit Account (COA):"}</label>
                     <SearchableSelect
                       options={accountOptions}
                       value={accountId}
@@ -1458,27 +1458,27 @@ export default function PayableNotesPage() {
                 )}
 
                 <div>
-                  <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "اسم المستفيد (يظهر على الشيك):" : "Payee Name:"}</label>
+                  <label className="block text-[var(--text-secondary)] mb-1 font-semibold">{isAr ? "اسم المستفيد (يظهر على الشيك):" : "Payee Name:"}</label>
                   <input
                     type="text"
                     required
                     value={partyName}
                     onChange={e => setPartyName(e.target.value)}
                     placeholder={isAr ? "اسم المستفيد أو الجهة المنصرف لها..." : "Payee name..."}
-                    className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-semibold focus:outline-none focus:border-amber-500"
+                    className="w-full bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-semibold focus:outline-none focus:border-[var(--brand)]"
                   />
                 </div>
               </div>
             </div>
 
             <div>
-              <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "البيان / ملاحظات السند:" : "Voucher Notes:"}</label>
+              <label className="block text-[var(--text-secondary)] mb-1 font-semibold">{isAr ? "البيان / ملاحظات السند:" : "Voucher Notes:"}</label>
               <input
                 type="text"
                 value={voucherNotes}
                 onChange={e => setVoucherNotes(e.target.value)}
                 placeholder={isAr ? "سداد مستحقات، دفعة مقدمة..." : "Notes..."}
-                className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-amber-500"
+                className="w-full bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
               />
             </div>
           </div>
@@ -1486,42 +1486,42 @@ export default function PayableNotesPage() {
           {/* Dynamic Cheque Lines Table with Bank Drawn On per Cheque (Requirement 13 B & C) */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <label className="font-bold text-white text-xs flex items-center gap-1.5">
-                <CheckSquare className="w-4 h-4 text-amber-400" />
+              <label className="font-bold text-[var(--text-primary)] text-xs flex items-center gap-1.5">
+                <CheckSquare className="w-4 h-4 text-[var(--warning)]" />
                 <span>{isAr ? "شيكات أوراق الدفع التابعة لهذا السند (البنك محدد على مستوى كل شيك):" : "Payable Cheque Lines (Bank per line):"}</span>
               </label>
               <button
                 type="button"
                 onClick={handleAddCheckRow}
-                className="flex items-center gap-1 px-3 py-1.5 bg-amber-600/20 hover:bg-amber-600 text-amber-400 hover:text-white rounded-lg text-xs font-bold transition-all cursor-pointer"
+                className="flex items-center gap-1 px-3 py-1.5 bg-[var(--warning-subtle)] hover:opacity-90 text-[var(--warning)] hover:text-[var(--text-primary)] rounded-lg text-xs font-bold transition-all cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>{isAr ? "إضافة شيك آخر" : "Add Check"}</span>
               </button>
             </div>
 
-            <div className="bg-slate-950 border border-slate-800 rounded-2xl overflow-hidden p-2 space-y-2">
+            <div className="bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-md)] overflow-hidden p-2 space-y-2">
               {checkItems.map((chk, idx) => (
-                <div key={chk.id} className="grid grid-cols-12 gap-2 bg-slate-900 p-2.5 rounded-xl border border-slate-800 items-center">
-                  <div className="col-span-1 text-center font-mono text-slate-500 text-xs">
+                <div key={chk.id} className="grid grid-cols-12 gap-2 bg-[var(--bg-surface)] p-2.5 rounded-[var(--radius-sm)] border border-[var(--border)] items-center">
+                  <div className="col-span-1 text-center font-mono text-[var(--text-secondary)] text-xs">
                     {idx + 1}
                   </div>
 
                   <div className="col-span-3">
-                    <label className="block text-[10px] text-slate-400 mb-0.5">{isAr ? "رقم الشيك *" : "Check # *"}</label>
+                    <label className="block text-[10px] text-[var(--text-secondary)] mb-0.5">{isAr ? "رقم الشيك *" : "Check # *"}</label>
                     <input
                       type="text"
                       required
                       placeholder="e.g. 504021"
                       value={chk.checkNumber}
                       onChange={e => handleUpdateCheckRow(chk.id, "checkNumber", e.target.value)}
-                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono font-bold text-xs"
+                      className="w-full bg-[var(--bg-subtle)] border border-[var(--border-strong)] rounded-lg px-2.5 py-1.5 text-[var(--text-primary)] font-mono font-bold text-xs"
                     />
                   </div>
 
                   {/* Bank Drawn On at the Individual Cheque Level (Req 13 A & B) */}
                   <div className="col-span-3">
-                    <label className="block text-[10px] text-slate-400 mb-0.5">{isAr ? "البنك المسحوب عليه *" : "Bank Drawn On *"}</label>
+                    <label className="block text-[10px] text-[var(--text-secondary)] mb-0.5">{isAr ? "البنك المسحوب عليه *" : "Bank Drawn On *"}</label>
                     <input
                       type="text"
                       required
@@ -1529,7 +1529,7 @@ export default function PayableNotesPage() {
                       placeholder={isAr ? "اختر أو اكتب اسم البنك..." : "Select or type bank..."}
                       value={chk.bankName}
                       onChange={e => handleUpdateCheckRow(chk.id, "bankName", e.target.value)}
-                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs font-semibold"
+                      className="w-full bg-[var(--bg-subtle)] border border-[var(--border-strong)] rounded-lg px-2.5 py-1.5 text-[var(--text-primary)] text-xs font-semibold"
                     />
                     <datalist id={`create-payable-banks-${idx}`}>
                       {availableBanks.map(b => <option key={b} value={b} />)}
@@ -1537,18 +1537,18 @@ export default function PayableNotesPage() {
                   </div>
 
                   <div className="col-span-2">
-                    <label className="block text-[10px] text-slate-400 mb-0.5">{isAr ? "تاريخ الاستحقاق *" : "Due Date *"}</label>
+                    <label className="block text-[10px] text-[var(--text-secondary)] mb-0.5">{isAr ? "تاريخ الاستحقاق *" : "Due Date *"}</label>
                     <input
                       type="date"
                       required
                       value={chk.dueDate}
                       onChange={e => handleUpdateCheckRow(chk.id, "dueDate", e.target.value)}
-                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white font-mono text-xs"
+                      className="w-full bg-[var(--bg-subtle)] border border-[var(--border-strong)] rounded-lg px-2 py-1.5 text-[var(--text-primary)] font-mono text-xs"
                     />
                   </div>
 
                   <div className="col-span-2">
-                    <label className="block text-[10px] text-slate-400 mb-0.5">{isAr ? "المبلغ *" : "Amount *"}</label>
+                    <label className="block text-[10px] text-[var(--text-secondary)] mb-0.5">{isAr ? "المبلغ *" : "Amount *"}</label>
                     <input
                       type="number"
                       step="0.01"
@@ -1557,7 +1557,7 @@ export default function PayableNotesPage() {
                       placeholder="0.00"
                       value={chk.amount || ""}
                       onChange={e => handleUpdateCheckRow(chk.id, "amount", parseFloat(e.target.value) || 0)}
-                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-amber-400 font-mono font-bold text-xs"
+                      className="w-full bg-[var(--bg-subtle)] border border-[var(--border-strong)] rounded-lg px-2 py-1.5 text-[var(--warning)] font-mono font-bold text-xs"
                     />
                   </div>
 
@@ -1566,7 +1566,7 @@ export default function PayableNotesPage() {
                       type="button"
                       onClick={() => handleRemoveCheckRow(chk.id)}
                       disabled={checkItems.length <= 1}
-                      className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-slate-800 disabled:opacity-30 cursor-pointer"
+                      className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--negative)] hover:bg-[var(--bg-subtle)] disabled:opacity-30 cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -1577,30 +1577,30 @@ export default function PayableNotesPage() {
           </div>
 
           {/* Real-time Total (Requirement 13 C) */}
-          <div className="flex justify-between items-center p-3.5 bg-slate-950 rounded-2xl border border-slate-800">
+          <div className="flex justify-between items-center p-3.5 bg-[var(--bg-subtle)] rounded-[var(--radius-md)] border border-[var(--border)]">
             <div>
-              <span className="text-xs text-slate-400 block">{isAr ? "إجمالي مبالغ سند صرف أ.د:" : "Total Payable Voucher Amount:"}</span>
-              <span className="text-xs text-slate-500 font-mono">
+              <span className="text-xs text-[var(--text-secondary)] block">{isAr ? "إجمالي مبالغ سند صرف أ.د:" : "Total Payable Voucher Amount:"}</span>
+              <span className="text-xs text-[var(--text-secondary)] font-mono">
                 {checkItems.filter(c => c.amount > 0).length} {isAr ? "شيكات مدرجة" : "checks"}
               </span>
             </div>
-            <div className="text-xl font-black font-mono text-amber-400">
+            <div className="text-xl font-black font-mono text-[var(--warning)]">
               {formatCurrency(totalCreateVoucherAmount, organization.currency, locale)}
             </div>
           </div>
 
-          <div className="flex justify-end gap-3 pt-3 border-t border-slate-800">
+          <div className="flex justify-end gap-3 pt-3 border-t border-[var(--border)]">
             <button
               type="button"
               onClick={() => setIsCreateModalOpen(false)}
-              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl font-bold cursor-pointer"
+              className="px-4 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] rounded-[var(--radius-sm)] font-bold cursor-pointer"
             >
               {isAr ? "إلغاء" : "Cancel"}
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="flex items-center gap-2 px-5 py-2 bg-amber-600 hover:bg-amber-500 text-white rounded-xl font-bold shadow-lg disabled:opacity-50 cursor-pointer"
+              className="flex items-center gap-2 px-5 py-2 bg-[var(--warning)] hover:opacity-90 text-[var(--brand-on)] rounded-[var(--radius-sm)] font-bold disabled:opacity-50 cursor-pointer"
             >
               {isSubmitting ? (
                 <>

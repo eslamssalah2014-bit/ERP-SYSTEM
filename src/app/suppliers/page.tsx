@@ -248,13 +248,13 @@ export default function SuppliersPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-slate-900 p-6 rounded-3xl border border-slate-800 shadow-sm">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-[var(--bg-surface)] p-6 rounded-[var(--radius-md)] border border-[var(--border)]">
         <div>
-          <h1 className="text-xl font-bold text-white flex items-center gap-2.5">
-            <Truck className="w-6 h-6 text-sky-400" />
+          <h1 className="text-xl font-bold text-[var(--text-primary)] flex items-center gap-2.5">
+            <Truck className="w-6 h-6 text-[var(--brand)]" />
             <span>{isAr ? "دليل الموردين ومستحقات الدائنين" : "Suppliers & Accounts Payable Ledger"}</span>
           </h1>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-[var(--text-secondary)] mt-1">
             {isAr
               ? ("إجمالي المستحقات والديون للموردين: " + formatCurrency(totalPayables, organization.currency, locale))
               : ("Total Outstanding Payables: " + formatCurrency(totalPayables, organization.currency, locale))}
@@ -264,23 +264,23 @@ export default function SuppliersPage() {
         <div className="flex items-center gap-3">
           <a
             href="/suppliers/statement"
-            className="flex items-center gap-2 px-3.5 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-xl border border-slate-700 transition-all cursor-pointer"
+            className="flex items-center gap-2 px-3.5 py-2.5 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] text-xs font-bold rounded-[var(--radius-sm)] border border-[var(--border-strong)] transition-all cursor-pointer"
           >
-            <FileText className="w-4 h-4 text-sky-400" />
+            <FileText className="w-4 h-4 text-[var(--brand)]" />
             <span>{isAr ? "كشف حساب مورد" : "Statement"}</span>
           </a>
 
           <a
             href="/suppliers/report"
-            className="flex items-center gap-2 px-3.5 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-xl border border-slate-700 transition-all cursor-pointer"
+            className="flex items-center gap-2 px-3.5 py-2.5 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] text-xs font-bold rounded-[var(--radius-sm)] border border-[var(--border-strong)] transition-all cursor-pointer"
           >
-            <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
+            <FileSpreadsheet className="w-4 h-4 text-[var(--positive)]" />
             <span>{isAr ? "تقرير أرصدة الموردين" : "Balances Report"}</span>
           </a>
 
           <button
             onClick={handleOpenAddModal}
-            className="flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-sky-600 to-blue-500 hover:opacity-95 text-white text-xs font-bold rounded-xl shadow-lg shadow-sky-950/60 transition-all cursor-pointer"
+            className="flex items-center gap-2 px-4 py-2.5 bg-[var(--brand)] hover:opacity-95 text-[var(--brand-on)] text-xs font-bold rounded-[var(--radius-sm)] transition-all cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>{isAr ? "إضافة مورد جديد" : "Add Supplier"}</span>
@@ -289,28 +289,28 @@ export default function SuppliersPage() {
       </div>
 
       {/* Search Bar */}
-      <div className="flex items-center justify-between gap-3 bg-slate-900/60 p-4 rounded-2xl border border-slate-800">
+      <div className="flex items-center justify-between gap-3 bg-[var(--bg-surface)] p-4 rounded-[var(--radius-md)] border border-[var(--border)]">
         <div className="relative w-full sm:w-80">
-          <Search className="w-4 h-4 text-slate-500 absolute right-3 top-2.5" />
+          <Search className="w-4 h-4 text-[var(--text-secondary)] absolute right-3 top-2.5" />
           <input
             type="text"
             placeholder={isAr ? "بحث باسم المورد أو الكود أو الهاتف أو الضريبي..." : "Search supplier..."}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-slate-950 border border-slate-800 rounded-xl pr-9 pl-3 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-sky-500"
+            className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] pr-9 pl-3 py-2 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:outline-none focus:border-[var(--brand)]"
           />
         </div>
-        <span className="text-xs text-slate-400 font-semibold">
+        <span className="text-xs text-[var(--text-secondary)] font-semibold">
           {isAr ? `إجمالي الموردين: ${filteredSuppliers.length}` : `Total Suppliers: ${filteredSuppliers.length}`}
         </span>
       </div>
 
       {/* Table */}
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-sm">
+      <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-right border-collapse">
             <thead>
-              <tr className="bg-slate-800/80 text-slate-400 font-bold border-b border-slate-700">
+              <tr className="bg-[var(--bg-subtle)] text-[var(--text-secondary)] font-bold border-b border-[var(--border-strong)]">
                 <th className="p-3.5 rounded-r-lg">#</th>
                 <th className="p-3.5">{isAr ? "كود المورد" : "Code"}</th>
                 <th className="p-3.5">{isAr ? "اسم المورد" : "Supplier Name"}</th>
@@ -321,27 +321,27 @@ export default function SuppliersPage() {
                 <th className="p-3.5 rounded-l-lg text-center">{isAr ? "الإجراءات" : "Actions"}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/60">
+            <tbody className="divide-y divide-[var(--border)]">
               {filteredSuppliers.map((s, idx) => (
-                <tr key={s.id} className="hover:bg-slate-800/30 transition-colors">
-                  <td className="p-3.5 text-slate-500 font-mono">{idx + 1}</td>
-                  <td className="p-3.5 font-bold text-slate-300 font-mono">{s.code}</td>
+                <tr key={s.id} className="hover:bg-[var(--bg-subtle)] transition-colors">
+                  <td className="p-3.5 text-[var(--text-secondary)] font-mono">{idx + 1}</td>
+                  <td className="p-3.5 font-bold text-[var(--text-primary)] font-mono">{s.code}</td>
                   <td className="p-3.5">
-                    <div className="font-bold text-white">{isAr ? s.nameAr : s.nameEn}</div>
-                    <div className="text-[10px] text-slate-500 flex items-center gap-1 mt-0.5">
+                    <div className="font-bold text-[var(--text-primary)]">{isAr ? s.nameAr : s.nameEn}</div>
+                    <div className="text-[10px] text-[var(--text-secondary)] flex items-center gap-1 mt-0.5">
                       <MapPin className="w-3 h-3" />
                       <span>{s.address || "---"}</span>
                     </div>
                   </td>
-                  <td className="p-3.5 text-slate-400 font-mono">
+                  <td className="p-3.5 text-[var(--text-secondary)] font-mono">
                     <div>{s.mobile || "---"}</div>
-                    <div className="text-[10px] text-slate-500">{s.email || "---"}</div>
+                    <div className="text-[10px] text-[var(--text-secondary)]">{s.email || "---"}</div>
                   </td>
-                  <td className="p-3.5 font-mono text-slate-300">{s.taxNumber || "---"}</td>
-                  <td className="p-3.5 text-center font-mono text-slate-400">
+                  <td className="p-3.5 font-mono text-[var(--text-primary)]">{s.taxNumber || "---"}</td>
+                  <td className="p-3.5 text-center font-mono text-[var(--text-secondary)]">
                     {formatCurrency(s.openingBalance || 0, organization.currency, locale)}
                   </td>
-                  <td className="p-3.5 text-center font-mono font-black text-rose-400">
+                  <td className="p-3.5 text-center font-mono font-black text-[var(--negative)]">
                     {formatCurrency(s.currentBalance, organization.currency, locale)}
                   </td>
                   <td className="p-3.5 text-center">
@@ -349,28 +349,28 @@ export default function SuppliersPage() {
                       <a
                         href={`/suppliers/statement?id=${s.id}`}
                         title={isAr ? "كشف الحساب" : "Statement"}
-                        className="p-1.5 rounded-lg bg-sky-500/10 hover:bg-sky-500/20 text-sky-400 transition-all cursor-pointer"
+                        className="p-1.5 rounded-lg bg-[var(--brand-subtle)] hover:bg-[var(--brand-hover)] text-[var(--brand)] transition-all cursor-pointer"
                       >
                         <FileText className="w-3.5 h-3.5" />
                       </a>
                       <button
                         onClick={() => setViewSupplier(s)}
                         title={isAr ? "عرض التفاصيل" : "View"}
-                        className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-all cursor-pointer"
+                        className="p-1.5 rounded-lg bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] hover:text-[var(--text-primary)] transition-all cursor-pointer"
                       >
                         <Eye className="w-3.5 h-3.5" />
                       </button>
                       <button
                         onClick={() => handleOpenEdit(s)}
                         title={isAr ? "تعديل البيانات" : "Edit"}
-                        className="p-1.5 rounded-lg bg-blue-500/10 hover:bg-blue-500/20 text-blue-400 transition-all cursor-pointer"
+                        className="p-1.5 rounded-lg bg-[var(--brand-subtle)] hover:bg-[var(--brand-hover)] text-[var(--brand)] transition-all cursor-pointer"
                       >
                         <Edit className="w-3.5 h-3.5" />
                       </button>
                       <button
                         onClick={() => setDeleteTargetId(s.id)}
                         title={isAr ? "حذف المورد" : "Delete"}
-                        className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 transition-all cursor-pointer"
+                        className="p-1.5 rounded-lg bg-[var(--negative-subtle)] hover:opacity-90 text-[var(--negative)] transition-all cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -380,9 +380,9 @@ export default function SuppliersPage() {
               ))}
               {filteredSuppliers.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="text-center py-12 text-slate-500">
-                    <Truck className="w-8 h-8 mx-auto mb-2 stroke-[1.5] text-slate-700" />
-                    <p className="text-sm font-semibold text-slate-400">
+                  <td colSpan={8} className="text-center py-12 text-[var(--text-secondary)]">
+                    <Truck className="w-8 h-8 mx-auto mb-2 stroke-[1.5] text-[var(--text-secondary)]" />
+                    <p className="text-sm font-semibold text-[var(--text-secondary)]">
                       {isAr ? "لا يوجد موردين مسجلين" : "No suppliers found"}
                     </p>
                   </td>
@@ -402,93 +402,93 @@ export default function SuppliersPage() {
       >
         <form onSubmit={handleCreateSupplier} className="space-y-4 text-xs">
           {formError && (
-            <div className="p-3 bg-rose-500/20 border border-rose-500/40 rounded-xl text-rose-300 flex items-center gap-2">
+            <div className="p-3 bg-[var(--negative-subtle)] border border-[var(--negative)] rounded-[var(--radius-sm)] text-[var(--negative)] flex items-center gap-2">
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
               <span>{formError}</span>
             </div>
           )}
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-slate-400 font-semibold mb-1">{isAr ? "اسم المورد (عربي) *" : "Supplier Name (AR) *"}</label>
+              <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "اسم المورد (عربي) *" : "Supplier Name (AR) *"}</label>
               <input
                 type="text"
                 required
                 value={nameAr}
                 onChange={(e) => setNameAr(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-sky-500"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
               />
             </div>
             <div>
-              <label className="block text-slate-400 font-semibold mb-1">{isAr ? "اسم المورد (إنجليزي)" : "Supplier Name (EN)"}</label>
+              <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "اسم المورد (إنجليزي)" : "Supplier Name (EN)"}</label>
               <input
                 type="text"
                 value={nameEn}
                 onChange={(e) => setNameEn(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-sky-500"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-slate-400 font-semibold mb-1">{isAr ? "كود المورد" : "Code"}</label>
+              <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "كود المورد" : "Code"}</label>
               <input
                 type="text"
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-sky-500"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--brand)]"
               />
             </div>
             <div>
-              <label className="block text-slate-400 font-semibold mb-1">{isAr ? "رصيد أول المدة (دائن)" : "Opening Balance"}</label>
+              <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "رصيد أول المدة (دائن)" : "Opening Balance"}</label>
               <input
                 type="number"
                 step="any"
                 value={openingBalance}
                 onChange={(e) => setOpeningBalance(parseFloat(e.target.value) || 0)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-sky-500"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--brand)]"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-slate-400 font-semibold mb-1">{isAr ? "رقم الهاتف" : "Phone"}</label>
+              <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "رقم الهاتف" : "Phone"}</label>
               <input
                 type="text"
                 value={mobile}
                 onChange={(e) => setMobile(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-sky-500"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--brand)]"
               />
             </div>
             <div>
-              <label className="block text-slate-400 font-semibold mb-1">{isAr ? "الرقم الضريبي" : "Tax ID"}</label>
+              <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "الرقم الضريبي" : "Tax ID"}</label>
               <input
                 type="text"
                 value={taxNumber}
                 onChange={(e) => setTaxNumber(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-sky-500"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--brand)]"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-slate-400 font-semibold mb-1">{isAr ? "البريد الإلكتروني" : "Email"}</label>
+              <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "البريد الإلكتروني" : "Email"}</label>
               <input
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-sky-500"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
               />
             </div>
             <div>
-              <label className="block text-slate-400 font-semibold mb-1">{isAr ? "العنوان" : "Address"}</label>
+              <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "العنوان" : "Address"}</label>
               <input
                 type="text"
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-sky-500"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
               />
             </div>
           </div>
@@ -496,8 +496,8 @@ export default function SuppliersPage() {
           <div className="grid grid-cols-2 gap-4">
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="block text-slate-400 font-semibold">{isAr ? "البنك المعتمد" : "Bank Name"}</label>
-                <span className="text-[10px] text-sky-400 flex items-center gap-1 font-medium">
+                <label className="block text-[var(--text-secondary)] font-semibold">{isAr ? "البنك المعتمد" : "Bank Name"}</label>
+                <span className="text-[10px] text-[var(--brand)] flex items-center gap-1 font-medium">
                   <Landmark className="w-3 h-3" />
                   {isAr ? "شجرة الحسابات والخزينة" : "CoA & Treasury"}
                 </span>
@@ -505,7 +505,7 @@ export default function SuppliersPage() {
               <select
                 value={bankName}
                 onChange={(e) => setBankName(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-sky-500 text-xs font-medium"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)] text-xs font-medium"
               >
                 <option value="">{isAr ? "-- اختر الحساب البنكي --" : "-- Select Bank Account --"}</option>
                 
@@ -549,29 +549,29 @@ export default function SuppliersPage() {
               </select>
             </div>
             <div>
-              <label className="block text-slate-400 font-semibold mb-1">{isAr ? "رقم الآيبان (IBAN)" : "Bank IBAN"}</label>
+              <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "رقم الآيبان (IBAN)" : "Bank IBAN"}</label>
               <input
                 type="text"
                 value={bankIban}
                 onChange={(e) => setBankIban(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-sky-500"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--brand)]"
               />
             </div>
           </div>
 
-          <div className="flex justify-end gap-3 pt-4 border-t border-slate-800">
+          <div className="flex justify-end gap-3 pt-4 border-t border-[var(--border)]">
             <button
               type="button"
               disabled={isSubmitting}
               onClick={() => setIsAddModalOpen(false)}
-              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl disabled:opacity-50 cursor-pointer"
+              className="px-4 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] font-bold rounded-[var(--radius-sm)] disabled:opacity-50 cursor-pointer"
             >
               {isAr ? "إلغاء" : "Cancel"}
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="flex items-center gap-2 px-5 py-2 bg-sky-600 hover:bg-sky-500 text-white font-bold rounded-xl disabled:opacity-50 cursor-pointer shadow-lg"
+              className="flex items-center gap-2 px-5 py-2 bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-[var(--brand-on)] font-bold rounded-[var(--radius-sm)] disabled:opacity-50 cursor-pointer"
             >
               {isSubmitting ? (
                 <>
@@ -595,56 +595,56 @@ export default function SuppliersPage() {
           maxWidth="lg"
         >
           <div className="space-y-4 text-xs">
-            <div className="p-4 bg-slate-950 rounded-2xl border border-slate-800/80 space-y-3">
+            <div className="p-4 bg-[var(--bg-subtle)] rounded-[var(--radius-md)] border border-[var(--border)] space-y-3">
               <div className="flex items-center justify-between">
                 <div>
-                  <div className="font-bold text-white text-sm">{viewSupplier.nameAr}</div>
-                  <div className="text-slate-400 text-[11px]">{viewSupplier.nameEn}</div>
+                  <div className="font-bold text-[var(--text-primary)] text-sm">{viewSupplier.nameAr}</div>
+                  <div className="text-[var(--text-secondary)] text-[11px]">{viewSupplier.nameEn}</div>
                 </div>
-                <span className="font-mono px-2 py-0.5 rounded bg-sky-500/10 text-sky-400 font-bold border border-sky-500/20">
+                <span className="font-mono px-2 py-0.5 rounded bg-[var(--brand-subtle)] text-[var(--brand)] font-bold border border-[var(--border-strong)]">
                   {viewSupplier.code}
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 gap-3 pt-3 border-t border-slate-800/60">
+              <div className="grid grid-cols-2 gap-3 pt-3 border-t border-[var(--border)]">
                 <div>
-                  <span className="text-slate-500 block">{isAr ? "الهاتف" : "Phone"}</span>
-                  <span className="text-white font-mono">{viewSupplier.mobile || "---"}</span>
+                  <span className="text-[var(--text-secondary)] block">{isAr ? "الهاتف" : "Phone"}</span>
+                  <span className="text-[var(--text-primary)] font-mono">{viewSupplier.mobile || "---"}</span>
                 </div>
                 <div>
-                  <span className="text-slate-500 block">{isAr ? "البريد" : "Email"}</span>
-                  <span className="text-white">{viewSupplier.email || "---"}</span>
+                  <span className="text-[var(--text-secondary)] block">{isAr ? "البريد" : "Email"}</span>
+                  <span className="text-[var(--text-primary)]">{viewSupplier.email || "---"}</span>
                 </div>
                 <div>
-                  <span className="text-slate-500 block">{isAr ? "العنوان" : "Address"}</span>
-                  <span className="text-white">{viewSupplier.address || "---"}</span>
+                  <span className="text-[var(--text-secondary)] block">{isAr ? "العنوان" : "Address"}</span>
+                  <span className="text-[var(--text-primary)]">{viewSupplier.address || "---"}</span>
                 </div>
                 <div>
-                  <span className="text-slate-500 block">{isAr ? "الرقم الضريبي" : "Tax No"}</span>
-                  <span className="text-white font-mono">{viewSupplier.taxNumber || "---"}</span>
+                  <span className="text-[var(--text-secondary)] block">{isAr ? "الرقم الضريبي" : "Tax No"}</span>
+                  <span className="text-[var(--text-primary)] font-mono">{viewSupplier.taxNumber || "---"}</span>
                 </div>
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
-              <div className="p-3 bg-slate-950 rounded-2xl border border-slate-800">
-                <span className="text-slate-500 block text-[11px]">{isAr ? "رصيد أول المدة" : "Opening Balance"}</span>
-                <span className="text-xs font-mono font-bold text-slate-300">
+              <div className="p-3 bg-[var(--bg-subtle)] rounded-[var(--radius-md)] border border-[var(--border)]">
+                <span className="text-[var(--text-secondary)] block text-[11px]">{isAr ? "رصيد أول المدة" : "Opening Balance"}</span>
+                <span className="text-xs font-mono font-bold text-[var(--text-primary)]">
                   {formatCurrency(viewSupplier.openingBalance || 0, organization.currency, locale)}
                 </span>
               </div>
-              <div className="p-3 bg-slate-950 rounded-2xl border border-slate-800">
-                <span className="text-slate-500 block text-[11px]">{isAr ? "الرصيد القائم المستحق للمورد" : "Current Payable"}</span>
-                <span className="text-xs font-mono font-black text-rose-400">
+              <div className="p-3 bg-[var(--bg-subtle)] rounded-[var(--radius-md)] border border-[var(--border)]">
+                <span className="text-[var(--text-secondary)] block text-[11px]">{isAr ? "الرصيد القائم المستحق للمورد" : "Current Payable"}</span>
+                <span className="text-xs font-mono font-black text-[var(--negative)]">
                   {formatCurrency(viewSupplier.currentBalance, organization.currency, locale)}
                 </span>
               </div>
             </div>
 
-            <div className="flex justify-between items-center pt-3 border-t border-slate-800">
+            <div className="flex justify-between items-center pt-3 border-t border-[var(--border)]">
               <a
                 href={`/suppliers/statement?id=${viewSupplier.id}`}
-                className="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white font-bold rounded-xl flex items-center gap-1.5 cursor-pointer"
+                className="px-4 py-2 bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-[var(--brand-on)] font-bold rounded-[var(--radius-sm)] flex items-center gap-1.5 cursor-pointer"
               >
                 <FileText className="w-3.5 h-3.5" />
                 <span>{isAr ? "عرض كشف الحساب الكامل" : "View Statement"}</span>
@@ -652,7 +652,7 @@ export default function SuppliersPage() {
 
               <button
                 onClick={() => setViewSupplier(null)}
-                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl cursor-pointer"
+                className="px-4 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] font-bold rounded-[var(--radius-sm)] cursor-pointer"
               >
                 {isAr ? "إغلاق" : "Close"}
               </button>
@@ -671,93 +671,93 @@ export default function SuppliersPage() {
         >
           <form onSubmit={handleSaveEdit} className="space-y-4 text-xs">
             {formError && (
-              <div className="p-3 bg-rose-500/20 border border-rose-500/40 rounded-xl text-rose-300 flex items-center gap-2">
+              <div className="p-3 bg-[var(--negative-subtle)] border border-[var(--negative)] rounded-[var(--radius-sm)] text-[var(--negative)] flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 flex-shrink-0" />
                 <span>{formError}</span>
               </div>
             )}
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="block text-slate-400 font-semibold mb-1">{isAr ? "اسم المورد (عربي) *" : "Supplier Name (AR) *"}</label>
+                <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "اسم المورد (عربي) *" : "Supplier Name (AR) *"}</label>
                 <input
                   type="text"
                   required
                   value={editNameAr}
                   onChange={(e) => setEditNameAr(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-sky-500"
+                  className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
                 />
               </div>
               <div>
-                <label className="block text-slate-400 font-semibold mb-1">{isAr ? "اسم المورد (إنجليزي)" : "Supplier Name (EN)"}</label>
+                <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "اسم المورد (إنجليزي)" : "Supplier Name (EN)"}</label>
                 <input
                   type="text"
                   value={editNameEn}
                   onChange={(e) => setEditNameEn(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-sky-500"
+                  className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="block text-slate-400 font-semibold mb-1">{isAr ? "كود المورد" : "Code"}</label>
+                <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "كود المورد" : "Code"}</label>
                 <input
                   type="text"
                   value={editCode}
                   onChange={(e) => setEditCode(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-sky-500"
+                  className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--brand)]"
                 />
               </div>
               <div>
-                <label className="block text-slate-400 font-semibold mb-1">{isAr ? "رصيد أول المدة (دائن)" : "Opening Balance"}</label>
+                <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "رصيد أول المدة (دائن)" : "Opening Balance"}</label>
                 <input
                   type="number"
                   step="any"
                   value={editOpeningBalance}
                   onChange={(e) => setEditOpeningBalance(parseFloat(e.target.value) || 0)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-sky-500"
+                  className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--brand)]"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="block text-slate-400 font-semibold mb-1">{isAr ? "رقم الهاتف" : "Phone"}</label>
+                <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "رقم الهاتف" : "Phone"}</label>
                 <input
                   type="text"
                   value={editMobile}
                   onChange={(e) => setEditMobile(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-sky-500"
+                  className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--brand)]"
                 />
               </div>
               <div>
-                <label className="block text-slate-400 font-semibold mb-1">{isAr ? "الرقم الضريبي" : "Tax ID"}</label>
+                <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "الرقم الضريبي" : "Tax ID"}</label>
                 <input
                   type="text"
                   value={editTaxNumber}
                   onChange={(e) => setEditTaxNumber(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-sky-500"
+                  className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--brand)]"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="block text-slate-400 font-semibold mb-1">{isAr ? "البريد الإلكتروني" : "Email"}</label>
+                <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "البريد الإلكتروني" : "Email"}</label>
                 <input
                   type="email"
                   value={editEmail}
                   onChange={(e) => setEditEmail(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-sky-500"
+                  className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
                 />
               </div>
               <div>
-                <label className="block text-slate-400 font-semibold mb-1">{isAr ? "العنوان" : "Address"}</label>
+                <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "العنوان" : "Address"}</label>
                 <input
                   type="text"
                   value={editAddress}
                   onChange={(e) => setEditAddress(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-sky-500"
+                  className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
                 />
               </div>
             </div>
@@ -765,8 +765,8 @@ export default function SuppliersPage() {
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="block text-slate-400 font-semibold">{isAr ? "البنك المعتمد" : "Bank Name"}</label>
-                  <span className="text-[10px] text-sky-400 flex items-center gap-1 font-medium">
+                  <label className="block text-[var(--text-secondary)] font-semibold">{isAr ? "البنك المعتمد" : "Bank Name"}</label>
+                  <span className="text-[10px] text-[var(--brand)] flex items-center gap-1 font-medium">
                     <Landmark className="w-3 h-3" />
                     {isAr ? "شجرة الحسابات والخزينة" : "CoA & Treasury"}
                   </span>
@@ -774,7 +774,7 @@ export default function SuppliersPage() {
                 <select
                   value={editBankName}
                   onChange={(e) => setEditBankName(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-sky-500 text-xs font-medium"
+                  className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)] text-xs font-medium"
                 >
                   <option value="">{isAr ? "-- اختر الحساب البنكي --" : "-- Select Bank Account --"}</option>
                   
@@ -818,29 +818,29 @@ export default function SuppliersPage() {
                 </select>
               </div>
               <div>
-                <label className="block text-slate-400 font-semibold mb-1">{isAr ? "رقم الآيبان (IBAN)" : "Bank IBAN"}</label>
+                <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "رقم الآيبان (IBAN)" : "Bank IBAN"}</label>
                 <input
                   type="text"
                   value={editBankIban}
                   onChange={(e) => setEditBankIban(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-sky-500"
+                  className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--brand)]"
                 />
               </div>
             </div>
 
-            <div className="flex justify-end gap-3 pt-4 border-t border-slate-800">
+            <div className="flex justify-end gap-3 pt-4 border-t border-[var(--border)]">
               <button
                 type="button"
                 disabled={isSubmitting}
                 onClick={() => setEditSupplier(null)}
-                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl disabled:opacity-50 cursor-pointer"
+                className="px-4 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] font-bold rounded-[var(--radius-sm)] disabled:opacity-50 cursor-pointer"
               >
                 {isAr ? "إلغاء" : "Cancel"}
               </button>
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="flex items-center gap-2 px-5 py-2 bg-sky-600 hover:bg-sky-500 text-white font-bold rounded-xl disabled:opacity-50 cursor-pointer shadow-lg"
+                className="flex items-center gap-2 px-5 py-2 bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-[var(--brand-on)] font-bold rounded-[var(--radius-sm)] disabled:opacity-50 cursor-pointer"
               >
                 {isSubmitting ? (
                   <>
@@ -865,26 +865,26 @@ export default function SuppliersPage() {
           maxWidth="md"
         >
           <div className="space-y-4 text-xs">
-            <div className="p-4 bg-rose-500/10 border border-rose-500/20 rounded-2xl flex items-start gap-3">
-              <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+            <div className="p-4 bg-[var(--negative-subtle)] border border-[var(--negative)] rounded-[var(--radius-md)] flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-[var(--negative)] shrink-0 mt-0.5" />
               <div>
-                <div className="font-bold text-rose-300 text-sm">{isAr ? "هل أنت متأكد من حذف هذا المورد؟" : "Are you sure you want to delete this supplier?"}</div>
-                <div className="text-slate-400 text-[11px] mt-1">{isAr ? "سيتم حذف سجل المورد نهائياً من قاعدة البيانات." : "This will permanently remove the supplier record from the database."}</div>
+                <div className="font-bold text-[var(--negative)] text-sm">{isAr ? "هل أنت متأكد من حذف هذا المورد؟" : "Are you sure you want to delete this supplier?"}</div>
+                <div className="text-[var(--text-secondary)] text-[11px] mt-1">{isAr ? "سيتم حذف سجل المورد نهائياً من قاعدة البيانات." : "This will permanently remove the supplier record from the database."}</div>
               </div>
             </div>
 
-            <div className="flex justify-end gap-3 pt-3 border-t border-slate-800">
+            <div className="flex justify-end gap-3 pt-3 border-t border-[var(--border)]">
               <button
                 disabled={isSubmitting}
                 onClick={() => setDeleteTargetId(null)}
-                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl disabled:opacity-50 cursor-pointer"
+                className="px-4 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] font-bold rounded-[var(--radius-sm)] disabled:opacity-50 cursor-pointer"
               >
                 {isAr ? "تراجع" : "Cancel"}
               </button>
               <button
                 disabled={isSubmitting}
                 onClick={handleConfirmDelete}
-                className="flex items-center gap-2 px-5 py-2 bg-rose-600 hover:bg-rose-500 text-white font-bold rounded-xl disabled:opacity-50 cursor-pointer shadow-lg"
+                className="flex items-center gap-2 px-5 py-2 bg-[var(--negative)] hover:opacity-90 text-[var(--brand-on)] font-bold rounded-[var(--radius-sm)] disabled:opacity-50 cursor-pointer"
               >
                 {isSubmitting ? (
                   <>

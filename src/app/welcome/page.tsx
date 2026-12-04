@@ -4,432 +4,481 @@ import React, { useState } from "react";
 import Link from "next/link";
 import BrandLogo from "@/components/layout/BrandLogo";
 import { useERP } from "@/context/erp-context";
+import { cn, formatNumber } from "@/lib/utils";
 import {
   DEFAULT_TRIAL_DAYS,
   OFFICIAL_SUBSCRIPTION_PLANS,
   PLAN_MARKETING_MAP,
 } from "@/lib/saas/plans-catalog";
+import { Button } from "@/components/ui/primitives/Button";
+import { Badge } from "@/components/ui/primitives/Badge";
+import { BdiCode } from "@/components/ui/primitives/Numeric";
 import {
   ArrowLeft,
-  BarChart3,
   BookOpen,
-  Building2,
-  Check,
-  CheckCircle2,
-  ChevronDown,
-  Clock,
-  CreditCard,
-  Database,
-  FileSpreadsheet,
-  Globe,
-  Landmark,
-  Layers,
-  Lock,
-  Moon,
   Package,
-  Receipt,
-  ShieldCheck,
   ShoppingCart,
-  Sparkles,
+  Bank,
+  Stack,
+  ShieldCheck,
+  Check,
+  CaretDown,
   Sun,
-  TrendingUp,
-  Users,
-  Zap,
-} from "lucide-react";
+  Moon,
+} from "@phosphor-icons/react";
 
 const MODULES = [
   {
     icon: BookOpen,
-    title: "الحسابات العامة وشجرة الحسابات",
-    desc: "دليل حسابات هرمي مرن، قيود يومية آلية ومتزنة، ميزان مراجعة، وقوائم دخل وميزانية عمومية لحظية.",
-    color: "text-violet-400 bg-violet-500/10 border-violet-500/20",
+    title: "الحسابات العامة والأستاذ العام",
+    desc: "دليل حسابات هرمي، قيود يومية متزنة تلقائياً، دفتر أستاذ، ميزان مراجعة، قائمة دخل، وميزانية عمومية.",
   },
   {
     icon: Package,
     title: "المخزون والمستودعات وكارت الصنف",
-    desc: "إدارة متعددة المستودعات والفروع، تحويلات مخزنية، تتبع حركة الصنف (Kardex)، وتنبيهات حد الطلب.",
-    color: "text-sky-400 bg-sky-500/10 border-sky-500/20",
+    desc: "متابعة الأرصدة على مستوى كل مستودع وفرع، حركة الصنف التفصيلية (Kardex)، وتقييم المخزون بالتكلفة.",
   },
   {
     icon: ShoppingCart,
-    title: "المبيعات ونقطة البيع السريعة (POS)",
-    desc: "إصدار الفواتير والضرائب والخصومات والمرتجعات خلال ثوانٍ، مع شاشة كاشير سريعة تدعم الباركود.",
-    color: "text-emerald-400 bg-emerald-500/10 border-emerald-500/20",
+    title: "المبيعات والفواتير الضريبية ونقطة البيع",
+    desc: "إصدار فواتير ضريبية برمز QR، عروض أسعار، مرتجعات، وشاشة كاشير سريعة مرتبطة مباشرة بالمخزون.",
   },
   {
-    icon: Landmark,
+    icon: Bank,
     title: "الخزينة والشيكات والبنوك",
-    desc: "إيصالات قبض وصرف نقدي، دورة حياة الشيكات كاملة (تحصيل، تظهير، ارتداد)، ومطابقة الأرصدة.",
-    color: "text-amber-400 bg-amber-500/10 border-amber-500/20",
+    desc: "سندات قبض وصرف نقدي، متابعة أوراق القبض والدفع وحالات الشيكات من الاستلام حتى التحصيل.",
   },
   {
-    icon: Layers,
+    icon: Stack,
     title: "مراكز التكلفة والأصول الثابتة",
-    desc: "تحليل ربحية المشاريع والأقسام بدقة، مع محرك إهلاك آلي للأصول الثابتة وربط مباشر بالقيود.",
-    color: "text-fuchsia-400 bg-fuchsia-500/10 border-fuchsia-500/20",
+    desc: "توزيع الإيرادات والمصروفات على مراكز التكلفة، وإدارة الأصول الثابتة بجدول إهلاك تلقائي.",
   },
   {
     icon: ShieldCheck,
-    title: "عزل كامل لبيانات كل شركة",
-    desc: "كل شركة تحصل على قاعدة بيانات سحابية معزولة وتشفير متقدم وصلاحيات مخصصة لكل موظف وسجل تدقيق.",
-    color: "text-cyan-400 bg-cyan-500/10 border-cyan-500/20",
+    title: "قاعدة بيانات مستقلة لكل شركة",
+    desc: "عزل كامل لبيانات كل منشأة في مخطط قاعدة بيانات مستقل، مع صلاحيات دقيقة للموظفين وسجل تدقيق.",
   },
 ];
 
 const STEPS = [
   {
     num: "01",
-    title: "سجّل شركتك في 30 ثانية",
-    desc: "أدخل اسم شركتك وبياناتك أو سجّل بضغطة واحدة باستخدام حساب Google، واختر الباقة المناسبة لك.",
+    title: "تسجيل حساب الشركة",
+    desc: "أدخل اسم منشأتك وبريدك الإلكتروني أو سجّل عبر Google، واختر الباقة المناسبة.",
   },
   {
     num: "02",
-    title: "تأسيس سحابي تلقائي فوري",
-    desc: "يقوم محرك مخالصة تلقائياً بإنشاء قاعدة بيانات معزولة لشركتك وتجهيز شجرة الحسابات والفرع والمستودع.",
+    title: "تأسيس تلقائي لقاعدة البيانات",
+    desc: "يُنشئ النظام تلقائياً مخطط قاعدة بيانات معزولاً لشركتك مع دليل الحسابات القياسي والفرع والمستودع.",
   },
   {
     num: "03",
-    title: "انطلق في إدارة أعمالك فوراً",
-    desc: "يفتح لك نظامك المحاسبي مباشرةً وجاهزاً لإصدار الفواتير وإضافة فريقك بتجربة مجانية 14 يوماً.",
+    title: "بدء العمل المحاسبي مباشرة",
+    desc: "يفتح حساب شركتك فوراً لإصدار الفواتير وتسجيل القيود وإضافة المستخدمين خلال الفترة التجريبية.",
   },
 ];
 
 const FAQS = [
   {
-    q: "هل أحتاج إلى بطاقة ائتمان لبدء التجربة المجانية لمدة 14 يوم؟",
-    a: "لا إطلاقاً. يمكنك تجربة الباقة الاحترافية أو باقة المؤسسات مجاناً بالكامل لمدة 14 يوماً دون إدخال أي بيانات دفع، كما يمكنك البدء أو التحويل إلى الباقة المجانية في أي وقت.",
+    q: "هل تتطلب التجربة المجانية لمدة 14 يوماً بطاقة ائتمان؟",
+    a: "لا. يمكنك تجربة الباقة الاحترافية أو باقة المؤسسات مجاناً لمدة 14 يوماً بدون بطاقة دفع، أو العمل على الباقة المجانية.",
   },
   {
-    q: "كيف يتم حماية بيانات شركتي وعزلها عن الشركات الأخرى؟",
-    a: "تعتمد مخالصة على معمارية عزل سحابي حقيقية؛ حيث يُنشأ لكل شركة مخطط قاعدة بيانات مستقل ومعزول بالكامل (Dedicated Isolated Schema) على Supabase مع تشفير بيانات الاتصال وصلاحيات وصول صارمة.",
+    q: "كيف يتم عزل بيانات كل شركة عن الشركات الأخرى؟",
+    a: "تحصل كل شركة عند التسجيل على مخطط قاعدة بيانات معزول بالكامل على Supabase مع تشفير مفاتيح الاتصال وصلاحيات وصول منفصلة.",
   },
   {
-    q: "هل يمكنني الترقية أو تغيير الباقة لاحقاً من داخل النظام؟",
-    a: "نعم، في أي لحظة من داخل صفحة (الاشتراك والباقات) في حسابك، يمكنك تجربة أي باقة أعلى لمدة 14 يوماً أو الترقية أو التبديل بين الباقات دون فقدان أي بيانات.",
+    q: "هل يمكن الترقية أو التبديل بين الباقات لاحقاً؟",
+    a: "نعم، من داخل شاشة الاشتراك والباقات في النظام يمكنك الترقية أو تغيير دورة الفوترة في أي وقت دون أي تأثير على بياناتك.",
   },
   {
-    q: "هل يمكنني التسجيل بحساب Google الخاص بي؟",
-    a: "نعم، يدعم النظام التسجيل وتسجيل الدخول السريع عبر Google بضغطة زر لإنشاء حساب شركتك والبدء خلال ثوانٍ.",
+    q: "هل يدعم النظام التسجيل بحساب Google؟",
+    a: "نعم، يمكنك التسجيل أو تسجيل الدخول مباشرة باستخدام حساب Google الخاص بك.",
   },
+];
+
+// Real SVG chart data for the dashboard preview card (using strict semantic tokens)
+const PREVIEW_SERIES = [
+  { label: "يوليو", sales: 58, purchases: 36 },
+  { label: "أغسطس", sales: 66, purchases: 42 },
+  { label: "سبتمبر", sales: 61, purchases: 44 },
+  { label: "أكتوبر", sales: 78, purchases: 49 },
+  { label: "نوفمبر", sales: 84, purchases: 53 },
+  { label: "ديسمبر", sales: 94, purchases: 57 },
 ];
 
 export default function MokhalasaWebsitePage() {
   const { theme, setTheme } = useERP();
-  const toggleTheme = () => setTheme(theme === "dark" ? "light" : "dark");
   const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">("monthly");
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
   return (
-    <div dir="rtl" className="min-h-screen bg-slate-950 text-slate-100">
-      {/* ============================================================ */}
-      {/* STICKY BRAND NAVBAR */}
-      {/* ============================================================ */}
-      <header className="sticky top-0 z-40 backdrop-blur-xl bg-slate-900/85 border-b border-slate-800/80">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-18 py-3 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-6">
-            <Link href="/welcome" className="flex items-center gap-3 shrink-0">
+    <div dir="rtl" className="min-h-screen bg-[var(--bg-app)] text-[var(--text-primary)]">
+      {/* Navbar — --bg-surface + 1px bottom border, logo WITHOUT boxed container */}
+      <header className="sticky top-0 z-40 bg-[var(--bg-surface)] border-b border-[var(--border)]">
+        <div className="max-w-6xl mx-auto px-5 h-14 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-8">
+            <Link href="/welcome">
               <BrandLogo size="md" />
             </Link>
-            <nav className="hidden md:flex items-center gap-6 text-xs font-bold text-slate-300">
-              <a href="#features" className="hover:text-violet-400 transition-colors">
-                المنظومات والمميزات
+            <nav className="hidden md:flex items-center gap-6 text-[13px] font-medium text-[var(--text-secondary)]">
+              <a href="#modules" className="hover:text-[var(--text-primary)] transition-colors">
+                المنظومات
               </a>
-              <a href="#how-it-works" className="hover:text-violet-400 transition-colors">
-                كيف يعمل النظام
+              <a href="#workflow" className="hover:text-[var(--text-primary)] transition-colors">
+                آلية التشغيل
               </a>
-              <a href="#pricing" className="hover:text-violet-400 transition-colors">
+              <a href="#pricing" className="hover:text-[var(--text-primary)] transition-colors">
                 الباقات والأسعار
               </a>
-              <a href="#faq" className="hover:text-violet-400 transition-colors">
+              <a href="#faq" className="hover:text-[var(--text-primary)] transition-colors">
                 الأسئلة الشائعة
               </a>
             </nav>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={toggleTheme}
+              onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
               title={theme === "dark" ? "الوضع النهاري" : "الوضع الليلي"}
-              className="p-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-slate-700/60 text-slate-300 cursor-pointer transition-colors"
+              className="h-8 w-8 inline-flex items-center justify-center rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition-colors"
             >
-              {theme === "dark" ? (
-                <Sun className="w-4 h-4 text-amber-400" />
-              ) : (
-                <Moon className="w-4 h-4 text-[#6C00FF]" />
-              )}
+              {theme === "dark" ? <Sun size={16} weight="regular" /> : <Moon size={16} weight="regular" />}
             </button>
 
-            <Link
-              href="/login"
-              className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-200 bg-slate-800/80 hover:bg-slate-800 border border-slate-700/70 transition-colors"
-            >
-              تسجيل الدخول
+            <Link href="/login">
+              <Button variant="secondary">تسجيل الدخول</Button>
             </Link>
 
-            <Link
-              href="/signup?plan=professional&trial=1"
-              className="px-4 sm:px-5 py-2.5 rounded-xl text-xs font-black text-white bg-[#6C00FF] hover:bg-[#5B00D9] shadow-lg shadow-[#6C00FF]/30 transition-all flex items-center gap-1.5"
-            >
-              <span>ابدأ مجاناً 14 يوم</span>
-              <ArrowLeft className="w-3.5 h-3.5" />
+            <Link href="/signup?plan=professional&trial=1">
+              <Button variant="primary">
+                <span>ابدأ التجربة 14 يوم</span>
+                <ArrowLeft size={14} weight="regular" />
+              </Button>
             </Link>
           </div>
         </div>
       </header>
 
-      {/* ============================================================ */}
-      {/* HERO SECTION */}
-      {/* ============================================================ */}
-      <section className="relative overflow-hidden pt-16 pb-20 sm:pt-24 sm:pb-28 border-b border-slate-800/60">
-        {/* Ambient Brand Glows */}
-        <div className="pointer-events-none absolute -top-28 right-1/4 w-[520px] h-[520px] rounded-full bg-[#6C00FF]/20 blur-[140px]" />
-        <div className="pointer-events-none absolute bottom-0 left-1/4 w-[420px] h-[420px] rounded-full bg-sky-500/10 blur-[130px]" />
+      {/* Hero Section — Clean --bg-app canvas, ZERO glow blobs, ZERO gradients */}
+      <section className="py-14 sm:py-20 border-b border-[var(--border)]">
+        <div className="max-w-6xl mx-auto px-5 grid lg:grid-cols-12 gap-10 items-center">
+          <div className="lg:col-span-6 space-y-5">
+            <Badge tone="brand">
+              تجربة مجانية <BdiCode>{DEFAULT_TRIAL_DAYS}</BdiCode> يوماً لأي باقة — بدون بطاقة دفع
+            </Badge>
 
-        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 grid lg:grid-cols-12 gap-12 items-center">
-          {/* Right: Copy & CTAs */}
-          <div className="lg:col-span-7 space-y-6 text-right">
-            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#6C00FF]/15 border border-[#6C00FF]/35 text-violet-300 text-xs font-bold">
-              <Sparkles className="w-3.5 h-3.5 text-violet-400" />
-              <span>جرّب أي باقة مجاناً لمدة {DEFAULT_TRIAL_DAYS} يوماً — تأسيس فوري بدون بطاقة ائتمان</span>
-            </div>
-
-            <h1 className="text-3xl sm:text-5xl lg:text-[54px] font-black leading-[1.2] tracking-tight text-white">
-              منظومة <span className="text-[#8B3DFF]">مخالصة</span> السحابية
-              <br />
-              لإدارة حسابات وموارد شركتك بوضوح كامل
+            <h1 className="text-[30px] sm:text-[40px] font-bold leading-[1.22] tracking-tight text-[var(--text-primary)]">
+              نظام <span className="text-[var(--brand)]">مخالصة</span> للمحاسبة وإدارة المخزون
             </h1>
 
-            <p className="text-sm sm:text-base text-slate-400 leading-relaxed max-w-2xl">
-              منصة ERP عربية متكاملة تجمع المحاسبة العامة، المخزون والمستودعات، المبيعات ونقاط البيع
-              POS، الشيكات والبنوك، مراكز التكلفة، والأصول الثابتة في نظام واحد سريع وآمن — مع قاعدة
-              بيانات سحابية معزولة تُنشأ لشركتك تلقائياً بمجرد التسجيل.
+            <p className="text-[15px] text-[var(--text-secondary)] leading-relaxed">
+              منصة محاسبية ومخزنية دقيقة مصممة للمحاسبين وأمناء المستودعات والمديرين الماليين:
+              قيود يومية آلية، فواتير ضريبية، جرد متعدد المستودعات، شيكات وخزائن، بقاعدة بيانات
+              معزولة تُجهَّز لشركتك تلقائياً فور التسجيل.
             </p>
 
-            <div className="flex flex-wrap items-center gap-3 pt-2">
-              <Link
-                href="/signup?plan=professional&trial=1"
-                className="px-7 py-3.5 rounded-2xl bg-[#6C00FF] hover:bg-[#5B00D9] text-white font-black text-sm shadow-xl shadow-[#6C00FF]/35 transition-all flex items-center gap-2"
-              >
-                <Zap className="w-4 h-4" />
-                <span>أنشئ شركتك وجرّب 14 يوم مجاناً</span>
-                <ArrowLeft className="w-4 h-4" />
+            <div className="flex flex-wrap items-center gap-2.5 pt-1">
+              <Link href="/signup?plan=professional&trial=1">
+                <Button variant="primary" className="h-10 px-5 text-[14px]">
+                  <span>إنشاء حساب شركة (تجربة 14 يوم)</span>
+                  <ArrowLeft size={16} weight="regular" />
+                </Button>
               </Link>
 
-              <Link
-                href="/api/saas/auth/google?mode=signup&plan=professional"
-                className="px-6 py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-white font-bold text-sm transition-all flex items-center gap-2.5"
-              >
-                <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-                  <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.55-.2-2.27H12v4.3h6.44a5.5 5.5 0 0 1-2.39 3.61v3h3.87c2.26-2.08 3.57-5.15 3.57-8.64Z" />
-                  <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3c-1.07.72-2.44 1.14-4.06 1.14-3.12 0-5.77-2.11-6.72-4.95H1.28v3.09A12 12 0 0 0 12 24Z" />
-                  <path fill="#FBBC05" d="M5.28 14.28A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.28V6.63H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.37l4-3.09Z" />
-                  <path fill="#EA4335" d="M12 4.77c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.63l4 3.09C6.23 6.88 8.88 4.77 12 4.77Z" />
-                </svg>
-                <span>التسجيل السريع بحساب Google</span>
-              </Link>
+              <a href="/api/saas/auth/google?mode=signup&plan=professional">
+                <Button variant="secondary" className="h-10 px-4 text-[13px]">
+                  <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                    <path fill="currentColor" d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81Z" />
+                  </svg>
+                  <span>المتابعة بحساب Google</span>
+                </Button>
+              </a>
             </div>
 
-            <div className="grid grid-cols-3 gap-4 pt-6 border-t border-slate-800/80 max-w-xl">
+            <div className="grid grid-cols-3 gap-4 pt-5 border-t border-[var(--border)]">
               <div>
-                <div className="text-xl sm:text-2xl font-black text-white">14 يوم</div>
-                <div className="text-[11px] text-slate-400 font-semibold">تجربة مجانية شاملة</div>
+                <div className="text-[18px] font-bold text-[var(--text-primary)]">
+                  <BdiCode>14 يوم</BdiCode>
+                </div>
+                <div className="text-[12px] text-[var(--text-secondary)]">تجربة كاملة مجانية</div>
               </div>
               <div>
-                <div className="text-xl sm:text-2xl font-black text-white">100%</div>
-                <div className="text-[11px] text-slate-400 font-semibold">عزل سحابي لبيانات شركتك</div>
+                <div className="text-[18px] font-bold text-[var(--text-primary)]">
+                  <BdiCode>100%</BdiCode>
+                </div>
+                <div className="text-[12px] text-[var(--text-secondary)]">عزل قواعد البيانات</div>
               </div>
               <div>
-                <div className="text-xl sm:text-2xl font-black text-white">&lt; 30 ثانية</div>
-                <div className="text-[11px] text-slate-400 font-semibold">تأسيس تلقائي وتشغيل فوري</div>
+                <div className="text-[18px] font-bold text-[var(--text-primary)]">
+                  <BdiCode>&lt; 30s</BdiCode>
+                </div>
+                <div className="text-[12px] text-[var(--text-secondary)]">تأسيس تلقائي فوري</div>
               </div>
             </div>
           </div>
 
-          {/* Left: Interactive Visual Dashboard Mockup Card */}
-          <div className="lg:col-span-5">
-            <div className="relative rounded-3xl bg-slate-900 border border-[#6C00FF]/35 p-6 shadow-2xl shadow-[#6C00FF]/20 space-y-5">
-              <div className="flex items-center justify-between border-b border-slate-800 pb-4">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-[#6C00FF]/20 border border-[#6C00FF]/40 flex items-center justify-center">
-                    <BarChart3 className="w-5 h-5 text-violet-400" />
-                  </div>
-                  <div>
-                    <div className="text-xs font-black text-white">لوحة الرقابة المالية اللحظية</div>
-                    <div className="text-[10px] text-slate-400">بيئة سحابية معزولة • تحديث فوري</div>
-                  </div>
-                </div>
-                <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[10px] font-bold">
-                  متصل وآمن
+          {/* Dashboard Preview Card — Real Rendered SVG Chart with Token Colors */}
+          <div className="lg:col-span-6">
+            <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-lg)] overflow-hidden">
+              {/* Top Mini Bar */}
+              <div className="px-4 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border)] flex items-center justify-between text-[12px]">
+                <span className="font-semibold text-[var(--text-primary)]">
+                  لوحة المتابعة المالية — السنة المالية <BdiCode>2026</BdiCode>
                 </span>
+                <Badge tone="success" dot>
+                  متزن محاسبياً
+                </Badge>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800">
-                  <div className="text-[11px] text-slate-400 font-semibold">إجمالي المبيعات الشهرية</div>
-                  <div className="text-lg font-black text-white mt-1">1,485,200 ج.م</div>
-                  <div className="text-[10px] text-emerald-400 font-bold mt-1 flex items-center gap-1">
-                    <TrendingUp className="w-3 h-3" />
-                    <span>+24.8% عن الشهر السابق</span>
+              {/* KPI Strip Inside Preview */}
+              <div className="grid grid-cols-3 divide-x divide-x-reverse divide-[var(--border)] border-b border-[var(--border)]">
+                <div className="p-3.5">
+                  <div className="text-[11px] text-[var(--text-secondary)]">المبيعات (ج.م)</div>
+                  <div className="text-[16px] font-semibold text-[var(--text-primary)] mt-0.5">
+                    <BdiCode>1,485,200.00</BdiCode>
+                  </div>
+                  <div className="text-[11px] text-[var(--positive)] mt-0.5">
+                    <BdiCode>+14.2%</BdiCode>
                   </div>
                 </div>
-                <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800">
-                  <div className="text-[11px] text-slate-400 font-semibold">السيولة النقدية بالخزائن</div>
-                  <div className="text-lg font-black text-white mt-1">642,950 ج.م</div>
-                  <div className="text-[10px] text-violet-400 font-bold mt-1 flex items-center gap-1">
-                    <Landmark className="w-3 h-3" />
-                    <span>مطابقة آلية للبنوك</span>
+                <div className="p-3.5">
+                  <div className="text-[11px] text-[var(--text-secondary)]">المشتريات (ج.م)</div>
+                  <div className="text-[16px] font-semibold text-[var(--text-primary)] mt-0.5">
+                    <BdiCode>892,400.00</BdiCode>
+                  </div>
+                  <div className="text-[11px] text-[var(--text-secondary)] mt-0.5">
+                    <BdiCode>42</BdiCode> فاتورة
+                  </div>
+                </div>
+                <div className="p-3.5">
+                  <div className="text-[11px] text-[var(--text-secondary)]">النقدية بالخزينة</div>
+                  <div className="text-[16px] font-semibold text-[var(--text-primary)] mt-0.5">
+                    <BdiCode>642,950.00</BdiCode>
+                  </div>
+                  <div className="text-[11px] text-[var(--positive)] mt-0.5">
+                    <BdiCode>+8.6%</BdiCode>
                   </div>
                 </div>
               </div>
 
-              {/* Mini Chart Visual */}
-              <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-3">
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="font-bold text-slate-300">نمو الإيرادات وصافي التدفقات</span>
-                  <span className="text-violet-400 font-bold">Q1 – Q4</span>
+              {/* REAL Rendered SVG Bar + Trend Line Chart */}
+              <div className="p-4 space-y-2.5">
+                <div className="flex items-center justify-between text-[12px]">
+                  <span className="font-medium text-[var(--text-primary)]">
+                    التدفقات الشهرية: المبيعات مقابل المشتريات
+                  </span>
+                  <div className="flex items-center gap-3 text-[11px] text-[var(--text-secondary)]">
+                    <span className="inline-flex items-center gap-1">
+                      <span className="w-2 h-2 rounded-[2px] bg-[var(--brand)]" />
+                      المبيعات
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <span className="w-2 h-2 rounded-[2px] bg-[var(--border-strong)]" />
+                      المشتريات
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <span className="w-2.5 h-0.5 bg-[var(--positive)]" />
+                      صافي الربح
+                    </span>
+                  </div>
                 </div>
-                <div className="flex items-end gap-2 h-24 pt-2">
-                  {[38, 52, 46, 68, 61, 82, 76, 94].map((h, i) => (
-                    <div key={i} className="flex-1 flex flex-col items-center gap-1">
-                      <div
-                        style={{ height: `${h}%` }}
-                        className={`w-full rounded-t-lg transition-all ${
-                          i === 7
-                            ? "bg-gradient-to-t from-[#6C00FF] to-violet-400"
-                            : "bg-slate-800 border border-[#6C00FF]/25"
-                        }`}
-                      />
-                    </div>
+
+                <svg
+                  viewBox="0 0 460 165"
+                  className="w-full h-44 block"
+                  role="img"
+                  aria-label="رسم بياني للمبيعات والمشتريات الشهرية"
+                >
+                  {/* Horizontal Gridlines */}
+                  {[20, 55, 90, 125].map((y) => (
+                    <line
+                      key={y}
+                      x1="12"
+                      y1={y}
+                      x2="448"
+                      y2={y}
+                      stroke="var(--border)"
+                      strokeWidth="1"
+                    />
                   ))}
-                </div>
+
+                  {/* Grouped Bars */}
+                  {PREVIEW_SERIES.map((item, idx) => {
+                    const groupX = 28 + idx * 70;
+                    const salesH = item.sales * 1.08;
+                    const purchH = item.purchases * 1.08;
+                    return (
+                      <g key={item.label}>
+                        <rect
+                          x={groupX}
+                          y={125 - salesH}
+                          width="18"
+                          height={salesH}
+                          rx="2"
+                          fill="var(--brand)"
+                        />
+                        <rect
+                          x={groupX + 22}
+                          y={125 - purchH}
+                          width="18"
+                          height={purchH}
+                          rx="2"
+                          fill="var(--border-strong)"
+                        />
+                        <text
+                          x={groupX + 20}
+                          y="146"
+                          textAnchor="middle"
+                          fontSize="11"
+                          fill="var(--text-secondary)"
+                        >
+                          {item.label}
+                        </text>
+                      </g>
+                    );
+                  })}
+
+                  {/* Net Margin Trend Polyline */}
+                  <polyline
+                    fill="none"
+                    stroke="var(--positive)"
+                    strokeWidth="2"
+                    strokeLinejoin="round"
+                    points={PREVIEW_SERIES.map((item, idx) => {
+                      const cx = 48 + idx * 70;
+                      const netY = 125 - (item.sales - item.purchases) * 1.9;
+                      return `${cx},${netY}`;
+                    }).join(" ")}
+                  />
+                  {PREVIEW_SERIES.map((item, idx) => {
+                    const cx = 48 + idx * 70;
+                    const netY = 125 - (item.sales - item.purchases) * 1.9;
+                    return (
+                      <circle
+                        key={`pt-${idx}`}
+                        cx={cx}
+                        cy={netY}
+                        r="3"
+                        fill="var(--bg-surface)"
+                        stroke="var(--positive)"
+                        strokeWidth="2"
+                      />
+                    );
+                  })}
+                </svg>
               </div>
 
-              <div className="flex items-center justify-between p-3.5 rounded-2xl bg-[#6C00FF]/12 border border-[#6C00FF]/30 text-xs">
-                <div className="flex items-center gap-2 font-bold text-white">
-                  <Database className="w-4 h-4 text-violet-400" />
-                  <span>تأسيس تلقائي لقاعدة بيانات شركتك</span>
+              {/* Compact Ledger Preview Row */}
+              <div className="border-t border-[var(--border)] px-4 py-2.5 bg-[var(--bg-subtle)] flex items-center justify-between text-[12px]">
+                <span className="text-[var(--text-secondary)]">آخر قيد يومية مرحّل</span>
+                <div className="flex items-center gap-3">
+                  <BdiCode className="text-[var(--brand)] font-medium">INV-2026-0148</BdiCode>
+                  <BdiCode className="text-[var(--text-primary)] font-semibold">48,500.00 ج.م</BdiCode>
                 </div>
-                <span className="text-[11px] font-black text-violet-300">جاهز فوراً</span>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* ============================================================ */}
-      {/* MODULES & IDENTITY SECTION */}
-      {/* ============================================================ */}
-      <section id="features" className="py-20 sm:py-24 max-w-7xl mx-auto px-4 sm:px-6">
-        <div className="text-center max-w-3xl mx-auto space-y-3 mb-14">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-slate-900 border border-slate-800 text-violet-400 text-xs font-bold">
-            <Building2 className="w-3.5 h-3.5" />
-            <span>منظومة واحدة تدير كل تفاصيل منشأتك</span>
-          </div>
-          <h2 className="text-2xl sm:text-4xl font-black text-white">
-            كل ما تحتاجه لإدارة أعمالك بدقة محاسبية واحترافية
+      {/* Modules Grid */}
+      <section id="modules" className="py-16 max-w-6xl mx-auto px-5">
+        <div className="max-w-2xl space-y-2 mb-10">
+          <h2 className="text-[22px] font-bold text-[var(--text-primary)]">
+            وحدات محاسبية ومخزنية مترابطة في نظام واحد
           </h2>
-          <p className="text-sm text-slate-400">
-            صُممت مخالصة لتمنحك سرعة الإنجاز والربط التلقائي بين المبيعات والمخزون والخزينة والحسابات
-            الختامية دون أي تعقيد.
+          <p className="text-[14px] text-[var(--text-secondary)]">
+            كل فاتورة أو حركة مخزن تُنشئ قيدها المحاسبي تلقائياً وتحدّث أرصدة العملاء والموردين
+            والمستودعات لحظياً.
           </p>
         </div>
 
-        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
           {MODULES.map((mod, idx) => {
             const Icon = mod.icon;
             return (
               <div
                 key={idx}
-                className="p-6 rounded-3xl bg-slate-900 border border-slate-800 hover:border-[#6C00FF]/50 transition-all space-y-3.5"
+                className="p-5 bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] space-y-2.5"
               >
-                <div className={`w-12 h-12 rounded-2xl border flex items-center justify-center ${mod.color}`}>
-                  <Icon className="w-6 h-6" />
-                </div>
-                <h3 className="text-base font-black text-white">{mod.title}</h3>
-                <p className="text-xs text-slate-400 leading-relaxed">{mod.desc}</p>
+                <Icon size={20} weight="regular" className="text-[var(--brand)]" />
+                <h3 className="text-[15px] font-semibold text-[var(--text-primary)]">
+                  {mod.title}
+                </h3>
+                <p className="text-[13px] text-[var(--text-secondary)] leading-relaxed">
+                  {mod.desc}
+                </p>
               </div>
             );
           })}
         </div>
       </section>
 
-      {/* ============================================================ */}
-      {/* HOW IT WORKS (3 STEPS) */}
-      {/* ============================================================ */}
-      <section id="how-it-works" className="py-20 bg-slate-900/40 border-y border-slate-800/70">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6">
-          <div className="text-center max-w-2xl mx-auto space-y-3 mb-14">
-            <span className="text-xs font-black text-violet-400">تجهيز تلقائي فوري بدون انتظار</span>
-            <h2 className="text-2xl sm:text-4xl font-black text-white">
-              كيف تبدأ مع مخالصة في 3 خطوات بسيطة؟
-            </h2>
-          </div>
-
-          <div className="grid md:grid-cols-3 gap-6">
-            {STEPS.map((step) => (
+      {/* Workflow Steps */}
+      <section id="workflow" className="py-14 bg-[var(--bg-surface)] border-y border-[var(--border)]">
+        <div className="max-w-6xl mx-auto px-5">
+          <h2 className="text-[20px] font-bold text-[var(--text-primary)] mb-8">
+            آلية التأسيس والتشغيل الفوري
+          </h2>
+          <div className="grid md:grid-cols-3 gap-5">
+            {STEPS.map((s) => (
               <div
-                key={step.num}
-                className="p-6 rounded-3xl bg-slate-900 border border-slate-800 relative overflow-hidden space-y-3"
+                key={s.num}
+                className="p-5 bg-[var(--bg-app)] border border-[var(--border)] rounded-[var(--radius-md)] space-y-2"
               >
-                <div className="text-4xl font-black text-[#6C00FF]/35 font-mono">{step.num}</div>
-                <h3 className="text-base font-black text-white">{step.title}</h3>
-                <p className="text-xs text-slate-400 leading-relaxed">{step.desc}</p>
+                <BdiCode className="text-[13px] font-semibold text-[var(--brand)]">{s.num}</BdiCode>
+                <h3 className="text-[15px] font-semibold text-[var(--text-primary)]">{s.title}</h3>
+                <p className="text-[13px] text-[var(--text-secondary)] leading-relaxed">{s.desc}</p>
               </div>
             ))}
           </div>
         </div>
       </section>
 
-      {/* ============================================================ */}
-      {/* PRICING PLANS SECTION (FREE + 2 PAID PLANS + 14-DAY TRIAL) */}
-      {/* ============================================================ */}
-      <section id="pricing" className="py-20 sm:py-28 max-w-7xl mx-auto px-4 sm:px-6">
-        <div className="text-center max-w-3xl mx-auto space-y-4 mb-12">
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 text-xs font-bold">
-            <Clock className="w-3.5 h-3.5" />
-            <span>تجربة مجانية لمدة {DEFAULT_TRIAL_DAYS} يوماً لأي باقة مدفوعة • بدون بطاقة ائتمان</span>
+      {/* Pricing Section */}
+      <section id="pricing" className="py-16 max-w-6xl mx-auto px-5">
+        <div className="flex flex-wrap items-end justify-between gap-4 mb-10">
+          <div className="space-y-1.5">
+            <h2 className="text-[22px] font-bold text-[var(--text-primary)]">
+              الباقات والاشتراكات
+            </h2>
+            <p className="text-[14px] text-[var(--text-secondary)]">
+              الباقة المجانية للبدء الفوري، وخطتان للأعمال والمؤسسات مع تجربة مجانية{" "}
+              <BdiCode>{DEFAULT_TRIAL_DAYS}</BdiCode> يوماً.
+            </p>
           </div>
 
-          <h2 className="text-2xl sm:text-4xl font-black text-white">
-            باقات شفافة تناسب حجم أعمالك وتنمو معك
-          </h2>
-          <p className="text-sm text-slate-400">
-            ابدأ بالباقة المجانية للأبد أو جرّب إحدى باقات الأعمال المتقدمة لمدة 14 يوماً مجاناً
-            واختر الأنسب لشركتك.
-          </p>
-
-          {/* Monthly / Annual Billing Toggle */}
-          <div className="inline-flex items-center p-1.5 rounded-2xl bg-slate-900 border border-slate-800 mt-4">
+          <div className="inline-flex items-center p-1 bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)]">
             <button
               type="button"
               onClick={() => setBillingCycle("monthly")}
-              className={`px-5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              className={cn(
+                "px-3.5 py-1.5 rounded-[var(--radius-sm)] text-[13px] font-medium cursor-pointer transition-colors",
                 billingCycle === "monthly"
-                  ? "bg-[#6C00FF] text-white shadow-md"
-                  : "text-slate-400 hover:text-white"
-              }`}
+                  ? "bg-[var(--brand)] text-[var(--brand-on)]"
+                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              )}
             >
-              اشتراك شهري
+              شهري
             </button>
             <button
               type="button"
               onClick={() => setBillingCycle("annual")}
-              className={`px-5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+              className={cn(
+                "px-3.5 py-1.5 rounded-[var(--radius-sm)] text-[13px] font-medium cursor-pointer transition-colors",
                 billingCycle === "annual"
-                  ? "bg-[#6C00FF] text-white shadow-md"
-                  : "text-slate-400 hover:text-white"
-              }`}
+                  ? "bg-[var(--brand)] text-[var(--brand-on)]"
+                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              )}
             >
-              <span>اشتراك سنوي</span>
-              <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-black">
-                وفر 17%
-              </span>
+              سنوي (وفر <BdiCode>17%</BdiCode>)
             </button>
           </div>
         </div>
 
-        <div className="grid lg:grid-cols-3 gap-6 items-stretch">
+        <div className="grid lg:grid-cols-3 gap-5 items-stretch">
           {OFFICIAL_SUBSCRIPTION_PLANS.map((plan) => {
             const code = plan.planCode as "free" | "professional" | "enterprise";
             const info = PLAN_MARKETING_MAP[code];
@@ -443,80 +492,80 @@ export default function MokhalasaWebsitePage() {
             return (
               <div
                 key={plan.id}
-                className={`relative rounded-3xl p-7 flex flex-col justify-between transition-all ${
+                className={cn(
+                  "p-6 bg-[var(--bg-surface)] rounded-[var(--radius-md)] flex flex-col justify-between border",
                   info.highlighted
-                    ? "bg-slate-900 border-2 border-[#6C00FF] shadow-2xl shadow-[#6C00FF]/20 scale-[1.01]"
-                    : "bg-slate-900 border border-slate-800 hover:border-slate-700"
-                }`}
+                    ? "border-[var(--brand)]"
+                    : "border-[var(--border)]"
+                )}
               >
                 <div>
-                  <div className="flex items-center justify-between gap-2 mb-4">
-                    <h3 className="text-lg font-black text-white">{plan.planNameAr}</h3>
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <h3 className="text-[16px] font-semibold text-[var(--text-primary)]">
+                      {plan.planNameAr}
+                    </h3>
                     {info.badgeAr && (
-                      <span
-                        className={`px-3 py-1 rounded-full text-[11px] font-black shrink-0 ${
-                          info.highlighted
-                            ? "bg-[#6C00FF] text-white"
-                            : isFree
-                            ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
-                            : "bg-slate-800 text-violet-300 border border-slate-700"
-                        }`}
-                      >
-                        {info.badgeAr}
-                      </span>
+                      <Badge tone={info.highlighted ? "brand" : "neutral"}>{info.badgeAr}</Badge>
                     )}
                   </div>
 
-                  <p className="text-xs text-slate-400 leading-relaxed min-h-[38px]">
+                  <p className="text-[13px] text-[var(--text-secondary)] min-h-[40px]">
                     {info.taglineAr}
                   </p>
 
-                  <div className="mt-6 pb-6 border-b border-slate-800">
+                  <div className="mt-5 pb-5 border-b border-[var(--border)]">
                     <div className="flex items-baseline gap-1.5">
-                      <span className="text-4xl font-black text-white">
-                        {isFree ? "مجاناً" : displayPrice.toLocaleString("en-US")}
+                      <span className="text-[28px] font-bold text-[var(--text-primary)]">
+                        {isFree ? "مجاناً" : <BdiCode>{formatNumber(displayPrice)}</BdiCode>}
                       </span>
                       {!isFree && (
-                        <span className="text-xs font-bold text-slate-400">ج.م / شهرياً</span>
+                        <span className="text-[13px] text-[var(--text-secondary)]">ج.م / شهرياً</span>
                       )}
                     </div>
-                    <div className="text-[11px] text-slate-400 mt-1.5">
+                    <div className="text-[12px] text-[var(--text-secondary)] mt-1">
                       {isFree
-                        ? "مجانية للأبد • يمكنك الترقية أو تجربة الباقات المدفوعة 14 يوم بأي وقت"
+                        ? "مجانية بدون مدة انتهاء"
                         : billingCycle === "annual"
-                        ? `يُفوتر سنوياً (${plan.priceAnnual.toLocaleString("en-US")} ج.م) بعد انتهاء التجربة المجانية 14 يوم`
-                        : "0 ج.م اليوم — تجربة مجانية 14 يوماً قبل بدء الفوترة"}
+                        ? `فوترة سنوية ${formatNumber(plan.priceAnnual)} ج.م بعد 14 يوم تجربة`
+                        : "تجربة مجانية 14 يوماً قبل بدء الفوترة"}
                     </div>
                   </div>
 
-                  {/* Quotas Summary */}
-                  <div className="grid grid-cols-3 gap-2 my-5 text-center">
-                    <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800">
-                      <div className="text-sm font-black text-white">{plan.maxUsers}</div>
-                      <div className="text-[10px] text-slate-400">مستخدم</div>
-                    </div>
-                    <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800">
-                      <div className="text-sm font-black text-white">{plan.maxBranches}</div>
-                      <div className="text-[10px] text-slate-400">فروع</div>
-                    </div>
-                    <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800">
-                      <div className="text-sm font-black text-white">
-                        {plan.maxMonthlyInvoices >= 1000
-                          ? `${plan.maxMonthlyInvoices / 1000}K`
-                          : plan.maxMonthlyInvoices}
+                  <div className="grid grid-cols-3 gap-2 my-4 text-center">
+                    <div className="p-2 bg-[var(--bg-subtle)] rounded-[var(--radius-sm)]">
+                      <div className="text-[13px] font-semibold text-[var(--text-primary)]">
+                        <BdiCode>{formatNumber(plan.maxUsers)}</BdiCode>
                       </div>
-                      <div className="text-[10px] text-slate-400">فاتورة/شهر</div>
+                      <div className="text-[11px] text-[var(--text-secondary)]">مستخدم</div>
+                    </div>
+                    <div className="p-2 bg-[var(--bg-subtle)] rounded-[var(--radius-sm)]">
+                      <div className="text-[13px] font-semibold text-[var(--text-primary)]">
+                        <BdiCode>{formatNumber(plan.maxBranches)}</BdiCode>
+                      </div>
+                      <div className="text-[11px] text-[var(--text-secondary)]">فروع</div>
+                    </div>
+                    <div className="p-2 bg-[var(--bg-subtle)] rounded-[var(--radius-sm)]">
+                      <div className="text-[13px] font-semibold text-[var(--text-primary)]">
+                        <BdiCode>
+                          {plan.maxMonthlyInvoices >= 1000
+                            ? `${plan.maxMonthlyInvoices / 1000}K`
+                            : plan.maxMonthlyInvoices}
+                        </BdiCode>
+                      </div>
+                      <div className="text-[11px] text-[var(--text-secondary)]">فاتورة/شهر</div>
                     </div>
                   </div>
 
-                  {/* Feature Checklist */}
-                  <ul className="space-y-3 mb-7">
+                  <ul className="space-y-2 mb-6">
                     {info.featuresAr.map((feat, i) => (
-                      <li key={i} className="flex items-start gap-2.5 text-xs text-slate-300">
-                        <CheckCircle2
-                          className={`w-4 h-4 shrink-0 mt-0.5 ${
-                            info.highlighted ? "text-violet-400" : "text-emerald-400"
-                          }`}
+                      <li
+                        key={i}
+                        className="flex items-start gap-2 text-[13px] text-[var(--text-secondary)]"
+                      >
+                        <Check
+                          size={15}
+                          weight="bold"
+                          className="text-[var(--positive)] shrink-0 mt-0.5"
                         />
                         <span>{feat}</span>
                       </li>
@@ -524,16 +573,14 @@ export default function MokhalasaWebsitePage() {
                   </ul>
                 </div>
 
-                <Link
-                  href={`/signup?plan=${code}&cycle=${billingCycle}&trial=${isFree ? "0" : "1"}`}
-                  className={`w-full py-3.5 px-5 rounded-2xl text-xs font-black flex items-center justify-center gap-2 transition-all ${
-                    info.highlighted
-                      ? "bg-[#6C00FF] hover:bg-[#5B00D9] text-white shadow-lg shadow-[#6C00FF]/35"
-                      : "bg-slate-800 hover:bg-[#6C00FF] text-white border border-slate-700"
-                  }`}
-                >
-                  <span>{info.ctaAr}</span>
-                  <ArrowLeft className="w-4 h-4" />
+                <Link href={`/signup?plan=${code}&cycle=${billingCycle}&trial=${isFree ? "0" : "1"}`}>
+                  <Button
+                    variant={info.highlighted ? "primary" : "secondary"}
+                    className="w-full h-9"
+                  >
+                    <span>{info.ctaAr}</span>
+                    <ArrowLeft size={14} weight="regular" />
+                  </Button>
                 </Link>
               </div>
             );
@@ -541,38 +588,36 @@ export default function MokhalasaWebsitePage() {
         </div>
       </section>
 
-      {/* ============================================================ */}
-      {/* FAQ SECTION */}
-      {/* ============================================================ */}
-      <section id="faq" className="py-20 bg-slate-900/40 border-t border-slate-800/70">
-        <div className="max-w-3xl mx-auto px-4 sm:px-6">
-          <div className="text-center space-y-2 mb-10">
-            <h2 className="text-2xl sm:text-3xl font-black text-white">الأسئلة الشائعة</h2>
-            <p className="text-xs text-slate-400">إجابات سريعة حول التجربة المجانية والاشتراكات وعزل البيانات</p>
-          </div>
-
-          <div className="space-y-3">
+      {/* FAQ */}
+      <section id="faq" className="py-14 bg-[var(--bg-surface)] border-t border-[var(--border)]">
+        <div className="max-w-3xl mx-auto px-5">
+          <h2 className="text-[20px] font-bold text-[var(--text-primary)] mb-6">
+            الأسئلة الشائعة
+          </h2>
+          <div className="border border-[var(--border)] rounded-[var(--radius-md)] divide-y divide-[var(--border)] bg-[var(--bg-surface)]">
             {FAQS.map((item, idx) => {
               const isOpen = openFaq === idx;
               return (
-                <div
-                  key={idx}
-                  className="rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden"
-                >
+                <div key={idx}>
                   <button
                     type="button"
                     onClick={() => setOpenFaq(isOpen ? null : idx)}
-                    className="w-full px-5 py-4 flex items-center justify-between gap-4 text-right cursor-pointer"
+                    className="w-full px-4 py-3.5 flex items-center justify-between gap-4 text-start cursor-pointer hover:bg-[var(--bg-subtle)]"
                   >
-                    <span className="text-xs sm:text-sm font-bold text-white">{item.q}</span>
-                    <ChevronDown
-                      className={`w-4 h-4 text-slate-400 shrink-0 transition-transform ${
-                        isOpen ? "rotate-180 text-violet-400" : ""
-                      }`}
+                    <span className="text-[14px] font-medium text-[var(--text-primary)]">
+                      {item.q}
+                    </span>
+                    <CaretDown
+                      size={15}
+                      weight="regular"
+                      className={cn(
+                        "text-[var(--text-secondary)] shrink-0 transition-transform",
+                        isOpen && "rotate-180"
+                      )}
                     />
                   </button>
                   {isOpen && (
-                    <div className="px-5 pb-4 text-xs text-slate-400 leading-relaxed border-t border-slate-800/70 pt-3">
+                    <div className="px-4 pb-4 text-[13px] text-[var(--text-secondary)] leading-relaxed">
                       {item.a}
                     </div>
                   )}
@@ -583,50 +628,20 @@ export default function MokhalasaWebsitePage() {
         </div>
       </section>
 
-      {/* ============================================================ */}
-      {/* FINAL CTA BANNER & FOOTER */}
-      {/* ============================================================ */}
-      <section className="py-16 max-w-7xl mx-auto px-4 sm:px-6">
-        <div className="rounded-3xl bg-gradient-to-l from-[#051329] via-[#1A0847] to-[#6C00FF]/40 border border-[#6C00FF]/40 p-8 sm:p-12 flex flex-col lg:flex-row items-center justify-between gap-6">
-          <div className="space-y-2 text-center lg:text-right">
-            <h2 className="text-2xl sm:text-3xl font-black text-white">
-              جاهز لتنظيم حسابات ومخزون شركتك اليوم؟
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-300">
-              افتح حساب شركتك الآن، وسيتم تجهيز نظامك وقاعدة بياناتك المعزولة تلقائياً خلال ثوانٍ.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-3 shrink-0">
-            <Link
-              href="/signup?plan=professional&trial=1"
-              className="px-7 py-3.5 rounded-2xl bg-[#6C00FF] hover:bg-[#5B00D9] text-white font-black text-sm shadow-xl shadow-[#6C00FF]/35 flex items-center gap-2"
-            >
-              <span>ابدأ تجربتك المجانية 14 يوم</span>
-              <ArrowLeft className="w-4 h-4" />
-            </Link>
-            <Link
-              href="/login"
-              className="px-6 py-3.5 rounded-2xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-white font-bold text-sm"
-            >
-              لدي حساب بالفعل
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      <footer className="border-t border-slate-800/80 py-10 bg-slate-900/60">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+      {/* Footer */}
+      <footer className="border-t border-[var(--border)] py-8 bg-[var(--bg-app)]">
+        <div className="max-w-6xl mx-auto px-5 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <BrandLogo size="sm" />
-            <span className="text-xs text-slate-400">
-              مخالصة (Mokhalasa ERP) — المنظومة السحابية المتكاملة لإدارة الموارد والمحاسبة
+            <span className="text-[12px] text-[var(--text-secondary)]">
+              نظام المحاسبة وإدارة المخزون والمستودعات
             </span>
           </div>
-          <div className="flex items-center gap-5 text-xs text-slate-400">
-            <a href="#features" className="hover:text-white">المميزات</a>
-            <a href="#pricing" className="hover:text-white">الباقات</a>
-            <Link href="/signup" className="hover:text-white">إنشاء شركة</Link>
-            <Link href="/login" className="hover:text-white">تسجيل الدخول</Link>
+          <div className="flex items-center gap-5 text-[12px] text-[var(--text-secondary)]">
+            <a href="#modules" className="hover:text-[var(--text-primary)]">المنظومات</a>
+            <a href="#pricing" className="hover:text-[var(--text-primary)]">الباقات</a>
+            <Link href="/signup" className="hover:text-[var(--text-primary)]">إنشاء شركة</Link>
+            <Link href="/login" className="hover:text-[var(--text-primary)]">تسجيل الدخول</Link>
           </div>
         </div>
       </footer>

@@ -196,13 +196,13 @@ function KardexContent() {
   return (
     <div className="space-y-6">
       {/* Header Bar */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-slate-900 p-6 rounded-3xl border border-slate-800 shadow-sm print:hidden">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-[var(--bg-surface)] p-6 rounded-[var(--radius-md)] border border-[var(--border)] print:hidden">
         <div>
-          <h1 className="text-xl font-bold text-white flex items-center gap-2.5">
-            <FileSpreadsheet className="w-6 h-6 text-emerald-400" />
+          <h1 className="text-xl font-bold text-[var(--text-primary)] flex items-center gap-2.5">
+            <FileSpreadsheet className="w-6 h-6 text-[var(--positive)]" />
             <span>{isAr ? "كارت الصنف وحركة المخزون (Kardex)" : "Stock Card & Kardex Ledger"}</span>
           </h1>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-[var(--text-secondary)] mt-1">
             {isAr
               ? "سجل تتبعي تفصيلي معتمد يبدأ بالرصيد الافتتاحي ويوثق أطراف المعاملات وإجمالي الرصيد التراكمي"
               : "Comprehensive inventory audit trail starting with opening stock, partner tracking, and running balances"}
@@ -212,7 +212,7 @@ function KardexContent() {
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             onClick={handleExportExcel}
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-emerald-400 text-xs font-bold rounded-xl border border-slate-700 transition-colors shadow-sm"
+            className="flex items-center gap-1.5 px-3.5 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--positive)] text-xs font-bold rounded-[var(--radius-sm)] border border-[var(--border-strong)] transition-colors"
           >
             <Download className="w-4 h-4" />
             <span>{isAr ? "تصدير Excel (CSV)" : "Export CSV"}</span>
@@ -220,7 +220,7 @@ function KardexContent() {
 
           <button
             onClick={() => window.print()}
-            className="flex items-center gap-1.5 px-4 py-2 bg-gradient-to-r from-emerald-600 to-teal-500 hover:opacity-95 text-white text-xs font-bold rounded-xl shadow-lg shadow-emerald-950/60 transition-all"
+            className="flex items-center gap-1.5 px-4 py-2 bg-[var(--brand)] hover:opacity-95 text-[var(--brand-on)] text-xs font-bold rounded-[var(--radius-sm)] transition-all"
           >
             <Printer className="w-4 h-4" />
             <span>{isAr ? "طباعة كارت الصنف (PDF)" : "Print Kardex"}</span>
@@ -229,15 +229,15 @@ function KardexContent() {
       </div>
 
       {/* Filter Toolbar */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-slate-900/80 p-4 rounded-2xl border border-slate-800 print:hidden">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-[var(--bg-surface)] p-4 rounded-[var(--radius-md)] border border-[var(--border)] print:hidden">
         <div>
-          <label className="block text-[11px] font-bold text-slate-400 mb-1">
+          <label className="block text-[11px] font-bold text-[var(--text-secondary)] mb-1">
             {isAr ? "اختر المنتج:" : "Select Product:"}
           </label>
           <select
             value={selectedProductId}
             onChange={(e) => setSelectedProductId(e.target.value)}
-            className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 font-bold"
+            className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)] font-bold"
           >
             {products.map(p => (
               <option key={p.id} value={p.id}>
@@ -248,13 +248,13 @@ function KardexContent() {
         </div>
 
         <div>
-          <label className="block text-[11px] font-bold text-slate-400 mb-1">
+          <label className="block text-[11px] font-bold text-[var(--text-secondary)] mb-1">
             {isAr ? "المستودع:" : "Warehouse:"}
           </label>
           <select
             value={selectedWarehouseId}
             onChange={(e) => setSelectedWarehouseId(e.target.value)}
-            className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 font-semibold"
+            className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)] font-semibold"
           >
             <option value="all">{isAr ? "جميع المستودعات (إجمالي)" : "All Warehouses (Consolidated)"}</option>
             {warehouses.map(w => (
@@ -264,41 +264,41 @@ function KardexContent() {
         </div>
 
         <div>
-          <label className="block text-[11px] font-bold text-slate-400 mb-1">
+          <label className="block text-[11px] font-bold text-[var(--text-secondary)] mb-1">
             {isAr ? "من تاريخ:" : "Date From:"}
           </label>
           <input
             type="date"
             value={dateFrom}
             onChange={(e) => setDateFrom(e.target.value)}
-            className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-emerald-500"
+            className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-xs text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--brand)]"
           />
         </div>
 
         <div>
-          <label className="block text-[11px] font-bold text-slate-400 mb-1">
+          <label className="block text-[11px] font-bold text-[var(--text-secondary)] mb-1">
             {isAr ? "إلى تاريخ:" : "Date To:"}
           </label>
           <input
             type="date"
             value={dateTo}
             onChange={(e) => setDateTo(e.target.value)}
-            className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-emerald-500"
+            className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-xs text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--brand)]"
           />
         </div>
       </div>
 
       {/* Printable Document Header (Visible only when printing) */}
-      <div className="hidden print:block border-b-2 border-slate-900 pb-4 mb-4 text-black font-sans">
+      <div className="hidden print:block border-b-2 border-[var(--border)] pb-4 mb-4 text-black font-sans">
         <div className="flex justify-between items-start">
           <div>
             <h2 className="text-xl font-black">{organization.nameAr}</h2>
-            <div className="text-xs text-slate-600 mt-0.5">{organization.nameEn}</div>
+            <div className="text-xs text-[var(--text-secondary)] mt-0.5">{organization.nameEn}</div>
             <div className="text-xs mt-1">الرقم الضريبي: <b>{organization.taxNumber}</b> | س.ت: <b>{organization.commercialRegister || "---"}</b></div>
-            <div className="text-xs text-slate-600">{organization.address}</div>
+            <div className="text-xs text-[var(--text-secondary)]">{organization.address}</div>
           </div>
           <div className="text-left text-xs space-y-0.5">
-            <div className="text-sm font-bold text-emerald-800">كارت حركة الصنف (Kardex Report)</div>
+            <div className="text-sm font-bold text-[var(--positive)]">كارت حركة الصنف (Kardex Report)</div>
             <div>المستودع: <b>{selectedWarehouseId === "all" ? "جميع المستودعات" : warehouses.find(w => w.id === selectedWarehouseId)?.nameAr}</b></div>
             <div>تاريخ التقرير: <b>{new Date().toISOString().replace("T", " ").substring(0, 19)}</b></div>
             <div>المطبوع بواسطة: <b>{currentUser.name}</b></div>
@@ -308,11 +308,11 @@ function KardexContent() {
 
       {/* Selected Product Card */}
       {selectedProduct && (
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-sm">
+        <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] p-5">
           <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
             <div className="flex items-center gap-4">
               {/* Product Image */}
-              <div className="w-16 h-16 rounded-2xl bg-slate-950 border border-slate-800 flex items-center justify-center overflow-hidden shrink-0 shadow-inner">
+              <div className="w-16 h-16 rounded-[var(--radius-md)] bg-[var(--bg-subtle)] border border-[var(--border)] flex items-center justify-center overflow-hidden shrink-0 shadow-inner">
                 {selectedProduct.imageUrl ? (
                   <img
                     src={selectedProduct.imageUrl}
@@ -320,46 +320,46 @@ function KardexContent() {
                     className="w-full h-full object-cover"
                   />
                 ) : (
-                  <Package className="w-8 h-8 text-slate-600" />
+                  <Package className="w-8 h-8 text-[var(--text-secondary)]" />
                 )}
               </div>
 
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="font-mono font-bold text-xs bg-slate-950 text-emerald-400 px-2 py-0.5 rounded-lg border border-slate-800">
+                  <span className="font-mono font-bold text-xs bg-[var(--bg-subtle)] text-[var(--positive)] px-2 py-0.5 rounded-lg border border-[var(--border)]">
                     {selectedProduct.sku}
                   </span>
-                  <span className="text-slate-400 font-mono text-xs">{selectedProduct.barcode}</span>
+                  <span className="text-[var(--text-secondary)] font-mono text-xs">{selectedProduct.barcode}</span>
                 </div>
-                <h2 className="text-base font-bold text-white mt-1">
+                <h2 className="text-base font-bold text-[var(--text-primary)] mt-1">
                   {isAr ? selectedProduct.nameAr : selectedProduct.nameEn}
                 </h2>
-                <div className="text-xs text-slate-400 mt-0.5">
+                <div className="text-xs text-[var(--text-secondary)] mt-0.5">
                   {isAr ? "سعر البيع: " : "Selling Price: "}
-                  <b className="text-white font-mono">{formatCurrency(selectedProduct.sellingPrice, organization.currency, locale)}</b>
+                  <b className="text-[var(--text-primary)] font-mono">{formatCurrency(selectedProduct.sellingPrice, organization.currency, locale)}</b>
                 </div>
               </div>
             </div>
 
             {/* Quick Metrics */}
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 w-full md:w-auto">
-              <div className="bg-slate-950/80 border border-slate-800/80 p-3 rounded-2xl min-w-[130px]">
-                <span className="text-[11px] text-slate-400 font-medium block">{isAr ? "سعر التكلفة" : "Unit Cost"}</span>
-                <span className="text-sm font-black font-mono text-white mt-0.5 block">
+              <div className="bg-[var(--bg-subtle)] border border-[var(--border)] p-3 rounded-[var(--radius-md)] min-w-[130px]">
+                <span className="text-[11px] text-[var(--text-secondary)] font-medium block">{isAr ? "سعر التكلفة" : "Unit Cost"}</span>
+                <span className="text-sm font-black font-mono text-[var(--text-primary)] mt-0.5 block">
                   {formatCurrency(selectedProduct.costPrice, organization.currency, locale)}
                 </span>
               </div>
 
-              <div className="bg-slate-950/80 border border-slate-800/80 p-3 rounded-2xl min-w-[130px]">
-                <span className="text-[11px] text-slate-400 font-medium block">{isAr ? "الرصيد الفعلي الحالي" : "Actual Stock"}</span>
-                <span className="text-sm font-black font-mono text-emerald-400 mt-0.5 block">
+              <div className="bg-[var(--bg-subtle)] border border-[var(--border)] p-3 rounded-[var(--radius-md)] min-w-[130px]">
+                <span className="text-[11px] text-[var(--text-secondary)] font-medium block">{isAr ? "الرصيد الفعلي الحالي" : "Actual Stock"}</span>
+                <span className="text-sm font-black font-mono text-[var(--positive)] mt-0.5 block">
                   {currentTotalStock} {isAr ? "قطعة" : "pcs"}
                 </span>
               </div>
 
-              <div className="bg-slate-950/80 border border-slate-800/80 p-3 rounded-2xl min-w-[130px] col-span-2 sm:col-span-1">
-                <span className="text-[11px] text-slate-400 font-medium block">{isAr ? "قيمة المخزون بالتكلفة" : "Valuation Value"}</span>
-                <span className="text-sm font-black font-mono text-sky-400 mt-0.5 block">
+              <div className="bg-[var(--bg-subtle)] border border-[var(--border)] p-3 rounded-[var(--radius-md)] min-w-[130px] col-span-2 sm:col-span-1">
+                <span className="text-[11px] text-[var(--text-secondary)] font-medium block">{isAr ? "قيمة المخزون بالتكلفة" : "Valuation Value"}</span>
+                <span className="text-sm font-black font-mono text-[var(--brand)] mt-0.5 block">
                   {formatCurrency(currentValuation, organization.currency, locale)}
                 </span>
               </div>
@@ -369,92 +369,92 @@ function KardexContent() {
       )}
 
       {/* Kardex Ledger Table */}
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-sm">
+      <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-right border-collapse print:text-black">
             <thead>
-              <tr className="bg-slate-800/80 text-slate-400 font-bold border-b border-slate-700 print:bg-slate-200 print:text-black">
+              <tr className="bg-[var(--bg-subtle)] text-[var(--text-secondary)] font-bold border-b border-[var(--border-strong)] print:bg-[var(--bg-subtle)] print:text-black">
                 <th className="p-3.5 rounded-r-lg">{isAr ? "التاريخ" : "Date"}</th>
                 <th className="p-3.5">{isAr ? "نوع الحركة" : "Movement Type"}</th>
                 <th className="p-3.5 font-mono">{isAr ? "رقم المرجع" : "Ref Number"}</th>
                 <th className="p-3.5">{isAr ? "الطرف (العميل / المورد / المصدر)" : "Party / Partner"}</th>
                 <th className="p-3.5">{isAr ? "المستودع" : "Warehouse"}</th>
-                <th className="p-3.5 text-center text-emerald-400 print:text-black">{isAr ? "الوارد (In)" : "In Qty"}</th>
-                <th className="p-3.5 text-center text-rose-400 print:text-black">{isAr ? "المنصرف (Out)" : "Out Qty"}</th>
+                <th className="p-3.5 text-center text-[var(--positive)] print:text-black">{isAr ? "الوارد (In)" : "In Qty"}</th>
+                <th className="p-3.5 text-center text-[var(--negative)] print:text-black">{isAr ? "المنصرف (Out)" : "Out Qty"}</th>
                 <th className="p-3.5 text-center font-mono">{isAr ? "تكلفة الوحدة" : "Unit Cost"}</th>
                 <th className="p-3.5 text-center font-mono">{isAr ? "إجمالي الحركة" : "Total Cost"}</th>
-                <th className="p-3.5 text-center font-mono text-emerald-400 print:text-black">{isAr ? "الرصيد التراكمي" : "Running Balance"}</th>
+                <th className="p-3.5 text-center font-mono text-[var(--positive)] print:text-black">{isAr ? "الرصيد التراكمي" : "Running Balance"}</th>
                 <th className="p-3.5 rounded-l-lg text-center print:hidden">{isAr ? "إجراءات" : "Actions"}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/60 font-mono print:divide-slate-300">
+            <tbody className="divide-y divide-[var(--border)] font-mono print:divide-[var(--border)]">
               {kardexRecords.length === 0 ? (
                 <tr>
-                  <td colSpan={11} className="p-10 text-center text-slate-500 font-sans">
+                  <td colSpan={11} className="p-10 text-center text-[var(--text-secondary)] font-sans">
                     {isAr ? "لا توجد حركات مسجلة لهذا الصنف بالفترة والمستودع المحددين" : "No movements found for this selection"}
                   </td>
                 </tr>
               ) : (
                 kardexRecords.map((r, idx) => (
-                  <tr key={idx} className="hover:bg-slate-800/30 transition-colors print:hover:bg-transparent">
-                    <td className="p-3.5 text-slate-300 font-sans print:text-black">{formatDate(r.date, locale)}</td>
+                  <tr key={idx} className="hover:bg-[var(--bg-subtle)] transition-colors print:hover:bg-transparent">
+                    <td className="p-3.5 text-[var(--text-primary)] font-sans print:text-black">{formatDate(r.date, locale)}</td>
                     <td className="p-3.5 font-sans font-bold">
                       {r.movementType === "opening_balance" && (
-                        <span className="px-2 py-0.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[11px]">
+                        <span className="px-2 py-0.5 rounded-lg bg-[var(--positive-subtle)] text-[var(--positive)] border border-[var(--border-strong)] text-[11px]">
                           {isAr ? "رصيد افتتاحي" : "Opening Balance"}
                         </span>
                       )}
                       {r.movementType === "purchase_receipt" && (
-                        <span className="px-2 py-0.5 rounded-lg bg-sky-500/10 text-sky-400 border border-sky-500/20 text-[11px]">
+                        <span className="px-2 py-0.5 rounded-lg bg-[var(--brand-subtle)] text-[var(--brand)] border border-[var(--border-strong)] text-[11px]">
                           {isAr ? "توريد مشتريات" : "Purchase Receipt"}
                         </span>
                       )}
                       {r.movementType === "sales_issue" && (
-                        <span className="px-2 py-0.5 rounded-lg bg-rose-500/10 text-rose-400 border border-rose-500/20 text-[11px]">
+                        <span className="px-2 py-0.5 rounded-lg bg-[var(--negative-subtle)] text-[var(--negative)] border border-[var(--negative)] text-[11px]">
                           {isAr ? "صرف مبيعات" : "Sales Issue"}
                         </span>
                       )}
                       {r.movementType === "sales_return" && (
-                        <span className="px-2 py-0.5 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/20 text-[11px]">
+                        <span className="px-2 py-0.5 rounded-lg bg-[var(--warning-subtle)] text-[var(--warning)] border border-[var(--warning)] text-[11px]">
                           {isAr ? "مرتجع مبيعات" : "Sales Return"}
                         </span>
                       )}
                       {r.movementType === "purchase_return" && (
-                        <span className="px-2 py-0.5 rounded-lg bg-purple-500/10 text-purple-400 border border-purple-500/20 text-[11px]">
+                        <span className="px-2 py-0.5 rounded-lg bg-[var(--brand-subtle)] text-[var(--brand)] border border-[var(--border-strong)] text-[11px]">
                           {isAr ? "مرتجع مشتريات" : "Purchase Return"}
                         </span>
                       )}
                       {(r.movementType === "transfer_in" || r.movementType === "transfer_out") && (
-                        <span className="px-2 py-0.5 rounded-lg bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 text-[11px]">
+                        <span className="px-2 py-0.5 rounded-lg bg-[var(--brand-subtle)] text-[var(--brand)] border border-[var(--border-strong)] text-[11px]">
                           {isAr ? "تحويل مستودعي" : "Transfer"}
                         </span>
                       )}
                       {r.movementType === "adjustment" && (
-                        <span className="px-2 py-0.5 rounded-lg bg-teal-500/10 text-teal-400 border border-teal-500/20 text-[11px]">
+                        <span className="px-2 py-0.5 rounded-lg bg-[var(--positive-subtle)] text-[var(--positive)] border border-[var(--border-strong)] text-[11px]">
                           {isAr ? "تسوية جردية" : "Adjustment"}
                         </span>
                       )}
                     </td>
-                    <td className="p-3.5 text-slate-300 font-bold print:text-black">{r.referenceNumber}</td>
-                    <td className="p-3.5 font-sans font-semibold text-white print:text-black">
+                    <td className="p-3.5 text-[var(--text-primary)] font-bold print:text-black">{r.referenceNumber}</td>
+                    <td className="p-3.5 font-sans font-semibold text-[var(--text-primary)] print:text-black">
                       {r.partnerName || "---"}
                     </td>
-                    <td className="p-3.5 font-sans text-slate-400 print:text-black">
+                    <td className="p-3.5 font-sans text-[var(--text-secondary)] print:text-black">
                       {r.warehouseName || "---"}
                     </td>
-                    <td className="p-3.5 text-center font-bold text-emerald-400 print:text-black">
+                    <td className="p-3.5 text-center font-bold text-[var(--positive)] print:text-black">
                       {r.inQuantity > 0 ? ("+" + r.inQuantity) : "-"}
                     </td>
-                    <td className="p-3.5 text-center font-bold text-rose-400 print:text-black">
+                    <td className="p-3.5 text-center font-bold text-[var(--negative)] print:text-black">
                       {r.outQuantity > 0 ? ("-" + r.outQuantity) : "-"}
                     </td>
-                    <td className="p-3.5 text-center text-slate-300 print:text-black">
+                    <td className="p-3.5 text-center text-[var(--text-primary)] print:text-black">
                       {formatCurrency(r.unitCost, organization.currency, locale)}
                     </td>
-                    <td className="p-3.5 text-center text-slate-300 print:text-black">
+                    <td className="p-3.5 text-center text-[var(--text-primary)] print:text-black">
                       {formatCurrency(r.totalCost, organization.currency, locale)}
                     </td>
-                    <td className="p-3.5 text-center font-black text-white bg-slate-950/50 print:bg-transparent print:text-black">
+                    <td className="p-3.5 text-center font-black text-[var(--text-primary)] bg-[var(--bg-subtle)] print:bg-transparent print:text-black">
                       {r.runningBalance}
                     </td>
                     <td className="p-3.5 text-center print:hidden">
@@ -462,7 +462,7 @@ function KardexContent() {
                         <button
                           onClick={() => setViewRecord(r)}
                           title={isAr ? "عرض تفاصيل الحركة" : "View Transaction"}
-                          className="p-1 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors"
+                          className="p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] rounded-lg transition-colors"
                         >
                           <Eye className="w-3.5 h-3.5" />
                         </button>
@@ -471,14 +471,14 @@ function KardexContent() {
                             <button
                               onClick={() => handleOpenEdit(r)}
                               title={isAr ? "تعديل الحركة" : "Edit Transaction"}
-                              className="p-1 text-slate-400 hover:text-emerald-400 hover:bg-slate-800 rounded-lg transition-colors"
+                              className="p-1 text-[var(--text-secondary)] hover:text-[var(--positive)] hover:bg-[var(--bg-subtle)] rounded-lg transition-colors"
                             >
                               <Edit className="w-3.5 h-3.5" />
                             </button>
                             <button
                               onClick={() => setDeleteTargetId(r.movementId || null)}
                               title={isAr ? "حذف الحركة" : "Delete Transaction"}
-                              className="p-1 text-slate-400 hover:text-rose-400 hover:bg-slate-800 rounded-lg transition-colors"
+                              className="p-1 text-[var(--text-secondary)] hover:text-[var(--negative)] hover:bg-[var(--bg-subtle)] rounded-lg transition-colors"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -492,20 +492,20 @@ function KardexContent() {
             </tbody>
             {kardexRecords.length > 0 && (
               <tfoot>
-                <tr className="bg-slate-950 text-white font-bold border-t border-slate-700 font-mono print:bg-slate-200 print:text-black">
+                <tr className="bg-[var(--bg-subtle)] text-[var(--text-primary)] font-bold border-t border-[var(--border-strong)] font-mono print:bg-[var(--bg-subtle)] print:text-black">
                   <td colSpan={5} className="p-3.5 font-sans">
                     {isAr ? "الإجمالي الكلي للحركات المعروضة:" : "Totals:"}
                   </td>
-                  <td className="p-3.5 text-center text-emerald-400 print:text-black font-bold">
+                  <td className="p-3.5 text-center text-[var(--positive)] print:text-black font-bold">
                     +{kardexRecords.reduce((sum, r) => sum + r.inQuantity, 0)}
                   </td>
-                  <td className="p-3.5 text-center text-rose-400 print:text-black font-bold">
+                  <td className="p-3.5 text-center text-[var(--negative)] print:text-black font-bold">
                     -{kardexRecords.reduce((sum, r) => sum + r.outQuantity, 0)}
                   </td>
-                  <td colSpan={2} className="p-3.5 text-center text-slate-400 print:text-black">
+                  <td colSpan={2} className="p-3.5 text-center text-[var(--text-secondary)] print:text-black">
                     {formatCurrency(kardexRecords.reduce((sum, r) => sum + r.totalCost, 0), organization.currency, locale)}
                   </td>
-                  <td className="p-3.5 text-center text-emerald-400 font-black text-sm print:text-black">
+                  <td className="p-3.5 text-center text-[var(--positive)] font-black text-sm print:text-black">
                     {kardexRecords[kardexRecords.length - 1]?.runningBalance || 0}
                   </td>
                   <td className="print:hidden"></td>
@@ -525,54 +525,54 @@ function KardexContent() {
       >
         {viewRecord && (
           <div className="space-y-4 text-xs">
-            <div className="grid grid-cols-2 gap-3 bg-slate-950 p-4 rounded-2xl border border-slate-800">
+            <div className="grid grid-cols-2 gap-3 bg-[var(--bg-subtle)] p-4 rounded-[var(--radius-md)] border border-[var(--border)]">
               <div>
-                <span className="text-slate-400 block text-[11px]">{isAr ? "نوع الحركة:" : "Movement Type:"}</span>
-                <span className="font-bold text-white text-sm mt-0.5 block">{viewRecord.movementType}</span>
+                <span className="text-[var(--text-secondary)] block text-[11px]">{isAr ? "نوع الحركة:" : "Movement Type:"}</span>
+                <span className="font-bold text-[var(--text-primary)] text-sm mt-0.5 block">{viewRecord.movementType}</span>
               </div>
               <div>
-                <span className="text-slate-400 block text-[11px]">{isAr ? "رقم المرجع / الفاتورة:" : "Reference Number:"}</span>
-                <span className="font-mono font-bold text-emerald-400 text-sm mt-0.5 block">{viewRecord.referenceNumber}</span>
+                <span className="text-[var(--text-secondary)] block text-[11px]">{isAr ? "رقم المرجع / الفاتورة:" : "Reference Number:"}</span>
+                <span className="font-mono font-bold text-[var(--positive)] text-sm mt-0.5 block">{viewRecord.referenceNumber}</span>
               </div>
               <div>
-                <span className="text-slate-400 block text-[11px]">{isAr ? "التاريخ:" : "Date:"}</span>
-                <span className="font-mono text-white mt-0.5 block">{formatDate(viewRecord.date, locale)}</span>
+                <span className="text-[var(--text-secondary)] block text-[11px]">{isAr ? "التاريخ:" : "Date:"}</span>
+                <span className="font-mono text-[var(--text-primary)] mt-0.5 block">{formatDate(viewRecord.date, locale)}</span>
               </div>
               <div>
-                <span className="text-slate-400 block text-[11px]">{isAr ? "المستودع:" : "Warehouse:"}</span>
-                <span className="font-semibold text-white mt-0.5 block">{viewRecord.warehouseName || "---"}</span>
+                <span className="text-[var(--text-secondary)] block text-[11px]">{isAr ? "المستودع:" : "Warehouse:"}</span>
+                <span className="font-semibold text-[var(--text-primary)] mt-0.5 block">{viewRecord.warehouseName || "---"}</span>
               </div>
               <div className="col-span-2">
-                <span className="text-slate-400 block text-[11px]">{isAr ? "الطرف / العميل / المورد:" : "Party / Partner:"}</span>
-                <span className="font-bold text-white text-sm mt-0.5 block">{viewRecord.partnerName || "---"}</span>
+                <span className="text-[var(--text-secondary)] block text-[11px]">{isAr ? "الطرف / العميل / المورد:" : "Party / Partner:"}</span>
+                <span className="font-bold text-[var(--text-primary)] text-sm mt-0.5 block">{viewRecord.partnerName || "---"}</span>
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-3 bg-slate-950 p-4 rounded-2xl border border-slate-800">
+            <div className="grid grid-cols-3 gap-3 bg-[var(--bg-subtle)] p-4 rounded-[var(--radius-md)] border border-[var(--border)]">
               <div>
-                <span className="text-slate-400 block text-[11px]">{isAr ? "الكمية:" : "Quantity:"}</span>
-                <span className={"font-mono font-bold text-sm mt-0.5 block " + (viewRecord.inQuantity > 0 ? "text-emerald-400" : "text-rose-400")}>
+                <span className="text-[var(--text-secondary)] block text-[11px]">{isAr ? "الكمية:" : "Quantity:"}</span>
+                <span className={"font-mono font-bold text-sm mt-0.5 block " + (viewRecord.inQuantity > 0 ? "text-[var(--positive)]" : "text-[var(--negative)]")}>
                   {viewRecord.inQuantity > 0 ? `+${viewRecord.inQuantity}` : `-${viewRecord.outQuantity}`}
                 </span>
               </div>
               <div>
-                <span className="text-slate-400 block text-[11px]">{isAr ? "تكلفة الوحدة:" : "Unit Cost:"}</span>
-                <span className="font-mono font-bold text-white text-sm mt-0.5 block">
+                <span className="text-[var(--text-secondary)] block text-[11px]">{isAr ? "تكلفة الوحدة:" : "Unit Cost:"}</span>
+                <span className="font-mono font-bold text-[var(--text-primary)] text-sm mt-0.5 block">
                   {formatCurrency(viewRecord.unitCost, organization.currency, locale)}
                 </span>
               </div>
               <div>
-                <span className="text-slate-400 block text-[11px]">{isAr ? "إجمالي التكلفة:" : "Total Cost:"}</span>
-                <span className="font-mono font-bold text-white text-sm mt-0.5 block">
+                <span className="text-[var(--text-secondary)] block text-[11px]">{isAr ? "إجمالي التكلفة:" : "Total Cost:"}</span>
+                <span className="font-mono font-bold text-[var(--text-primary)] text-sm mt-0.5 block">
                   {formatCurrency(viewRecord.totalCost, organization.currency, locale)}
                 </span>
               </div>
             </div>
 
             {viewRecord.notes && (
-              <div className="bg-slate-950 p-3 rounded-xl border border-slate-800">
-                <span className="text-slate-400 block text-[11px]">{isAr ? "ملاحظات وبيان الحركة:" : "Notes:"}</span>
-                <span className="text-slate-200 mt-1 block font-sans">{viewRecord.notes}</span>
+              <div className="bg-[var(--bg-subtle)] p-3 rounded-[var(--radius-sm)] border border-[var(--border)]">
+                <span className="text-[var(--text-secondary)] block text-[11px]">{isAr ? "ملاحظات وبيان الحركة:" : "Notes:"}</span>
+                <span className="text-[var(--text-primary)] mt-1 block font-sans">{viewRecord.notes}</span>
               </div>
             )}
 
@@ -580,7 +580,7 @@ function KardexContent() {
               <button
                 type="button"
                 onClick={() => setViewRecord(null)}
-                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl font-bold"
+                className="px-4 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] rounded-[var(--radius-sm)] font-bold"
               >
                 {isAr ? "إغلاق" : "Close"}
               </button>
@@ -599,12 +599,12 @@ function KardexContent() {
         {editRecord && (
           <form onSubmit={handleSaveEdit} className="space-y-4 text-xs">
             {formError && (
-              <div className="p-3 bg-rose-500/20 border border-rose-500/40 rounded-xl text-rose-300 flex items-center gap-2">
+              <div className="p-3 bg-[var(--negative-subtle)] border border-[var(--negative)] rounded-[var(--radius-sm)] text-[var(--negative)] flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 flex-shrink-0" />
                 <span>{formError}</span>
               </div>
             )}
-            <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-2xl flex items-center gap-2 text-amber-400">
+            <div className="p-3 bg-[var(--warning-subtle)] border border-[var(--warning)] rounded-[var(--radius-md)] flex items-center gap-2 text-[var(--warning)]">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>
                 {isAr
@@ -615,22 +615,22 @@ function KardexContent() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-slate-400 font-semibold mb-1">{isAr ? "التاريخ *" : "Date *"}</label>
+                <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "التاريخ *" : "Date *"}</label>
                 <input
                   type="date"
                   required
                   value={editDate}
                   onChange={(e) => setEditDate(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                  className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono"
                 />
               </div>
 
               <div>
-                <label className="block text-slate-400 font-semibold mb-1">{isAr ? "المستودع *" : "Warehouse *"}</label>
+                <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "المستودع *" : "Warehouse *"}</label>
                 <select
                   value={editWarehouseId}
                   onChange={(e) => setEditWarehouseId(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                  className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)]"
                 >
                   {warehouses.map(w => (
                     <option key={w.id} value={w.id}>{w.nameAr} ({w.code})</option>
@@ -639,19 +639,19 @@ function KardexContent() {
               </div>
 
               <div>
-                <label className="block text-slate-400 font-semibold mb-1">{isAr ? "الكمية *" : "Quantity *"}</label>
+                <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "الكمية *" : "Quantity *"}</label>
                 <input
                   type="number"
                   required
                   min="1"
                   value={editQuantity}
                   onChange={(e) => setEditQuantity(parseInt(e.target.value) || 0)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono font-bold"
+                  className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono font-bold"
                 />
               </div>
 
               <div>
-                <label className="block text-slate-400 font-semibold mb-1">{isAr ? "تكلفة الوحدة *" : "Unit Cost *"}</label>
+                <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "تكلفة الوحدة *" : "Unit Cost *"}</label>
                 <input
                   type="number"
                   required
@@ -659,44 +659,44 @@ function KardexContent() {
                   step="any"
                   value={editUnitCost}
                   onChange={(e) => setEditUnitCost(parseFloat(e.target.value) || 0)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono font-bold"
+                  className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono font-bold"
                 />
               </div>
 
               <div className="col-span-2">
-                <label className="block text-slate-400 font-semibold mb-1">{isAr ? "اسم الطرف / العميل / المورد" : "Party Name"}</label>
+                <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "اسم الطرف / العميل / المورد" : "Party Name"}</label>
                 <input
                   type="text"
                   value={editPartnerName}
                   onChange={(e) => setEditPartnerName(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                  className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)]"
                 />
               </div>
 
               <div className="col-span-2">
-                <label className="block text-slate-400 font-semibold mb-1">{isAr ? "ملاحظات وبيان التعديل" : "Notes"}</label>
+                <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "ملاحظات وبيان التعديل" : "Notes"}</label>
                 <input
                   type="text"
                   value={editNotes}
                   onChange={(e) => setEditNotes(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                  className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)]"
                 />
               </div>
             </div>
 
-            <div className="flex justify-end gap-3 pt-3 border-t border-slate-800">
+            <div className="flex justify-end gap-3 pt-3 border-t border-[var(--border)]">
               <button
                 type="button"
                 disabled={isSubmitting}
                 onClick={() => setEditRecord(null)}
-                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl font-bold disabled:opacity-50 cursor-pointer"
+                className="px-4 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] rounded-[var(--radius-sm)] font-bold disabled:opacity-50 cursor-pointer"
               >
                 {isAr ? "إلغاء" : "Cancel"}
               </button>
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="flex items-center gap-2 px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold shadow-lg disabled:opacity-50 cursor-pointer"
+                className="flex items-center gap-2 px-5 py-2 bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-[var(--brand-on)] rounded-[var(--radius-sm)] font-bold disabled:opacity-50 cursor-pointer"
               >
                 {isSubmitting ? (
                   <>
@@ -720,18 +720,18 @@ function KardexContent() {
         maxWidth="sm"
       >
         <div className="space-y-4 text-xs">
-          <p className="text-slate-300">
+          <p className="text-[var(--text-primary)]">
             {isAr
               ? "هل أنت متأكد من رغبتك في حذف هذه الحركة؟ سيتم عكس تأثير الكمية على رصيد المستودع الحالي وتحديث سجل كارت الصنف."
               : "Are you sure you want to delete this movement? The stock impact will be reversed."}
           </p>
 
-          <div className="flex justify-end gap-3 pt-2 border-t border-slate-800">
+          <div className="flex justify-end gap-3 pt-2 border-t border-[var(--border)]">
             <button
               type="button"
               disabled={isSubmitting}
               onClick={() => setDeleteTargetId(null)}
-              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl font-bold disabled:opacity-50 cursor-pointer"
+              className="px-4 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] rounded-[var(--radius-sm)] font-bold disabled:opacity-50 cursor-pointer"
             >
               {isAr ? "تراجع" : "Cancel"}
             </button>
@@ -739,7 +739,7 @@ function KardexContent() {
               type="button"
               disabled={isSubmitting}
               onClick={handleConfirmDelete}
-              className="flex items-center gap-2 px-5 py-2 bg-rose-600 hover:bg-rose-500 text-white rounded-xl font-bold shadow-lg disabled:opacity-50 cursor-pointer"
+              className="flex items-center gap-2 px-5 py-2 bg-[var(--negative)] hover:opacity-90 text-[var(--brand-on)] rounded-[var(--radius-sm)] font-bold disabled:opacity-50 cursor-pointer"
             >
               {isSubmitting ? (
                 <>

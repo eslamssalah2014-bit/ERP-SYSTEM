@@ -7,17 +7,17 @@ import { cn } from "@/lib/utils";
 
 export interface ConfirmSummaryRow {
   label: string;
-  value: string;
+  value: React.ReactNode;
   mono?: boolean;
   tone?: "default" | "success" | "danger" | "warning" | "brand";
 }
 
 const VALUE_TONE_CLASSES = {
-  default: "text-[var(--fg-primary)]",
-  success: "text-[var(--semantic-success)]",
-  danger: "text-[var(--semantic-danger)]",
-  warning: "text-[var(--semantic-warning)]",
-  brand: "text-[var(--accent)]",
+  default: "text-[var(--text-primary)]",
+  success: "text-[var(--positive)]",
+  danger: "text-[var(--negative)]",
+  warning: "text-[var(--warning)]",
+  brand: "text-[var(--brand)]",
 };
 
 export function ConfirmDialog({
@@ -49,19 +49,17 @@ export function ConfirmDialog({
     <Modal isOpen={isOpen} onClose={() => !loading && onClose()} title={title} maxWidth="md">
       <div className="space-y-4">
         {description && (
-          <p className="text-[13px] text-[var(--fg-secondary)] leading-relaxed">
-            {description}
-          </p>
+          <p className="text-[13px] text-[var(--text-secondary)] leading-relaxed">{description}</p>
         )}
 
         {summaryRows && summaryRows.length > 0 && (
-          <div className="border border-[var(--border-hairline)] rounded-[var(--radius-md)] bg-[var(--bg-subtle)] divide-y divide-[var(--border-hairline)]">
+          <div className="border border-[var(--border)] rounded-[var(--radius-md)] bg-[var(--bg-subtle)] divide-y divide-[var(--border)]">
             {summaryRows.map((row, idx) => (
               <div
                 key={idx}
                 className="flex items-center justify-between gap-4 px-3 py-2 text-[13px]"
               >
-                <span className="text-[var(--fg-secondary)]">{row.label}</span>
+                <span className="text-[var(--text-secondary)]">{row.label}</span>
                 <span
                   className={cn(
                     "font-semibold",
@@ -79,17 +77,17 @@ export function ConfirmDialog({
         {warningNote && (
           <div
             className={cn(
-              "px-3 py-2 rounded-[var(--radius-sm)] border text-[12px] leading-relaxed",
+              "px-3 py-2 rounded-[var(--radius-sm)] text-[12px] leading-relaxed",
               danger
-                ? "bg-[var(--semantic-danger-bg)] border-[var(--semantic-danger-border)] text-[var(--semantic-danger)]"
-                : "bg-[var(--semantic-warning-bg)] border-[var(--semantic-warning-border)] text-[var(--semantic-warning)]"
+                ? "bg-[var(--negative-subtle)] text-[var(--negative)]"
+                : "bg-[var(--warning-subtle)] text-[var(--warning)]"
             )}
           >
             {warningNote}
           </div>
         )}
 
-        <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--border-hairline)]">
+        <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--border)]">
           <Button variant="secondary" onClick={onClose} disabled={loading}>
             {cancelLabel}
           </Button>

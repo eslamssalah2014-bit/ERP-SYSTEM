@@ -128,13 +128,13 @@ export default function ChecksPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-slate-900 p-6 rounded-3xl border border-slate-800 shadow-sm">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-[var(--bg-surface)] p-6 rounded-[var(--radius-md)] border border-[var(--border)]">
         <div>
-          <h1 className="text-xl font-bold text-white flex items-center gap-2.5">
-            <CheckSquare className="w-6 h-6 text-emerald-400" />
+          <h1 className="text-xl font-bold text-[var(--text-primary)] flex items-center gap-2.5">
+            <CheckSquare className="w-6 h-6 text-[var(--positive)]" />
             <span>{isAr ? "حافظة الشيكات وأوراق القبض والدفع" : "Checks Portfolio"}</span>
           </h1>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-[var(--text-secondary)] mt-1">
             {isAr ? "دورة حياة الشيكات: تحت التحصيل، تم التحصيل والإيداع، مرتدة، أو ملغاة مع التأثير التلقائي على الحسابات" : "Full check lifecycle: pending, collected, cleared, and bounced"}
           </p>
         </div>
@@ -142,7 +142,7 @@ export default function ChecksPage() {
         {canManage && (
           <button
             onClick={handleOpenAddModal}
-            className="flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-500 hover:opacity-95 text-white text-xs font-bold rounded-xl shadow-lg shadow-emerald-950/60 transition-all"
+            className="flex items-center gap-2 px-4 py-2.5 bg-[var(--brand)] hover:opacity-95 text-[var(--brand-on)] text-xs font-bold rounded-[var(--radius-sm)] transition-all"
           >
             <Plus className="w-4 h-4" />
             <span>{activeTab === "incoming" ? (isAr ? "إضافة سند استلام أ.ق جديد" : "Add Incoming Note") : (isAr ? "إضافة سند صرف أ.د جديد" : "Add Outgoing Note")}</span>
@@ -151,12 +151,12 @@ export default function ChecksPage() {
       </div>
 
       {/* Tabs Bar */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-slate-900/60 p-4 rounded-2xl border border-slate-800">
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-[var(--bg-surface)] p-4 rounded-[var(--radius-md)] border border-[var(--border)]">
         <div className="flex gap-2">
           <button
             onClick={() => setActiveTab("incoming")}
-            className={"px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all " + (
-              activeTab === "incoming" ? "bg-emerald-600 text-white shadow-md" : "bg-slate-800 text-slate-400 hover:text-white"
+            className={"px-4 py-2 rounded-[var(--radius-sm)] text-xs font-bold flex items-center gap-2 transition-all " + (
+              activeTab === "incoming" ? "bg-[var(--brand)] text-[var(--brand-on)] " : "bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             )}
           >
             <ArrowDownLeft className="w-4 h-4" />
@@ -164,8 +164,8 @@ export default function ChecksPage() {
           </button>
           <button
             onClick={() => setActiveTab("outgoing")}
-            className={"px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all " + (
-              activeTab === "outgoing" ? "bg-emerald-600 text-white shadow-md" : "bg-slate-800 text-slate-400 hover:text-white"
+            className={"px-4 py-2 rounded-[var(--radius-sm)] text-xs font-bold flex items-center gap-2 transition-all " + (
+              activeTab === "outgoing" ? "bg-[var(--brand)] text-[var(--brand-on)] " : "bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             )}
           >
             <ArrowUpRight className="w-4 h-4" />
@@ -178,7 +178,7 @@ export default function ChecksPage() {
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="bg-slate-950 border border-slate-800 text-xs text-slate-300 rounded-xl px-3 py-2 focus:outline-none focus:border-emerald-500"
+            className="bg-[var(--bg-subtle)] border border-[var(--border)] text-xs text-[var(--text-primary)] rounded-[var(--radius-sm)] px-3 py-2 focus:outline-none focus:border-[var(--brand)]"
           >
             <option value="all">{isAr ? "جميع الحالات" : "All Statuses"}</option>
             <option value="pending">{isAr ? "تحت التحصيل" : "Pending"}</option>
@@ -189,11 +189,11 @@ export default function ChecksPage() {
       </div>
 
       {/* Checks Table */}
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-sm">
+      <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-right border-collapse">
             <thead>
-              <tr className="bg-slate-800/80 text-slate-400 font-bold border-b border-slate-700">
+              <tr className="bg-[var(--bg-subtle)] text-[var(--text-secondary)] font-bold border-b border-[var(--border-strong)]">
                 <th className="p-3.5 rounded-r-lg">#</th>
                 <th className="p-3.5 font-mono">{isAr ? "رقم الشيك" : "Check No"}</th>
                 <th className="p-3.5">{isAr ? "البنك المسحوب عليه" : "Bank"}</th>
@@ -205,32 +205,32 @@ export default function ChecksPage() {
                 <th className="p-3.5 rounded-l-lg text-center">{isAr ? "الإجراءات" : "Actions"}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/60">
+            <tbody className="divide-y divide-[var(--border)]">
               {filteredChecks.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="p-8 text-center text-slate-500 font-sans">
+                  <td colSpan={9} className="p-8 text-center text-[var(--text-secondary)] font-sans">
                     {isAr ? "لا توجد شيكات مسجلة بهذه الفئة" : "No checks recorded in this category"}
                   </td>
                 </tr>
               ) : (
                 filteredChecks.map((chk, idx) => (
-                  <tr key={chk.id} className="hover:bg-slate-800/30 transition-colors">
-                    <td className="p-3.5 text-slate-500 font-mono">{idx + 1}</td>
-                    <td className="p-3.5 font-mono font-bold text-white">{chk.checkNumber}</td>
-                    <td className="p-3.5 text-slate-300 font-semibold">{chk.bankName}</td>
-                    <td className="p-3.5 font-bold text-slate-200">{chk.partyName}</td>
-                    <td className="p-3.5 text-center font-mono font-black text-emerald-400">
+                  <tr key={chk.id} className="hover:bg-[var(--bg-subtle)] transition-colors">
+                    <td className="p-3.5 text-[var(--text-secondary)] font-mono">{idx + 1}</td>
+                    <td className="p-3.5 font-mono font-bold text-[var(--text-primary)]">{chk.checkNumber}</td>
+                    <td className="p-3.5 text-[var(--text-primary)] font-semibold">{chk.bankName}</td>
+                    <td className="p-3.5 font-bold text-[var(--text-primary)]">{chk.partyName}</td>
+                    <td className="p-3.5 text-center font-mono font-black text-[var(--positive)]">
                       {formatCurrency(chk.amount, organization.currency, locale)}
                     </td>
-                    <td className="p-3.5 text-slate-400 font-sans">{formatDate(chk.issueDate, locale)}</td>
-                    <td className="p-3.5 font-sans font-bold text-amber-400">{formatDate(chk.dueDate, locale)}</td>
+                    <td className="p-3.5 text-[var(--text-secondary)] font-sans">{formatDate(chk.issueDate, locale)}</td>
+                    <td className="p-3.5 font-sans font-bold text-[var(--warning)]">{formatDate(chk.dueDate, locale)}</td>
                     <td className="p-3.5 text-center">
-                      <span className={"px-2.5 py-1 rounded-xl text-[10px] font-bold border " + (
+                      <span className={"px-2.5 py-1 rounded-[var(--radius-sm)] text-[10px] font-bold border " + (
                         chk.status === "collected"
-                          ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
+                          ? "bg-[var(--positive-subtle)] text-[var(--positive)] border-[var(--border-strong)]"
                           : chk.status === "pending"
-                          ? "bg-amber-500/10 text-amber-400 border-amber-500/20"
-                          : "bg-rose-500/10 text-rose-400 border-rose-500/20"
+                          ? "bg-[var(--warning-subtle)] text-[var(--warning)] border-[var(--warning)]"
+                          : "bg-[var(--negative-subtle)] text-[var(--negative)] border-[var(--negative)]"
                       )}>
                         {chk.status === "pending" && (isAr ? "تحت التحصيل" : "Pending")}
                         {chk.status === "collected" && (isAr ? "تم التحصيل والإيداع" : "Collected")}
@@ -242,7 +242,7 @@ export default function ChecksPage() {
                         {chk.status === "pending" && (
                           <button
                             onClick={() => setSelectedCheckToCollect(chk)}
-                            className="px-3 py-1 bg-emerald-600/20 hover:bg-emerald-600 text-emerald-400 hover:text-white text-xs font-bold rounded-xl border border-emerald-500/30 transition-all"
+                            className="px-3 py-1 bg-[var(--positive-subtle)] hover:bg-[var(--brand-hover)] text-[var(--positive)] hover:text-[var(--text-primary)] text-xs font-bold rounded-[var(--radius-sm)] border border-[var(--border-strong)] transition-all"
                           >
                             {isAr ? "تحصيل وإيداع" : "Collect"}
                           </button>
@@ -251,7 +251,7 @@ export default function ChecksPage() {
                           <button
                             onClick={() => handleDeleteCheck(chk.id)}
                             title={isAr ? "حذف الشيك" : "Delete"}
-                            className="p-1.5 text-slate-400 hover:text-rose-400 hover:bg-slate-800 rounded-lg transition-colors"
+                            className="p-1.5 text-[var(--text-secondary)] hover:text-[var(--negative)] hover:bg-[var(--bg-subtle)] rounded-lg transition-colors"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -273,31 +273,31 @@ export default function ChecksPage() {
         title={isAr ? "تحصيل الشيك وإيداع القيمة" : "Collect Check"}
       >
         <div className="space-y-4 text-xs">
-          <div className="p-4 bg-slate-950 rounded-2xl border border-slate-800 space-y-2">
+          <div className="p-4 bg-[var(--bg-subtle)] rounded-[var(--radius-md)] border border-[var(--border)] space-y-2">
             <div className="flex justify-between">
-              <span className="text-slate-400">{isAr ? "رقم الشيك:" : "Check Number:"}</span>
-              <span className="font-mono font-bold text-white">{selectedCheckToCollect?.checkNumber}</span>
+              <span className="text-[var(--text-secondary)]">{isAr ? "رقم الشيك:" : "Check Number:"}</span>
+              <span className="font-mono font-bold text-[var(--text-primary)]">{selectedCheckToCollect?.checkNumber}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-slate-400">{isAr ? "المبلغ المحصل:" : "Amount:"}</span>
-              <span className="font-mono font-bold text-emerald-400">
+              <span className="text-[var(--text-secondary)]">{isAr ? "المبلغ المحصل:" : "Amount:"}</span>
+              <span className="font-mono font-bold text-[var(--positive)]">
                 {selectedCheckToCollect && formatCurrency(selectedCheckToCollect.amount, organization.currency, locale)}
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-slate-400">{isAr ? "الساحب / الطرف:" : "Party:"}</span>
-              <span className="font-bold text-white">{selectedCheckToCollect?.partyName}</span>
+              <span className="text-[var(--text-secondary)]">{isAr ? "الساحب / الطرف:" : "Party:"}</span>
+              <span className="font-bold text-[var(--text-primary)]">{selectedCheckToCollect?.partyName}</span>
             </div>
           </div>
 
           <div>
-            <label className="block text-slate-400 font-semibold mb-1">
+            <label className="block text-[var(--text-secondary)] font-semibold mb-1">
               {isAr ? "اختر الخزينة أو الحساب البنكي المراد الإيداع فيه *" : "Target Cash Safe / Bank Account *"}
             </label>
             <select
               value={targetTreasuryId}
               onChange={(e) => setTargetTreasuryId(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-white font-bold focus:outline-none focus:border-emerald-500"
+              className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2.5 text-[var(--text-primary)] font-bold focus:outline-none focus:border-[var(--brand)]"
             >
               {treasuryAccounts.map(t => (
                 <option key={t.id} value={t.id}>
@@ -307,18 +307,18 @@ export default function ChecksPage() {
             </select>
           </div>
 
-          <div className="flex justify-end gap-3 pt-3 border-t border-slate-800">
+          <div className="flex justify-end gap-3 pt-3 border-t border-[var(--border)]">
             <button
               disabled={isSubmitting}
               onClick={() => setSelectedCheckToCollect(null)}
-              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold rounded-xl transition-colors disabled:opacity-50 cursor-pointer"
+              className="px-4 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] text-xs font-bold rounded-[var(--radius-sm)] transition-colors disabled:opacity-50 cursor-pointer"
             >
               {isAr ? "إلغاء" : "Cancel"}
             </button>
             <button
               disabled={isSubmitting}
               onClick={handleConfirmCollect}
-              className="flex items-center gap-2 px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl shadow-lg transition-colors disabled:opacity-50 cursor-pointer"
+              className="flex items-center gap-2 px-5 py-2 bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-[var(--brand-on)] text-xs font-bold rounded-[var(--radius-sm)] transition-colors disabled:opacity-50 cursor-pointer"
             >
               {isSubmitting ? (
                 <>
@@ -342,46 +342,46 @@ export default function ChecksPage() {
       >
         <form onSubmit={handleCreateCheck} className="space-y-4 text-xs">
           {formError && (
-            <div className="p-3 bg-rose-500/20 border border-rose-500/40 rounded-xl text-rose-300 flex items-center gap-2">
+            <div className="p-3 bg-[var(--negative-subtle)] border border-[var(--negative)] rounded-[var(--radius-sm)] text-[var(--negative)] flex items-center gap-2">
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
               <span>{formError}</span>
             </div>
           )}
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-slate-400 font-semibold mb-1">{isAr ? "رقم الشيك *" : "Check Number *"}</label>
+              <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "رقم الشيك *" : "Check Number *"}</label>
               <input
                 type="text"
                 required
                 value={checkNumber}
                 onChange={(e) => setCheckNumber(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono font-bold"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono font-bold"
               />
             </div>
             <div>
-              <label className="block text-slate-400 font-semibold mb-1">{isAr ? "اسم البنك *" : "Bank Name *"}</label>
+              <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "اسم البنك *" : "Bank Name *"}</label>
               <input
                 type="text"
                 required
                 value={bankName}
                 onChange={(e) => setBankName(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-bold"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-bold"
               />
             </div>
 
             <div>
-              <label className="block text-slate-400 font-semibold mb-1">{isAr ? "اسم الطرف / الساحب *" : "Party Name *"}</label>
+              <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "اسم الطرف / الساحب *" : "Party Name *"}</label>
               <input
                 type="text"
                 required
                 value={partyName}
                 onChange={(e) => setPartyName(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-bold"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-bold"
               />
             </div>
 
             <div>
-              <label className="block text-slate-400 font-semibold mb-1">{isAr ? "المبلغ *" : "Amount *"}</label>
+              <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "المبلغ *" : "Amount *"}</label>
               <input
                 type="number"
                 min="0.01"
@@ -389,57 +389,57 @@ export default function ChecksPage() {
                 required
                 value={amount}
                 onChange={(e) => setAmount(parseFloat(e.target.value) || 0)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono font-bold"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono font-bold"
               />
             </div>
 
             <div>
-              <label className="block text-slate-400 font-semibold mb-1">{isAr ? "تاريخ التحرير *" : "Issue Date *"}</label>
+              <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "تاريخ التحرير *" : "Issue Date *"}</label>
               <input
                 type="date"
                 required
                 value={issueDate}
                 onChange={(e) => setIssueDate(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono"
               />
             </div>
 
             <div>
-              <label className="block text-slate-400 font-semibold mb-1">{isAr ? "تاريخ الاستحقاق *" : "Due Date *"}</label>
+              <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "تاريخ الاستحقاق *" : "Due Date *"}</label>
               <input
                 type="date"
                 required
                 value={dueDate}
                 onChange={(e) => setDueDate(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono"
               />
             </div>
 
             <div className="col-span-2">
-              <label className="block text-slate-400 font-semibold mb-1">{isAr ? "ملاحظات وبيان الشيك" : "Notes"}</label>
+              <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "ملاحظات وبيان الشيك" : "Notes"}</label>
               <input
                 type="text"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder={isAr ? "شيك ضمان / دفعة مقدمة..." : "Check notes..."}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)]"
               />
             </div>
           </div>
 
-          <div className="flex justify-end gap-3 pt-3 border-t border-slate-800">
+          <div className="flex justify-end gap-3 pt-3 border-t border-[var(--border)]">
             <button
               type="button"
               disabled={isSubmitting}
               onClick={() => setIsAddModalOpen(false)}
-              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold rounded-xl transition-colors disabled:opacity-50 cursor-pointer"
+              className="px-4 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] text-xs font-bold rounded-[var(--radius-sm)] transition-colors disabled:opacity-50 cursor-pointer"
             >
               {isAr ? "إلغاء" : "Cancel"}
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="flex items-center gap-2 px-6 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl shadow-lg transition-colors disabled:opacity-50 cursor-pointer"
+              className="flex items-center gap-2 px-6 py-2 bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-[var(--brand-on)] text-xs font-bold rounded-[var(--radius-sm)] transition-colors disabled:opacity-50 cursor-pointer"
             >
               {isSubmitting ? (
                 <>

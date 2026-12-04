@@ -44,7 +44,7 @@ export default function SalesReturnsPage() {
       code: p.sku,
       subtitle: `${p.sellingPrice} ${organization.currency}`,
       badge: `${p.sellingPrice} ج.م`,
-      badgeColor: "bg-amber-500/10 text-amber-400 border border-amber-500/20",
+      badgeColor: "bg-[var(--warning-subtle)] text-[var(--warning)] border border-[var(--warning)]",
     }));
   }, [products, organization.currency, isAr]);
 
@@ -233,28 +233,28 @@ export default function SalesReturnsPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-slate-900 p-6 rounded-3xl border border-slate-800 shadow-sm">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-[var(--bg-surface)] p-6 rounded-[var(--radius-md)] border border-[var(--border)]">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <a href="/sales" className="text-slate-400 hover:text-white transition-colors flex items-center gap-1 text-xs">
+            <a href="/sales" className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors flex items-center gap-1 text-xs">
               <ShoppingCart className="w-3.5 h-3.5" />
               <span>{isAr ? "فواتير المبيعات" : "Sales Invoices"}</span>
             </a>
-            <span className="text-slate-600">/</span>
-            <span className="text-amber-400 font-bold text-xs">{isAr ? "مرتجعات المبيعات" : "Returns"}</span>
+            <span className="text-[var(--text-secondary)]">/</span>
+            <span className="text-[var(--warning)] font-bold text-xs">{isAr ? "مرتجعات المبيعات" : "Returns"}</span>
           </div>
-          <h1 className="text-xl font-bold text-white flex items-center gap-2.5">
-            <RotateCcw className="w-6 h-6 text-amber-400" />
+          <h1 className="text-xl font-bold text-[var(--text-primary)] flex items-center gap-2.5">
+            <RotateCcw className="w-6 h-6 text-[var(--warning)]" />
             <span>{isAr ? "مرتجعات المبيعات (الإشعارات الدائنة - Credit Notes)" : "Sales Returns & Credit Notes"}</span>
           </h1>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-[var(--text-secondary)] mt-1">
             {isAr ? "إدارة مرتجعات البضائع المباعة مع إعادة التوريد للمخزن وتسوية حساب العميل / الخزينة آلياً" : "Process customer returns with automated inventory restock and accounting entries"}
           </p>
         </div>
 
         <button
           onClick={handleOpenAddModal}
-          className="flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-amber-600 to-orange-500 hover:opacity-95 text-white text-xs font-bold rounded-xl shadow-lg shadow-amber-950/60 transition-all cursor-pointer"
+          className="flex items-center gap-2 px-4 py-2.5 bg-[var(--warning)] hover:opacity-95 text-[var(--brand-on)] text-xs font-bold rounded-[var(--radius-sm)] transition-all cursor-pointer"
         >
           <Plus className="w-4 h-4" />
           <span>{isAr ? "إضافة مرتجع مبيعات جديد" : "New Sales Return"}</span>
@@ -262,25 +262,25 @@ export default function SalesReturnsPage() {
       </div>
 
       {/* Search Bar */}
-      <div className="flex items-center justify-between gap-3 bg-slate-900/60 p-4 rounded-2xl border border-slate-800">
+      <div className="flex items-center justify-between gap-3 bg-[var(--bg-surface)] p-4 rounded-[var(--radius-md)] border border-[var(--border)]">
         <div className="relative w-full sm:w-80">
-          <Search className="w-4 h-4 text-slate-500 absolute right-3.5 top-3" />
+          <Search className="w-4 h-4 text-[var(--text-secondary)] absolute right-3.5 top-3" />
           <input
             type="text"
             placeholder={isAr ? "بحث برقم المرتجع أو الفاتورة أو العميل..." : "Search return number or customer..."}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-slate-950 border border-slate-800 rounded-xl pr-10 pl-4 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-500"
+            className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] pr-10 pl-4 py-2 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:outline-none focus:border-[var(--brand)]"
           />
         </div>
       </div>
 
       {/* Returns Table */}
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-sm">
+      <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-right border-collapse">
             <thead>
-              <tr className="bg-slate-800/80 text-slate-400 font-bold border-b border-slate-700">
+              <tr className="bg-[var(--bg-subtle)] text-[var(--text-secondary)] font-bold border-b border-[var(--border-strong)]">
                 <th className="p-3.5 rounded-r-lg">#</th>
                 <th className="p-3.5">{isAr ? "رقم إشعار المرتجع" : "Return No"}</th>
                 <th className="p-3.5">{isAr ? "الفاتورة الأصلية" : "Original Invoice"}</th>
@@ -293,33 +293,33 @@ export default function SalesReturnsPage() {
                 <th className="p-3.5 rounded-l-lg text-center">{isAr ? "الإجراءات" : "Actions"}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/60">
+            <tbody className="divide-y divide-[var(--border)]">
               {filteredReturns.map((ret, idx) => (
-                <tr key={ret.id} className="hover:bg-slate-800/30 transition-colors">
-                  <td className="p-3.5 text-slate-500 font-mono">{idx + 1}</td>
-                  <td className="p-3.5 font-mono font-bold text-amber-400">{ret.returnNumber}</td>
-                  <td className="p-3.5 font-mono text-slate-300">
+                <tr key={ret.id} className="hover:bg-[var(--bg-subtle)] transition-colors">
+                  <td className="p-3.5 text-[var(--text-secondary)] font-mono">{idx + 1}</td>
+                  <td className="p-3.5 font-mono font-bold text-[var(--warning)]">{ret.returnNumber}</td>
+                  <td className="p-3.5 font-mono text-[var(--text-primary)]">
                     {ret.originalInvoiceNumber ? (
-                      <span className="px-2 py-0.5 bg-slate-800 rounded border border-slate-700">
+                      <span className="px-2 py-0.5 bg-[var(--bg-subtle)] rounded border border-[var(--border-strong)]">
                         {ret.originalInvoiceNumber}
                       </span>
                     ) : (
-                      <span className="text-slate-500">-</span>
+                      <span className="text-[var(--text-secondary)]">-</span>
                     )}
                   </td>
-                  <td className="p-3.5 text-slate-400 font-sans">{formatDate(ret.date, locale)}</td>
-                  <td className="p-3.5 font-bold text-slate-200">{ret.customerName}</td>
-                  <td className="p-3.5 text-center font-mono text-slate-400">
+                  <td className="p-3.5 text-[var(--text-secondary)] font-sans">{formatDate(ret.date, locale)}</td>
+                  <td className="p-3.5 font-bold text-[var(--text-primary)]">{ret.customerName}</td>
+                  <td className="p-3.5 text-center font-mono text-[var(--text-secondary)]">
                     {formatCurrency(ret.subtotal, organization.currency, locale)}
                   </td>
-                  <td className="p-3.5 text-center font-mono text-emerald-400">
+                  <td className="p-3.5 text-center font-mono text-[var(--positive)]">
                     {formatCurrency(ret.taxTotal, organization.currency, locale)}
                   </td>
-                  <td className="p-3.5 text-center font-mono font-bold text-amber-400">
+                  <td className="p-3.5 text-center font-mono font-bold text-[var(--warning)]">
                     {formatCurrency(ret.grandTotal, organization.currency, locale)}
                   </td>
                   <td className="p-3.5 text-center">
-                    <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-700">
+                    <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-[var(--bg-subtle)] text-[var(--text-primary)] border border-[var(--border-strong)]">
                       {ret.refundMethod === "treasury" ? (isAr ? "صرف نقدي من الخزينة" : "Cash Refund") : (isAr ? "خصم من رصيد العميل" : "Customer Credit")}
                     </span>
                   </td>
@@ -327,14 +327,14 @@ export default function SalesReturnsPage() {
                     <div className="flex items-center justify-center gap-1.5">
                       <button
                         onClick={() => setSelectedReturn(ret)}
-                        className="p-1.5 bg-slate-800 hover:bg-amber-600 hover:text-white text-slate-300 rounded-lg transition-colors cursor-pointer"
+                        className="p-1.5 bg-[var(--bg-subtle)] hover:opacity-90 hover:text-[var(--text-primary)] text-[var(--text-primary)] rounded-lg transition-colors cursor-pointer"
                         title={isAr ? "عرض الإشعار" : "View"}
                       >
                         <Eye className="w-3.5 h-3.5" />
                       </button>
                       <button
                         onClick={() => handleDelete(ret.id)}
-                        className="p-1.5 bg-slate-800 hover:bg-rose-600 hover:text-white text-rose-400 rounded-lg transition-colors cursor-pointer"
+                        className="p-1.5 bg-[var(--bg-subtle)] hover:opacity-90 hover:text-[var(--text-primary)] text-[var(--negative)] rounded-lg transition-colors cursor-pointer"
                         title={isAr ? "حذف المرتجع" : "Delete"}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -345,12 +345,12 @@ export default function SalesReturnsPage() {
               ))}
               {filteredReturns.length === 0 && (
                 <tr>
-                  <td colSpan={10} className="text-center py-12 text-slate-500">
-                    <RotateCcw className="w-8 h-8 mx-auto mb-2 stroke-[1.5] text-slate-700" />
-                    <p className="text-sm font-semibold text-slate-400">
+                  <td colSpan={10} className="text-center py-12 text-[var(--text-secondary)]">
+                    <RotateCcw className="w-8 h-8 mx-auto mb-2 stroke-[1.5] text-[var(--text-secondary)]" />
+                    <p className="text-sm font-semibold text-[var(--text-secondary)]">
                       {isAr ? "لا توجد مرتجعات مبيعات مسجلة" : "No sales returns recorded"}
                     </p>
-                    <p className="text-xs text-slate-600 mt-1">
+                    <p className="text-xs text-[var(--text-secondary)] mt-1">
                       {isAr ? "اضغط على زر (إضافة مرتجع مبيعات جديد) لإصدار إشعار دائن" : "Click 'New Sales Return' to create a credit note"}
                     </p>
                   </td>
@@ -370,21 +370,21 @@ export default function SalesReturnsPage() {
       >
         <form onSubmit={handleCreateReturn} className="space-y-4 text-xs">
           {formError && (
-            <div className="p-3 bg-rose-500/20 border border-rose-500/40 rounded-xl text-rose-300 flex items-center gap-2">
+            <div className="p-3 bg-[var(--negative-subtle)] border border-[var(--negative)] rounded-[var(--radius-sm)] text-[var(--negative)] flex items-center gap-2">
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
               <span>{formError}</span>
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-slate-950 p-4 rounded-2xl border border-slate-800">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-[var(--bg-subtle)] p-4 rounded-[var(--radius-md)] border border-[var(--border)]">
             <div>
-              <label className="block text-slate-400 font-semibold mb-1">
+              <label className="block text-[var(--text-secondary)] font-semibold mb-1">
                 {isAr ? "ربط بفاتورة مبيعات سابقة (اختياري)" : "Original Sales Invoice"}
               </label>
               <select
                 value={originalInvoiceId}
                 onChange={(e) => handleSelectOriginalInvoice(e.target.value)}
-                className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-amber-500 font-mono"
+                className="w-full bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)] font-mono"
               >
                 <option value="">{isAr ? "-- بدون ربط بفاتورة محددة --" : "-- No Specific Invoice --"}</option>
                 {salesInvoices.map(i => (
@@ -396,44 +396,44 @@ export default function SalesReturnsPage() {
             </div>
 
             <div>
-              <label className="block text-slate-400 font-semibold mb-1">{isAr ? "العميل *" : "Customer *"}</label>
+              <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "العميل *" : "Customer *"}</label>
               <select
                 value={customerId}
                 onChange={(e) => setCustomerId(e.target.value)}
-                className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-amber-500 font-bold"
+                className="w-full bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)] font-bold"
               >
                 {customers.map(c => <option key={c.id} value={c.id}>{c.nameAr} ({c.code})</option>)}
               </select>
             </div>
 
             <div>
-              <label className="block text-slate-400 font-semibold mb-1">{isAr ? "تاريخ الإرجاع *" : "Return Date *"}</label>
+              <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "تاريخ الإرجاع *" : "Return Date *"}</label>
               <input
                 type="date"
                 required
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-amber-500"
+                className="w-full bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
               />
             </div>
 
             <div>
-              <label className="block text-slate-400 font-semibold mb-1">{isAr ? "مستودع إعادة الاستلام *" : "Target Warehouse *"}</label>
+              <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "مستودع إعادة الاستلام *" : "Target Warehouse *"}</label>
               <select
                 value={warehouseId}
                 onChange={(e) => setWarehouseId(e.target.value)}
-                className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-amber-500"
+                className="w-full bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
               >
                 {warehouses.map(w => <option key={w.id} value={w.id}>{w.nameAr}</option>)}
               </select>
             </div>
 
             <div>
-              <label className="block text-slate-400 font-semibold mb-1">{isAr ? "طريقة تسوية المبلغ *" : "Refund Method *"}</label>
+              <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "طريقة تسوية المبلغ *" : "Refund Method *"}</label>
               <select
                 value={refundMethod}
                 onChange={(e) => setRefundMethod(e.target.value as any)}
-                className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-amber-500 font-bold"
+                className="w-full bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)] font-bold"
               >
                 <option value="customer_balance">{isAr ? "خصم من رصيد العميل / إشعار دائن" : "Credit Customer Balance"}</option>
                 <option value="treasury">{isAr ? "رد نقدي مباشر من الخزينة" : "Cash Refund from Treasury"}</option>
@@ -442,11 +442,11 @@ export default function SalesReturnsPage() {
 
             {refundMethod === "treasury" && (
               <div>
-                <label className="block text-slate-400 font-semibold mb-1">{isAr ? "الخزينة المنصرف منها *" : "Treasury Account *"}</label>
+                <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "الخزينة المنصرف منها *" : "Treasury Account *"}</label>
                 <select
                   value={treasuryAccountId}
                   onChange={(e) => setTreasuryAccountId(e.target.value)}
-                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-amber-500"
+                  className="w-full bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
                 >
                   {treasuryAccounts.map(t => <option key={t.id} value={t.id}>{t.nameAr} ({formatCurrency(t.balance, organization.currency, locale)})</option>)}
                 </select>
@@ -455,10 +455,10 @@ export default function SalesReturnsPage() {
           </div>
 
           {/* Line Items Table */}
-          <div className="border border-slate-800 rounded-2xl overflow-visible">
+          <div className="border border-[var(--border)] rounded-[var(--radius-md)] overflow-visible">
             <table className="w-full text-xs text-right">
               <thead>
-                <tr className="bg-slate-800 text-slate-400 font-bold">
+                <tr className="bg-[var(--bg-subtle)] text-[var(--text-secondary)] font-bold">
                   <th className="p-3 w-[44%] min-w-[300px]">{isAr ? "الصنف المرتجع (ابحث بالاسم أو الكود)" : "Returned Item"}</th>
                   <th className="p-3 text-center w-24">{isAr ? "الكمية" : "Qty"}</th>
                   <th className="p-3 text-center w-32">{isAr ? "سعر الوحدة" : "Unit Price"}</th>
@@ -467,7 +467,7 @@ export default function SalesReturnsPage() {
                   <th className="p-3 text-center w-12"></th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800 bg-slate-950/60">
+              <tbody className="divide-y divide-[var(--border)] bg-[var(--bg-subtle)]">
                 {items.map((item, idx) => (
                   <tr key={idx}>
                     <td className="p-2">
@@ -488,7 +488,7 @@ export default function SalesReturnsPage() {
                         min="1"
                         value={item.quantity}
                         onChange={(e) => handleUpdateItem(idx, "quantity", e.target.value)}
-                        className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2 py-1.5 text-center text-white font-mono"
+                        className="w-full bg-[var(--bg-surface)] border border-[var(--border)] rounded-lg px-2 py-1.5 text-center text-[var(--text-primary)] font-mono"
                       />
                     </td>
                     <td className="p-2">
@@ -498,14 +498,14 @@ export default function SalesReturnsPage() {
                         step="any"
                         value={item.unitPrice}
                         onChange={(e) => handleUpdateItem(idx, "unitPrice", e.target.value)}
-                        className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2 py-1.5 text-center text-white font-mono"
+                        className="w-full bg-[var(--bg-surface)] border border-[var(--border)] rounded-lg px-2 py-1.5 text-center text-[var(--text-primary)] font-mono"
                       />
                     </td>
                     <td className="p-2">
                       <select
                         value={item.taxRate}
                         onChange={(e) => handleUpdateItem(idx, "taxRate", Number(e.target.value))}
-                        className="w-full px-2 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-xs text-white font-mono focus:outline-none focus:border-amber-500"
+                        className="w-full px-2 py-1.5 bg-[var(--bg-surface)] border border-[var(--border)] rounded-lg text-xs text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--brand)]"
                       >
                         <option value={0}>{isAr ? "0% بدون ضريبة" : "0% No Tax"}</option>
                         <option value={14}>14% (مصر)</option>
@@ -513,14 +513,14 @@ export default function SalesReturnsPage() {
                         <option value={5}>5% (الإمارات)</option>
                       </select>
                     </td>
-                    <td className="p-2 text-left font-mono font-bold text-white">
+                    <td className="p-2 text-left font-mono font-bold text-[var(--text-primary)]">
                       {formatCurrency(item.total, organization.currency, locale)}
                     </td>
                     <td className="p-2 text-center">
                       <button
                         type="button"
                         onClick={() => handleRemoveItem(idx)}
-                        className="p-1 text-slate-500 hover:text-rose-400 cursor-pointer"
+                        className="p-1 text-[var(--text-secondary)] hover:text-[var(--negative)] cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -529,11 +529,11 @@ export default function SalesReturnsPage() {
                 ))}
               </tbody>
             </table>
-            <div className="p-2 bg-slate-950 flex justify-start rounded-b-2xl">
+            <div className="p-2 bg-[var(--bg-subtle)] flex justify-start rounded-b-2xl">
               <button
                 type="button"
                 onClick={handleAddItem}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-amber-400 font-bold rounded-lg transition-colors cursor-pointer"
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--warning)] font-bold rounded-lg transition-colors cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>{isAr ? "إضافة صنف مرتجع" : "Add Returned Item"}</span>
@@ -542,51 +542,51 @@ export default function SalesReturnsPage() {
           </div>
 
           {/* Totals Box */}
-          <div className="flex justify-between items-center bg-slate-950 p-4 rounded-2xl border border-slate-800">
+          <div className="flex justify-between items-center bg-[var(--bg-subtle)] p-4 rounded-[var(--radius-md)] border border-[var(--border)]">
             <div className="w-1/2">
-              <label className="block text-slate-400 text-[11px] mb-1">{isAr ? "سبب الإرجاع / ملاحظات" : "Return Reason / Notes"}</label>
+              <label className="block text-[var(--text-secondary)] text-[11px] mb-1">{isAr ? "سبب الإرجاع / ملاحظات" : "Return Reason / Notes"}</label>
               <input
                 type="text"
                 placeholder={isAr ? "مثال: تلف بالبضاعة / خطأ في المقاس..." : "Reason for return..."}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white placeholder:text-slate-600"
+                className="w-full bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]"
               />
             </div>
 
             <div className="w-72 space-y-1.5 text-right">
-              <div className="flex justify-between text-slate-400">
+              <div className="flex justify-between text-[var(--text-secondary)]">
                 <span>{isAr ? "المجموع الفرعي:" : "Subtotal:"}</span>
-                <span className="font-mono font-bold text-white">{formatCurrency(subtotal, organization.currency, locale)}</span>
+                <span className="font-mono font-bold text-[var(--text-primary)]">{formatCurrency(subtotal, organization.currency, locale)}</span>
               </div>
-              <div className="flex justify-between text-slate-400">
+              <div className="flex justify-between text-[var(--text-secondary)]">
                 <span>
                   {isAr
                     ? `الضريبة (${taxTotal <= 0 ? 0 : (items[0]?.taxRate ?? organization.defaultVatRate)}%):`
                     : `VAT (${taxTotal <= 0 ? 0 : (items[0]?.taxRate ?? organization.defaultVatRate)}%):`}
                 </span>
-                <span className="font-mono font-bold text-emerald-400">{formatCurrency(taxTotal, organization.currency, locale)}</span>
+                <span className="font-mono font-bold text-[var(--positive)]">{formatCurrency(taxTotal, organization.currency, locale)}</span>
               </div>
-              <div className="flex justify-between text-base font-black text-white pt-2 border-t border-slate-800">
+              <div className="flex justify-between text-base font-black text-[var(--text-primary)] pt-2 border-t border-[var(--border)]">
                 <span>{isAr ? "إجمالي الإشعار الدائن:" : "Total Refund:"}</span>
-                <span className="font-mono text-amber-400">{formatCurrency(grandTotal, organization.currency, locale)}</span>
+                <span className="font-mono text-[var(--warning)]">{formatCurrency(grandTotal, organization.currency, locale)}</span>
               </div>
             </div>
           </div>
 
-          <div className="flex justify-end gap-3 pt-3 border-t border-slate-800">
+          <div className="flex justify-end gap-3 pt-3 border-t border-[var(--border)]">
             <button
               type="button"
               disabled={isSubmitting}
               onClick={() => setIsAddModalOpen(false)}
-              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold rounded-xl transition-colors cursor-pointer disabled:opacity-50"
+              className="px-4 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] text-xs font-bold rounded-[var(--radius-sm)] transition-colors cursor-pointer disabled:opacity-50"
             >
               {isAr ? "إلغاء" : "Cancel"}
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="flex items-center gap-2 px-6 py-2.5 bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold rounded-xl shadow-lg transition-colors cursor-pointer disabled:opacity-50"
+              className="flex items-center gap-2 px-6 py-2.5 bg-[var(--warning)] hover:opacity-90 text-[var(--brand-on)] text-xs font-bold rounded-[var(--radius-sm)] transition-colors cursor-pointer disabled:opacity-50"
             >
               {isSubmitting ? (
                 <>

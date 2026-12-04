@@ -31,89 +31,89 @@ export default function JournalVoucherPrintModal({ entry, isOpen, onClose }: Jou
       title={`${isAr ? "سند قيد محاسبي" : "Journal Voucher"} (${entry.entryNumber})`}
       maxWidth="4xl"
     >
-      <div className="space-y-6 text-slate-900" id="printable-journal-voucher">
+      <div className="space-y-6 text-[var(--text-primary)]" id="printable-journal-voucher">
         {/* Printable Official Voucher Container */}
-        <div className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-sm print:border-none print:shadow-none print:p-0">
+        <div className="bg-[var(--bg-surface)] p-6 sm:p-8 rounded-[var(--radius-md)] border border-[var(--border)] print:border-none print:shadow-none print:p-0">
           {/* Company Header */}
-          <div className="flex justify-between items-start border-b-2 border-slate-900 pb-4">
+          <div className="flex justify-between items-start border-b-2 border-[var(--border)] pb-4">
             <div className="text-right">
-              <h2 className="text-xl font-black text-slate-950 tracking-tight">{organization.nameAr}</h2>
-              <p className="text-xs text-slate-700 font-semibold">{organization.nameEn}</p>
-              <div className="flex items-center gap-4 text-[11px] text-slate-600 mt-1 font-mono">
+              <h2 className="text-xl font-black text-[var(--text-primary)] tracking-tight">{organization.nameAr}</h2>
+              <p className="text-xs text-[var(--text-secondary)] font-semibold">{organization.nameEn}</p>
+              <div className="flex items-center gap-4 text-[11px] text-[var(--text-secondary)] mt-1 font-mono">
                 <span>الرقم الضريبي: {organization.taxNumber}</span>
                 {organization.commercialRegister && (
                   <span>س.ت: {organization.commercialRegister}</span>
                 )}
               </div>
               {organization.address && (
-                <p className="text-[11px] text-slate-600 mt-0.5">{organization.address}</p>
+                <p className="text-[11px] text-[var(--text-secondary)] mt-0.5">{organization.address}</p>
               )}
             </div>
 
-            <div className="text-center px-4 py-2 bg-slate-100 rounded-xl border border-slate-300">
-              <span className="text-xs font-bold text-slate-500 uppercase tracking-wider block">JOURNAL VOUCHER</span>
-              <h1 className="text-lg font-black text-slate-950 mt-0.5">{isAr ? "سند قيد محاسبي" : "Journal Voucher"}</h1>
-              <span className="text-[11px] font-mono font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full mt-1 inline-block">
+            <div className="text-center px-4 py-2 bg-[var(--bg-subtle)] rounded-[var(--radius-sm)] border border-[var(--border-strong)]">
+              <span className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider block">JOURNAL VOUCHER</span>
+              <h1 className="text-lg font-black text-[var(--text-primary)] mt-0.5">{isAr ? "سند قيد محاسبي" : "Journal Voucher"}</h1>
+              <span className="text-[11px] font-mono font-bold text-[var(--positive)] bg-[var(--positive-subtle)] px-2 py-0.5 rounded-full mt-1 inline-block">
                 {entry.status === "posted" ? (isAr ? "مرحل ومعتمد" : "Posted") : entry.status}
               </span>
             </div>
 
-            <div className="text-left font-mono text-xs text-slate-700 space-y-1">
+            <div className="text-left font-mono text-xs text-[var(--text-secondary)] space-y-1">
               <div>
-                <span className="text-slate-500">{isAr ? "رقم القيد الشهري: " : "Monthly Entry #: "}</span>
-                <span className="font-black text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                <span className="text-[var(--text-secondary)]">{isAr ? "رقم القيد الشهري: " : "Monthly Entry #: "}</span>
+                <span className="font-black text-[var(--positive)] bg-[var(--positive-subtle)] px-2 py-0.5 rounded border border-[var(--border-strong)]">
                   {getMonthlyJournalNumber(entry, journalEntries)}
                 </span>
               </div>
               <div>
-                <span className="text-slate-500">{isAr ? "الرقم المرجعي: " : "Ref #: "}</span>
-                <span className="font-bold text-slate-950">{entry.entryNumber}</span>
+                <span className="text-[var(--text-secondary)]">{isAr ? "الرقم المرجعي: " : "Ref #: "}</span>
+                <span className="font-bold text-[var(--text-primary)]">{entry.entryNumber}</span>
               </div>
               <div>
-                <span className="text-slate-500">{isAr ? "التاريخ: " : "Date: "}</span>
-                <span className="font-bold text-slate-950">{formatDate(entry.date, locale)}</span>
+                <span className="text-[var(--text-secondary)]">{isAr ? "التاريخ: " : "Date: "}</span>
+                <span className="font-bold text-[var(--text-primary)]">{formatDate(entry.date, locale)}</span>
               </div>
               <div>
-                <span className="text-slate-500">{isAr ? "المرجع: " : "Ref: "}</span>
-                <span className="font-semibold text-slate-800">{entry.referenceType || (isAr ? "قيد يدوي" : "Manual Entry")}</span>
+                <span className="text-[var(--text-secondary)]">{isAr ? "المرجع: " : "Ref: "}</span>
+                <span className="font-semibold text-[var(--text-primary)]">{entry.referenceType || (isAr ? "قيد يدوي" : "Manual Entry")}</span>
               </div>
             </div>
           </div>
 
           {/* Entry Description Memo */}
-          <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 mt-4 text-xs">
-            <span className="text-slate-500 font-bold ml-2">{isAr ? "بيان وشرح القيد:" : "Description / Memo:"}</span>
-            <span className="font-bold text-slate-900">{entry.description}</span>
+          <div className="bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] p-3 mt-4 text-xs">
+            <span className="text-[var(--text-secondary)] font-bold ml-2">{isAr ? "بيان وشرح القيد:" : "Description / Memo:"}</span>
+            <span className="font-bold text-[var(--text-primary)]">{entry.description}</span>
           </div>
 
           {/* Journal Double-Entry Lines Table */}
-          <div className="mt-4 border border-slate-300 rounded-xl overflow-hidden">
+          <div className="mt-4 border border-[var(--border-strong)] rounded-[var(--radius-sm)] overflow-hidden">
             <table className="w-full text-xs text-right border-collapse">
               <thead>
-                <tr className="bg-slate-100 text-slate-800 font-bold border-b border-slate-300">
-                  <th className="p-2.5 font-mono w-28 text-slate-900">{isAr ? "كود الحساب" : "Code"}</th>
-                  <th className="p-2.5 text-slate-900">{isAr ? "اسم الحساب الدفتري" : "Account Name"}</th>
-                  <th className="p-2.5 text-slate-900">{isAr ? "البيان التحليلي" : "Line Description"}</th>
-                  <th className="p-2.5 text-slate-900">{isAr ? "مركز التكلفة" : "Cost Center"}</th>
-                  <th className="p-2.5 text-left font-mono w-32 text-slate-950">{isAr ? "مدين (Debit)" : "Debit"}</th>
-                  <th className="p-2.5 text-left font-mono w-32 text-slate-950">{isAr ? "دائن (Credit)" : "Credit"}</th>
+                <tr className="bg-[var(--bg-subtle)] text-[var(--text-primary)] font-bold border-b border-[var(--border-strong)]">
+                  <th className="p-2.5 font-mono w-28 text-[var(--text-primary)]">{isAr ? "كود الحساب" : "Code"}</th>
+                  <th className="p-2.5 text-[var(--text-primary)]">{isAr ? "اسم الحساب الدفتري" : "Account Name"}</th>
+                  <th className="p-2.5 text-[var(--text-primary)]">{isAr ? "البيان التحليلي" : "Line Description"}</th>
+                  <th className="p-2.5 text-[var(--text-primary)]">{isAr ? "مركز التكلفة" : "Cost Center"}</th>
+                  <th className="p-2.5 text-left font-mono w-32 text-[var(--text-primary)]">{isAr ? "مدين (Debit)" : "Debit"}</th>
+                  <th className="p-2.5 text-left font-mono w-32 text-[var(--text-primary)]">{isAr ? "دائن (Credit)" : "Credit"}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200 font-mono text-slate-900">
+              <tbody className="divide-y divide-[var(--border)] font-mono text-[var(--text-primary)]">
                 {entry.lines.map((line, idx) => {
                   const cc = line.costCenterId ? costCenters.find(c => c.id === line.costCenterId) : null;
                   return (
-                    <tr key={idx} className="hover:bg-slate-50">
-                      <td className="p-2.5 font-bold text-slate-700">{line.accountCode}</td>
-                      <td className="p-2.5 font-sans font-bold text-slate-950">{line.accountName}</td>
-                      <td className="p-2.5 font-sans text-slate-600 text-[11px]">{line.description || line.notes || "---"}</td>
-                      <td className="p-2.5 font-sans text-[11px] text-slate-700">
+                    <tr key={idx} className="hover:bg-[var(--bg-subtle)]">
+                      <td className="p-2.5 font-bold text-[var(--text-secondary)]">{line.accountCode}</td>
+                      <td className="p-2.5 font-sans font-bold text-[var(--text-primary)]">{line.accountName}</td>
+                      <td className="p-2.5 font-sans text-[var(--text-secondary)] text-[11px]">{line.description || line.notes || "---"}</td>
+                      <td className="p-2.5 font-sans text-[11px] text-[var(--text-secondary)]">
                         {cc ? `${cc.code} - ${isAr ? cc.nameAr : cc.nameEn}` : "---"}
                       </td>
-                      <td className="p-2.5 text-left font-bold text-slate-950">
+                      <td className="p-2.5 text-left font-bold text-[var(--text-primary)]">
                         {line.debit > 0 ? formatCurrency(line.debit, organization.currency, locale) : "-"}
                       </td>
-                      <td className="p-2.5 text-left font-bold text-slate-950">
+                      <td className="p-2.5 text-left font-bold text-[var(--text-primary)]">
                         {line.credit > 0 ? formatCurrency(line.credit, organization.currency, locale) : "-"}
                       </td>
                     </tr>
@@ -121,14 +121,14 @@ export default function JournalVoucherPrintModal({ entry, isOpen, onClose }: Jou
                 })}
               </tbody>
               <tfoot>
-                <tr className="bg-slate-100 font-bold border-t-2 border-slate-400 text-slate-950 font-mono text-xs">
+                <tr className="bg-[var(--bg-subtle)] font-bold border-t-2 border-[var(--border-strong)] text-[var(--text-primary)] font-mono text-xs">
                   <td colSpan={4} className="p-3 font-sans text-right font-black">
                     {isAr ? "الإجمالي الكلي للقيد المحاسبي:" : "Voucher Total Debit & Credit:"}
                   </td>
-                  <td className="p-3 text-left font-black text-slate-950">
+                  <td className="p-3 text-left font-black text-[var(--text-primary)]">
                     {formatCurrency(entry.totalDebit, organization.currency, locale)}
                   </td>
-                  <td className="p-3 text-left font-black text-slate-950">
+                  <td className="p-3 text-left font-black text-[var(--text-primary)]">
                     {formatCurrency(entry.totalCredit, organization.currency, locale)}
                   </td>
                 </tr>
@@ -137,49 +137,49 @@ export default function JournalVoucherPrintModal({ entry, isOpen, onClose }: Jou
           </div>
 
           {/* Balance Confirmation Stamp */}
-          <div className="flex items-center justify-between mt-3 text-xs text-slate-600">
-            <div className="flex items-center gap-1.5 text-emerald-800 font-bold">
-              <CheckCircle2 className="w-4 h-4 text-emerald-700" />
+          <div className="flex items-center justify-between mt-3 text-xs text-[var(--text-secondary)]">
+            <div className="flex items-center gap-1.5 text-[var(--positive)] font-bold">
+              <CheckCircle2 className="w-4 h-4 text-[var(--positive)]" />
               <span>{isAr ? "القيد متوازن محاسبياً (المدين = الدائن) وتم ترحيله إلى سجل الأستاذ العام" : "Journal entry is perfectly balanced and posted to General Ledger"}</span>
             </div>
             <div className="font-mono text-[11px]">
               <span>{isAr ? "العملة: " : "Currency: "}</span>
-              <span className="font-bold text-slate-900">{organization.currency}</span>
+              <span className="font-bold text-[var(--text-primary)]">{organization.currency}</span>
             </div>
           </div>
 
           {/* Audit Trail Note if edited */}
           {entry.description?.includes("[تم التعديل") && (
-            <div className="mt-4 p-2.5 bg-amber-50 border border-amber-300 rounded-lg text-amber-900 text-[11px] font-sans flex items-center gap-2">
+            <div className="mt-4 p-2.5 bg-[var(--warning-subtle)] border border-[var(--warning)] rounded-lg text-[var(--warning)] text-[11px] font-sans flex items-center gap-2">
               <Clock className="w-3.5 h-3.5 flex-shrink-0" />
               <span>{entry.description.slice(entry.description.indexOf("[تم التعديل"))}</span>
             </div>
           )}
 
           {/* Signatures & Approvals Section */}
-          <div className="mt-10 pt-4 border-t border-slate-300 text-xs text-slate-700">
+          <div className="mt-10 pt-4 border-t border-[var(--border-strong)] text-xs text-[var(--text-secondary)]">
             <div className="grid grid-cols-3 gap-6 text-center">
               <div>
-                <div className="font-bold text-slate-900 mb-8">{isAr ? "إعداد وتنظيم (المحاسب)" : "Prepared By"}</div>
-                <div className="border-t border-dotted border-slate-400 pt-1 text-[11px] text-slate-600">
+                <div className="font-bold text-[var(--text-primary)] mb-8">{isAr ? "إعداد وتنظيم (المحاسب)" : "Prepared By"}</div>
+                <div className="border-t border-dotted border-[var(--border-strong)] pt-1 text-[11px] text-[var(--text-secondary)]">
                   {entry.createdBy || currentUserPlaceholder(isAr)}
                 </div>
               </div>
               <div>
-                <div className="font-bold text-slate-900 mb-8">{isAr ? "المراجعة والتدقيق" : "Reviewed By"}</div>
-                <div className="border-t border-dotted border-slate-400 pt-1 text-[11px] text-slate-600">
+                <div className="font-bold text-[var(--text-primary)] mb-8">{isAr ? "المراجعة والتدقيق" : "Reviewed By"}</div>
+                <div className="border-t border-dotted border-[var(--border-strong)] pt-1 text-[11px] text-[var(--text-secondary)]">
                   {isAr ? "المراجع الداخلي" : "Internal Auditor"}
                 </div>
               </div>
               <div>
-                <div className="font-bold text-slate-900 mb-8">{isAr ? "اعتماد وترحيل الإدارة" : "Approved By"}</div>
-                <div className="border-t border-dotted border-slate-400 pt-1 text-[11px] text-slate-600">
+                <div className="font-bold text-[var(--text-primary)] mb-8">{isAr ? "اعتماد وترحيل الإدارة" : "Approved By"}</div>
+                <div className="border-t border-dotted border-[var(--border-strong)] pt-1 text-[11px] text-[var(--text-secondary)]">
                   {isAr ? "المدير المالي" : "Chief Financial Officer"}
                 </div>
               </div>
             </div>
 
-            <div className="flex justify-between items-center mt-6 text-[10px] text-slate-500 font-mono border-t border-slate-200 pt-2">
+            <div className="flex justify-between items-center mt-6 text-[10px] text-[var(--text-secondary)] font-mono border-t border-[var(--border)] pt-2">
               <span>مخالصة (Mokhalasa ERP) — نظام إدارة الموارد المالية والمحاسبية</span>
               <span>تاريخ الطباعة: {new Date().toLocaleString("ar-EG")}</span>
             </div>
@@ -191,14 +191,14 @@ export default function JournalVoucherPrintModal({ entry, isOpen, onClose }: Jou
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold rounded-xl transition-colors cursor-pointer"
+            className="px-4 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] text-xs font-bold rounded-[var(--radius-sm)] transition-colors cursor-pointer"
           >
             {isAr ? "إغلاق" : "Close"}
           </button>
           <button
             type="button"
             onClick={handlePrint}
-            className="flex items-center gap-2 px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl shadow-lg shadow-emerald-950/60 transition-all cursor-pointer"
+            className="flex items-center gap-2 px-5 py-2 bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-[var(--brand-on)] text-xs font-bold rounded-[var(--radius-sm)] transition-all cursor-pointer"
           >
             <Printer className="w-4 h-4" />
             <span>{isAr ? "طباعة السند الرسمي" : "Print Journal Voucher"}</span>

@@ -252,17 +252,17 @@ export default function OpeningBalancePage() {
   return (
     <div className="space-y-6 pb-24">
       {/* Header Banner */}
-      <div className="bg-slate-900 p-6 rounded-3xl border border-slate-800 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+      <div className="bg-[var(--bg-surface)] p-6 rounded-[var(--radius-md)] border border-[var(--border)] flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-500 flex items-center justify-center text-white shadow-lg shadow-emerald-900/40">
+            <div className="w-12 h-12 rounded-[var(--radius-md)] bg-[var(--brand)] flex items-center justify-center text-[var(--brand-on)]">
               <Scale className="w-6 h-6" />
             </div>
             <div>
-              <h1 className="text-xl font-bold text-white flex items-center gap-2">
+              <h1 className="text-xl font-bold text-[var(--text-primary)] flex items-center gap-2">
                 <span>{isAr ? "القيد الافتتاحي (الأرصدة الافتتاحية لأول المدة)" : "Beginning Balances (Opening Entry)"}</span>
               </h1>
-              <p className="text-xs text-slate-400 mt-0.5">
+              <p className="text-xs text-[var(--text-secondary)] mt-0.5">
                 {isAr
                   ? "المصدر الوحيد والمعتمد لترحيل أرصدة أول المدة لكافة حسابات الأصول، الخصوم، الملكية، الإيرادات والمصروفات"
                   : "The official single source of truth for opening general ledger balances across all account classes"}
@@ -273,23 +273,23 @@ export default function OpeningBalancePage() {
 
         {/* Year Selector & Action Buttons */}
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="flex items-center bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white">
-            <Calendar className="w-4 h-4 text-emerald-400 mr-2 ml-1" />
-            <span className="text-slate-400 mr-1">{isAr ? "السنة المالية:" : "Fiscal Year:"}</span>
+          <div className="flex items-center bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-1.5 text-xs text-[var(--text-primary)]">
+            <Calendar className="w-4 h-4 text-[var(--positive)] mr-2 ml-1" />
+            <span className="text-[var(--text-secondary)] mr-1">{isAr ? "السنة المالية:" : "Fiscal Year:"}</span>
             <select
               value={selectedYear}
               onChange={(e) => setSelectedYear(e.target.value)}
-              className="bg-transparent text-white font-bold font-mono focus:outline-none cursor-pointer"
+              className="bg-transparent text-[var(--text-primary)] font-bold font-mono focus:outline-none cursor-pointer"
             >
-              <option value="2026" className="bg-slate-900">2026</option>
-              <option value="2025" className="bg-slate-900">2025</option>
-              <option value="2024" className="bg-slate-900">2024</option>
+              <option value="2026" className="bg-[var(--bg-surface)]">2026</option>
+              <option value="2025" className="bg-[var(--bg-surface)]">2025</option>
+              <option value="2024" className="bg-[var(--bg-surface)]">2024</option>
             </select>
           </div>
 
           <button
             onClick={() => setIsPrintPreviewOpen(true)}
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-xl border border-slate-700 transition-colors"
+            className="flex items-center gap-1.5 px-3.5 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] text-xs font-bold rounded-[var(--radius-sm)] border border-[var(--border-strong)] transition-colors"
           >
             <Printer className="w-4 h-4" />
             <span>{isAr ? "معاينة وطباعة السند" : "Print Voucher"}</span>
@@ -297,7 +297,7 @@ export default function OpeningBalancePage() {
 
           <button
             onClick={handleExportCSV}
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-xl border border-slate-700 transition-colors"
+            className="flex items-center gap-1.5 px-3.5 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] text-xs font-bold rounded-[var(--radius-sm)] border border-[var(--border-strong)] transition-colors"
           >
             <Download className="w-4 h-4" />
             <span>{isAr ? "تصدير Excel" : "Export CSV"}</span>
@@ -307,21 +307,21 @@ export default function OpeningBalancePage() {
 
       {/* Status & Control Banner */}
       {isPosted ? (
-        <div className="bg-emerald-950/40 border border-emerald-500/30 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
+        <div className="bg-[var(--positive-subtle)] border border-[var(--border-strong)] rounded-[var(--radius-md)] p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold">
+            <div className="w-8 h-8 rounded-[var(--radius-sm)] bg-[var(--positive-subtle)] text-[var(--positive)] flex items-center justify-center font-bold">
               <Lock className="w-4 h-4" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="font-bold text-emerald-400 text-sm">
+                <span className="font-bold text-[var(--positive)] text-sm">
                   {isAr ? "القيد الافتتاحي مرحل ومقفل رسمياً" : "Opening Entry Officially Posted & Locked"}
                 </span>
-                <span className="px-2 py-0.5 bg-emerald-500/20 text-emerald-300 font-mono text-[10px] rounded-md font-bold">
+                <span className="px-2 py-0.5 bg-[var(--positive-subtle)] text-[var(--positive)] font-mono text-[10px] rounded-md font-bold">
                   {existingOpeningEntry?.entryNumber}
                 </span>
               </div>
-              <p className="text-slate-400 text-[11px] mt-0.5">
+              <p className="text-[var(--text-secondary)] text-[11px] mt-0.5">
                 {isAr ? `تاريخ القيد: ${formatDate(existingOpeningEntry?.date || "", locale)} — بواسطة: ${existingOpeningEntry?.createdBy || "المشرف"}` : `Date: ${existingOpeningEntry?.date}`}
               </p>
             </div>
@@ -329,28 +329,28 @@ export default function OpeningBalancePage() {
 
           <button
             onClick={() => setIsUnlockedForEdit(true)}
-            className="flex items-center gap-1.5 px-4 py-2 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 rounded-xl font-bold transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 px-4 py-2 bg-[var(--warning-subtle)] hover:opacity-90 text-[var(--warning)] border border-[var(--warning)] rounded-[var(--radius-sm)] font-bold transition-colors cursor-pointer"
           >
             <Unlock className="w-4 h-4" />
             <span>{isAr ? "فك القفل لتعديل الأرصدة" : "Unlock & Edit"}</span>
           </button>
         </div>
       ) : (
-        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+        <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 flex-1 w-full text-xs">
             <div>
-              <label className="block text-slate-400 font-semibold mb-1">
+              <label className="block text-[var(--text-secondary)] font-semibold mb-1">
                 {isAr ? "تاريخ القيد الافتتاحي *" : "Entry Date *"}
               </label>
               <input
                 type="date"
                 value={entryDate}
                 onChange={(e) => setEntryDate(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono"
               />
             </div>
             <div>
-              <label className="block text-slate-400 font-semibold mb-1">
+              <label className="block text-[var(--text-secondary)] font-semibold mb-1">
                 {isAr ? "شرح / بيان القيد الافتتاحي *" : "Entry Description *"}
               </label>
               <input
@@ -358,7 +358,7 @@ export default function OpeningBalancePage() {
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder={isAr ? "بيان القيد الافتتاحي..." : "Description..."}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)]"
               />
             </div>
           </div>
@@ -366,7 +366,7 @@ export default function OpeningBalancePage() {
           <button
             onClick={() => setIsConfirmModalOpen(true)}
             disabled={!isBalanced || isPosting}
-            className="flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-emerald-600 to-teal-500 hover:opacity-95 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold rounded-xl shadow-lg shadow-emerald-950/60 transition-all cursor-pointer shrink-0"
+            className="flex items-center gap-2 px-6 py-3 bg-[var(--brand)] hover:opacity-95 disabled:opacity-50 disabled:cursor-not-allowed text-[var(--brand-on)] text-xs font-bold rounded-[var(--radius-sm)] transition-all cursor-pointer shrink-0"
           >
             <Save className="w-4 h-4" />
             <span>{isAr ? "اعتماد وترحيل القيد الافتتاحي" : "Post Opening Entry"}</span>
@@ -376,31 +376,31 @@ export default function OpeningBalancePage() {
 
       {/* Live Dual Balancing Metric Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-        <div className="bg-slate-900 p-4 rounded-2xl border border-slate-800">
-          <span className="text-slate-400 text-xs block mb-1">{isAr ? "إجمالي الأرصدة المدينة:" : "Total Opening Debit:"}</span>
-          <span className="text-xl font-black font-mono text-emerald-400 block">
+        <div className="bg-[var(--bg-surface)] p-4 rounded-[var(--radius-md)] border border-[var(--border)]">
+          <span className="text-[var(--text-secondary)] text-xs block mb-1">{isAr ? "إجمالي الأرصدة المدينة:" : "Total Opening Debit:"}</span>
+          <span className="text-xl font-black font-mono text-[var(--positive)] block">
             {formatCurrency(totalDebit, organization.currency, locale)}
           </span>
         </div>
 
-        <div className="bg-slate-900 p-4 rounded-2xl border border-slate-800">
-          <span className="text-slate-400 text-xs block mb-1">{isAr ? "إجمالي الأرصدة الدائنة:" : "Total Opening Credit:"}</span>
-          <span className="text-xl font-black font-mono text-sky-400 block">
+        <div className="bg-[var(--bg-surface)] p-4 rounded-[var(--radius-md)] border border-[var(--border)]">
+          <span className="text-[var(--text-secondary)] text-xs block mb-1">{isAr ? "إجمالي الأرصدة الدائنة:" : "Total Opening Credit:"}</span>
+          <span className="text-xl font-black font-mono text-[var(--brand)] block">
             {formatCurrency(totalCredit, organization.currency, locale)}
           </span>
         </div>
 
-        <div className="bg-slate-900 p-4 rounded-2xl border border-slate-800">
-          <span className="text-slate-400 text-xs block mb-1">{isAr ? "الفرق (مدين - دائن):" : "Difference (Dr - Cr):"}</span>
-          <span className={"text-xl font-black font-mono block " + (difference === 0 ? "text-slate-400" : "text-rose-400")}>
+        <div className="bg-[var(--bg-surface)] p-4 rounded-[var(--radius-md)] border border-[var(--border)]">
+          <span className="text-[var(--text-secondary)] text-xs block mb-1">{isAr ? "الفرق (مدين - دائن):" : "Difference (Dr - Cr):"}</span>
+          <span className={"text-xl font-black font-mono block " + (difference === 0 ? "text-[var(--text-secondary)]" : "text-[var(--negative)]")}>
             {formatCurrency(difference, organization.currency, locale)}
           </span>
         </div>
 
-        <div className={"p-4 rounded-2xl border flex flex-col justify-center " + (
+        <div className={"p-4 rounded-[var(--radius-md)] border flex flex-col justify-center " + (
           isBalanced
-            ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400"
-            : "bg-rose-500/10 border-rose-500/30 text-rose-400"
+            ? "bg-[var(--positive-subtle)] border-[var(--border-strong)] text-[var(--positive)]"
+            : "bg-[var(--negative-subtle)] border-[var(--negative)] text-[var(--negative)]"
         )}>
           <div className="flex items-center gap-2">
             {isBalanced ? <CheckCircle2 className="w-5 h-5 flex-shrink-0" /> : <AlertTriangle className="w-5 h-5 flex-shrink-0" />}
@@ -410,14 +410,14 @@ export default function OpeningBalancePage() {
                 : (isAr ? "⚠️ القيد غير متزن" : "⚠️ Not Balanced")}
             </span>
           </div>
-          <span className="text-[10px] text-slate-400 mt-1">
+          <span className="text-[10px] text-[var(--text-secondary)] mt-1">
             {isAr ? `(${nonZeroCount}) حسابات تحتوي على أرصدة` : `${nonZeroCount} accounts active`}
           </span>
         </div>
       </div>
 
       {/* Filter Tabs & Search */}
-      <div className="bg-slate-900 p-4 rounded-2xl border border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+      <div className="bg-[var(--bg-surface)] p-4 rounded-[var(--radius-md)] border border-[var(--border)] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
         {/* Type Tabs */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 custom-scrollbar">
           {[
@@ -431,10 +431,10 @@ export default function OpeningBalancePage() {
             <button
               key={tab.id}
               onClick={() => setSelectedTypeTab(tab.id as any)}
-              className={"px-3 py-1.5 rounded-xl text-xs font-bold transition-colors whitespace-nowrap cursor-pointer " + (
+              className={"px-3 py-1.5 rounded-[var(--radius-sm)] text-xs font-bold transition-colors whitespace-nowrap cursor-pointer " + (
                 selectedTypeTab === tab.id
-                  ? "bg-emerald-600 text-white shadow"
-                  : "bg-slate-950 text-slate-400 hover:text-white hover:bg-slate-800"
+                  ? "bg-[var(--brand)] text-[var(--brand-on)] shadow"
+                  : "bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
               )}
             >
               {isAr ? tab.labelAr : tab.labelEn}
@@ -444,33 +444,33 @@ export default function OpeningBalancePage() {
 
         {/* Search */}
         <div className="relative w-full sm:w-64">
-          <Search className="w-4 h-4 text-slate-400 absolute right-3 top-2.5" />
+          <Search className="w-4 h-4 text-[var(--text-secondary)] absolute right-3 top-2.5" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={isAr ? "بحث بكود أو اسم الحساب..." : "Search accounts..."}
-            className="w-full bg-slate-950 border border-slate-800 rounded-xl pr-9 pl-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500"
+            className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] pr-9 pl-3 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
           />
         </div>
       </div>
 
       {/* Accounts Input Table */}
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-sm">
+      <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-right border-collapse">
             <thead>
-              <tr className="bg-slate-800/90 text-slate-300 font-bold border-b border-slate-700">
+              <tr className="bg-[var(--bg-subtle)] text-[var(--text-primary)] font-bold border-b border-[var(--border-strong)]">
                 <th className="p-3.5 rounded-r-lg font-mono w-28">{isAr ? "كود الحساب" : "Code"}</th>
                 <th className="p-3.5">{isAr ? "اسم الحساب الدفتري" : "Account Name"}</th>
                 <th className="p-3.5 text-center w-20">{isAr ? "المستوى" : "Level"}</th>
                 <th className="p-3.5 text-center w-24">{isAr ? "طبيعة الحساب" : "Nature"}</th>
-                <th className="p-3.5 text-center font-mono w-44 text-emerald-400">{isAr ? "مدين افتتاحي (Debit)" : "Opening Debit"}</th>
-                <th className="p-3.5 text-center font-mono w-44 text-sky-400">{isAr ? "دائن افتتاحي (Credit)" : "Opening Credit"}</th>
+                <th className="p-3.5 text-center font-mono w-44 text-[var(--positive)]">{isAr ? "مدين افتتاحي (Debit)" : "Opening Debit"}</th>
+                <th className="p-3.5 text-center font-mono w-44 text-[var(--brand)]">{isAr ? "دائن افتتاحي (Credit)" : "Opening Credit"}</th>
                 <th className="p-3.5 rounded-l-lg w-56">{isAr ? "بيان / ملاحظة" : "Note"}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/60 font-mono">
+            <tbody className="divide-y divide-[var(--border)] font-mono">
               {filteredAccounts.map((acc) => {
                 const isLeaf = acc.level === 4 || !accounts.some((sub) => sub.parentId === acc.id);
                 const b = balances[acc.code] || { debit: 0, credit: 0, note: "" };
@@ -495,30 +495,30 @@ export default function OpeningBalancePage() {
                       key={acc.id}
                       className={
                         acc.level === 1
-                          ? "bg-slate-950 font-black text-emerald-400 border-t-2 border-slate-800"
+                          ? "bg-[var(--bg-subtle)] font-black text-[var(--positive)] border-t-2 border-[var(--border)]"
                           : acc.level === 2
-                          ? "bg-slate-900/90 font-bold text-slate-200"
-                          : "bg-slate-900/50 font-semibold text-slate-300"
+                          ? "bg-[var(--bg-surface)] font-bold text-[var(--text-primary)]"
+                          : "bg-[var(--bg-surface)] font-semibold text-[var(--text-primary)]"
                       }
                     >
-                      <td className="p-3 font-bold text-slate-300">{acc.code}</td>
+                      <td className="p-3 font-bold text-[var(--text-primary)]">{acc.code}</td>
                       <td className="p-3 font-sans" style={{ paddingRight: `${acc.level * 14}px` }}>
                         <span className="flex items-center gap-1.5">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                          <span className="w-1.5 h-1.5 rounded-full bg-[var(--positive)]"></span>
                           <span>{isAr ? acc.nameAr : acc.nameEn}</span>
                         </span>
                       </td>
-                      <td className="p-3 text-center text-slate-500 text-[10px]">مستوى {acc.level}</td>
-                      <td className="p-3 text-center text-slate-400 text-[10px]">
+                      <td className="p-3 text-center text-[var(--text-secondary)] text-[10px]">مستوى {acc.level}</td>
+                      <td className="p-3 text-center text-[var(--text-secondary)] text-[10px]">
                         {acc.nature === "debit" ? (isAr ? "مدين بطبيعته" : "Debit") : (isAr ? "دائن بطبيعته" : "Credit")}
                       </td>
-                      <td className="p-3 text-center text-emerald-400/80 font-bold bg-emerald-950/10">
+                      <td className="p-3 text-center text-[var(--positive)]/80 font-bold bg-[var(--positive-subtle)]">
                         {subDr > 0 ? formatCurrency(subDr, organization.currency, locale) : "-"}
                       </td>
-                      <td className="p-3 text-center text-sky-400/80 font-bold bg-sky-950/10">
+                      <td className="p-3 text-center text-[var(--brand)]/80 font-bold bg-[var(--brand-subtle)]">
                         {subCr > 0 ? formatCurrency(subCr, organization.currency, locale) : "-"}
                       </td>
-                      <td className="p-3 text-slate-500 text-[10px] font-sans">
+                      <td className="p-3 text-[var(--text-secondary)] text-[10px] font-sans">
                         {isAr ? `(تجميعي: ${descendants.length} حسابات)` : `Summary`}
                       </td>
                     </tr>
@@ -527,17 +527,17 @@ export default function OpeningBalancePage() {
 
                 // Leaf / Postable Account Row
                 return (
-                  <tr key={acc.id} className="hover:bg-slate-800/30 transition-colors">
-                    <td className="p-2.5 font-bold text-slate-400">{acc.code}</td>
-                    <td className="p-2.5 font-sans font-semibold text-white" style={{ paddingRight: "48px" }}>
+                  <tr key={acc.id} className="hover:bg-[var(--bg-subtle)] transition-colors">
+                    <td className="p-2.5 font-bold text-[var(--text-secondary)]">{acc.code}</td>
+                    <td className="p-2.5 font-sans font-semibold text-[var(--text-primary)]" style={{ paddingRight: "48px" }}>
                       {isAr ? acc.nameAr : acc.nameEn}
                     </td>
-                    <td className="p-2.5 text-center text-slate-500 text-[10px]">مستوى 4</td>
-                    <td className="p-2.5 text-center text-slate-400 text-[10px]">
+                    <td className="p-2.5 text-center text-[var(--text-secondary)] text-[10px]">مستوى 4</td>
+                    <td className="p-2.5 text-center text-[var(--text-secondary)] text-[10px]">
                       {acc.nature === "debit" ? (
-                        <span className="px-1.5 py-0.5 bg-emerald-500/10 text-emerald-400 rounded">مدين</span>
+                        <span className="px-1.5 py-0.5 bg-[var(--positive-subtle)] text-[var(--positive)] rounded">مدين</span>
                       ) : (
-                        <span className="px-1.5 py-0.5 bg-sky-500/10 text-sky-400 rounded">دائن</span>
+                        <span className="px-1.5 py-0.5 bg-[var(--brand-subtle)] text-[var(--brand)] rounded">دائن</span>
                       )}
                     </td>
                     <td className="p-2 text-center">
@@ -549,7 +549,7 @@ export default function OpeningBalancePage() {
                         value={b.debit === 0 ? "" : b.debit}
                         onChange={(e) => handleBalanceChange(acc.code, "debit", e.target.value)}
                         placeholder="0.00"
-                        className="w-full bg-slate-950 border border-slate-800 focus:border-emerald-500 rounded-lg px-2.5 py-1.5 text-center font-bold text-emerald-400 disabled:opacity-60 disabled:cursor-not-allowed"
+                        className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] focus:border-[var(--brand)] rounded-lg px-2.5 py-1.5 text-center font-bold text-[var(--positive)] disabled:opacity-60 disabled:cursor-not-allowed"
                       />
                     </td>
                     <td className="p-2 text-center">
@@ -561,7 +561,7 @@ export default function OpeningBalancePage() {
                         value={b.credit === 0 ? "" : b.credit}
                         onChange={(e) => handleBalanceChange(acc.code, "credit", e.target.value)}
                         placeholder="0.00"
-                        className="w-full bg-slate-950 border border-slate-800 focus:border-sky-500 rounded-lg px-2.5 py-1.5 text-center font-bold text-sky-400 disabled:opacity-60 disabled:cursor-not-allowed"
+                        className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] focus:border-[var(--brand)] rounded-lg px-2.5 py-1.5 text-center font-bold text-[var(--brand)] disabled:opacity-60 disabled:cursor-not-allowed"
                       />
                     </td>
                     <td className="p-2">
@@ -571,7 +571,7 @@ export default function OpeningBalancePage() {
                         value={b.note}
                         onChange={(e) => handleNoteChange(acc.code, e.target.value)}
                         placeholder={isAr ? "ملاحظة اختيارية..." : "Note"}
-                        className="w-full bg-slate-950 border border-slate-800 focus:border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-300 disabled:opacity-60 font-sans"
+                        className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] focus:border-[var(--brand)] rounded-lg px-2 py-1.5 text-xs text-[var(--text-primary)] disabled:opacity-60 font-sans"
                       />
                     </td>
                   </tr>
@@ -579,24 +579,24 @@ export default function OpeningBalancePage() {
               })}
             </tbody>
             <tfoot>
-              <tr className="bg-slate-950 font-mono font-black text-sm text-white border-t-2 border-slate-700">
+              <tr className="bg-[var(--bg-subtle)] font-mono font-black text-sm text-[var(--text-primary)] border-t-2 border-[var(--border-strong)]">
                 <td colSpan={4} className="p-4 font-sans text-right">
                   {isAr ? "الإجمالي الكلي للأرصدة الافتتاحية (Grand Totals):" : "Grand Totals:"}
                 </td>
-                <td className="p-4 text-center text-emerald-400 font-bold">
+                <td className="p-4 text-center text-[var(--positive)] font-bold">
                   {formatCurrency(totalDebit, organization.currency, locale)}
                 </td>
-                <td className="p-4 text-center text-sky-400 font-bold">
+                <td className="p-4 text-center text-[var(--brand)] font-bold">
                   {formatCurrency(totalCredit, organization.currency, locale)}
                 </td>
                 <td className="p-4 text-center">
                   {isBalanced ? (
-                    <span className="text-emerald-400 font-bold flex items-center justify-center gap-1">
+                    <span className="text-[var(--positive)] font-bold flex items-center justify-center gap-1">
                       <Check className="w-4 h-4" />
                       <span>{isAr ? "متزن" : "Balanced"}</span>
                     </span>
                   ) : (
-                    <span className="text-rose-400 font-bold">
+                    <span className="text-[var(--negative)] font-bold">
                       {isAr ? `فرق: ${formatCurrency(difference, organization.currency, locale)}` : "Diff"}
                     </span>
                   )}
@@ -615,43 +615,43 @@ export default function OpeningBalancePage() {
         maxWidth="md"
       >
         <div className="space-y-4 text-xs">
-          <div className="p-4 bg-emerald-500/10 border border-emerald-500/30 rounded-2xl text-slate-200 space-y-2">
-            <div className="flex items-center gap-2 text-emerald-400 font-bold text-sm">
+          <div className="p-4 bg-[var(--positive-subtle)] border border-[var(--border-strong)] rounded-[var(--radius-md)] text-[var(--text-primary)] space-y-2">
+            <div className="flex items-center gap-2 text-[var(--positive)] font-bold text-sm">
               <ShieldCheck className="w-5 h-5" />
               <span>{isAr ? "التحقق المحاسبي المسبق: القيد متزن تماماً" : "Pre-posting Accounting Validation"}</span>
             </div>
-            <p className="text-slate-300">
+            <p className="text-[var(--text-primary)]">
               {isAr
                 ? `سيتم ترحيل القيد الافتتاحي الرسمي للسنة المالية ${selectedYear} بإجمالي مدين ودائن ${formatCurrency(totalDebit, organization.currency, locale)} لجميع حسابات الأستاذ العام وميزان المراجعة.`
                 : `This will post the opening entry for fiscal year ${selectedYear}.`}
             </p>
           </div>
 
-          <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2 font-mono">
+          <div className="bg-[var(--bg-subtle)] p-4 rounded-[var(--radius-sm)] border border-[var(--border)] space-y-2 font-mono">
             <div className="flex justify-between">
-              <span className="text-slate-400">{isAr ? "رقم القيد:" : "Entry No:"}</span>
-              <span className="text-white font-bold">OPENING-{selectedYear}</span>
+              <span className="text-[var(--text-secondary)]">{isAr ? "رقم القيد:" : "Entry No:"}</span>
+              <span className="text-[var(--text-primary)] font-bold">OPENING-{selectedYear}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-slate-400">{isAr ? "التاريخ:" : "Date:"}</span>
-              <span className="text-white">{entryDate}</span>
+              <span className="text-[var(--text-secondary)]">{isAr ? "التاريخ:" : "Date:"}</span>
+              <span className="text-[var(--text-primary)]">{entryDate}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-slate-400">{isAr ? "عدد الحسابات المفعلة:" : "Active Accounts:"}</span>
-              <span className="text-white font-bold">{nonZeroCount}</span>
+              <span className="text-[var(--text-secondary)]">{isAr ? "عدد الحسابات المفعلة:" : "Active Accounts:"}</span>
+              <span className="text-[var(--text-primary)] font-bold">{nonZeroCount}</span>
             </div>
-            <div className="flex justify-between border-t border-slate-800 pt-2 font-bold">
-              <span className="text-slate-300">{isAr ? "الإجمالي المتزن:" : "Total Balanced:"}</span>
-              <span className="text-emerald-400">{formatCurrency(totalDebit, organization.currency, locale)}</span>
+            <div className="flex justify-between border-t border-[var(--border)] pt-2 font-bold">
+              <span className="text-[var(--text-primary)]">{isAr ? "الإجمالي المتزن:" : "Total Balanced:"}</span>
+              <span className="text-[var(--positive)]">{formatCurrency(totalDebit, organization.currency, locale)}</span>
             </div>
           </div>
 
-          <div className="flex justify-end gap-3 pt-3 border-t border-slate-800">
+          <div className="flex justify-end gap-3 pt-3 border-t border-[var(--border)]">
             <button
               type="button"
               disabled={isPosting}
               onClick={() => setIsConfirmModalOpen(false)}
-              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold rounded-xl transition-colors cursor-pointer"
+              className="px-4 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] text-xs font-bold rounded-[var(--radius-sm)] transition-colors cursor-pointer"
             >
               {isAr ? "إلغاء" : "Cancel"}
             </button>
@@ -659,7 +659,7 @@ export default function OpeningBalancePage() {
               type="button"
               disabled={isPosting}
               onClick={handlePost}
-              className="flex items-center gap-2 px-6 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl shadow-lg transition-colors cursor-pointer"
+              className="flex items-center gap-2 px-6 py-2.5 bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-[var(--brand-on)] text-xs font-bold rounded-[var(--radius-sm)] transition-colors cursor-pointer"
             >
               {isPosting ? (
                 <span>{isAr ? "جاري الترحيل..." : "Posting..."}</span>
@@ -678,39 +678,39 @@ export default function OpeningBalancePage() {
         title={isAr ? "سند القيد الافتتاحي الرسمي" : "Official Opening Voucher"}
         maxWidth="4xl"
       >
-        <div className="space-y-6 text-xs bg-white text-slate-900 p-6 rounded-2xl print:p-0">
+        <div className="space-y-6 text-xs bg-[var(--bg-surface)] text-[var(--text-primary)] p-6 rounded-[var(--radius-md)] print:p-0">
           {/* Voucher Header */}
-          <div className="flex justify-between items-start border-b pb-4 border-slate-200">
+          <div className="flex justify-between items-start border-b pb-4 border-[var(--border)]">
             <div>
-              <h2 className="text-lg font-black text-slate-900">{organization.nameAr}</h2>
-              <p className="text-slate-600 text-[11px]">{organization.nameEn}</p>
-              <p className="text-slate-600 text-[11px] mt-1">الرقم الضريبي: {organization.taxNumber}</p>
+              <h2 className="text-lg font-black text-[var(--text-primary)]">{organization.nameAr}</h2>
+              <p className="text-[var(--text-secondary)] text-[11px]">{organization.nameEn}</p>
+              <p className="text-[var(--text-secondary)] text-[11px] mt-1">الرقم الضريبي: {organization.taxNumber}</p>
             </div>
             <div className="text-left font-mono">
-              <span className="inline-block px-3 py-1 bg-slate-900 text-white rounded-lg font-bold text-sm mb-1">
+              <span className="inline-block px-3 py-1 bg-[var(--bg-surface)] text-[var(--text-primary)] rounded-lg font-bold text-sm mb-1">
                 سند قيد افتتاحي
               </span>
-              <p className="text-slate-700 text-[11px]">رقم القيد: OPENING-{selectedYear}</p>
-              <p className="text-slate-700 text-[11px]">التاريخ: {entryDate}</p>
+              <p className="text-[var(--text-secondary)] text-[11px]">رقم القيد: OPENING-{selectedYear}</p>
+              <p className="text-[var(--text-secondary)] text-[11px]">التاريخ: {entryDate}</p>
             </div>
           </div>
 
-          <p className="text-slate-700 font-semibold bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+          <p className="text-[var(--text-secondary)] font-semibold bg-[var(--bg-subtle)] p-2.5 rounded-lg border border-[var(--border)]">
             البيان: {description}
           </p>
 
           {/* Lines Table */}
-          <table className="w-full text-right text-xs border-collapse border border-slate-300">
+          <table className="w-full text-right text-xs border-collapse border border-[var(--border-strong)]">
             <thead>
-              <tr className="bg-slate-100 text-slate-800 font-bold border-b border-slate-300">
-                <th className="p-2 border-l border-slate-300">كود الحساب</th>
-                <th className="p-2 border-l border-slate-300">اسم الحساب الدفتري</th>
-                <th className="p-2 text-center border-l border-slate-300 w-32">مدين</th>
-                <th className="p-2 text-center border-l border-slate-300 w-32">دائن</th>
+              <tr className="bg-[var(--bg-subtle)] text-[var(--text-primary)] font-bold border-b border-[var(--border-strong)]">
+                <th className="p-2 border-l border-[var(--border-strong)]">كود الحساب</th>
+                <th className="p-2 border-l border-[var(--border-strong)]">اسم الحساب الدفتري</th>
+                <th className="p-2 text-center border-l border-[var(--border-strong)] w-32">مدين</th>
+                <th className="p-2 text-center border-l border-[var(--border-strong)] w-32">دائن</th>
                 <th className="p-2">البيان</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200 font-mono">
+            <tbody className="divide-y divide-[var(--border)] font-mono">
               {accounts
                 .filter((a) => a.level === 4 || !accounts.some((sub) => sub.parentId === a.id))
                 .filter((a) => (balances[a.code]?.debit || 0) > 0 || (balances[a.code]?.credit || 0) > 0)
@@ -718,47 +718,47 @@ export default function OpeningBalancePage() {
                   const b = balances[acc.code];
                   return (
                     <tr key={acc.id}>
-                      <td className="p-2 font-bold border-l border-slate-300">{acc.code}</td>
-                      <td className="p-2 font-sans font-semibold border-l border-slate-300">{acc.nameAr}</td>
-                      <td className="p-2 text-center font-bold border-l border-slate-300">
+                      <td className="p-2 font-bold border-l border-[var(--border-strong)]">{acc.code}</td>
+                      <td className="p-2 font-sans font-semibold border-l border-[var(--border-strong)]">{acc.nameAr}</td>
+                      <td className="p-2 text-center font-bold border-l border-[var(--border-strong)]">
                         {b.debit > 0 ? formatCurrency(b.debit, organization.currency, locale) : "-"}
                       </td>
-                      <td className="p-2 text-center font-bold border-l border-slate-300">
+                      <td className="p-2 text-center font-bold border-l border-[var(--border-strong)]">
                         {b.credit > 0 ? formatCurrency(b.credit, organization.currency, locale) : "-"}
                       </td>
-                      <td className="p-2 font-sans text-slate-600">{b.note || "رصيد أول المدة"}</td>
+                      <td className="p-2 font-sans text-[var(--text-secondary)]">{b.note || "رصيد أول المدة"}</td>
                     </tr>
                   );
                 })}
             </tbody>
             <tfoot>
-              <tr className="bg-slate-100 font-mono font-bold text-slate-900 border-t-2 border-slate-300">
+              <tr className="bg-[var(--bg-subtle)] font-mono font-bold text-[var(--text-primary)] border-t-2 border-[var(--border-strong)]">
                 <td colSpan={2} className="p-2.5 font-sans">الإجمالي الكلي:</td>
                 <td className="p-2.5 text-center font-bold">{formatCurrency(totalDebit, organization.currency, locale)}</td>
                 <td className="p-2.5 text-center font-bold">{formatCurrency(totalCredit, organization.currency, locale)}</td>
-                <td className="p-2.5 text-center text-emerald-700 font-sans">متزن تماماً</td>
+                <td className="p-2.5 text-center text-[var(--positive)] font-sans">متزن تماماً</td>
               </tr>
             </tfoot>
           </table>
 
           {/* Signatures */}
-          <div className="grid grid-cols-3 gap-6 pt-10 text-center font-bold text-slate-800">
-            <div className="border-t border-slate-300 pt-2">
+          <div className="grid grid-cols-3 gap-6 pt-10 text-center font-bold text-[var(--text-primary)]">
+            <div className="border-t border-[var(--border-strong)] pt-2">
               <p>إعداد / المحاسب المسؤول</p>
-              <p className="font-mono text-slate-500 font-normal mt-1">{currentUser.name}</p>
+              <p className="font-mono text-[var(--text-secondary)] font-normal mt-1">{currentUser.name}</p>
             </div>
-            <div className="border-t border-slate-300 pt-2">
+            <div className="border-t border-[var(--border-strong)] pt-2">
               <p>مراجعة / رئيس الحسابات</p>
             </div>
-            <div className="border-t border-slate-300 pt-2">
+            <div className="border-t border-[var(--border-strong)] pt-2">
               <p>اعتماد / المدير المالي</p>
             </div>
           </div>
 
-          <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 print:hidden">
+          <div className="flex justify-end gap-3 pt-4 border-t border-[var(--border)] print:hidden">
             <button
               onClick={() => window.print()}
-              className="px-5 py-2.5 bg-slate-900 text-white rounded-xl font-bold flex items-center gap-2 cursor-pointer"
+              className="px-5 py-2.5 bg-[var(--bg-surface)] text-[var(--text-primary)] rounded-[var(--radius-sm)] font-bold flex items-center gap-2 cursor-pointer"
             >
               <Printer className="w-4 h-4" />
               <span>طباعة السند</span>

@@ -307,20 +307,20 @@ export default function SalesReportsPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-slate-900 p-6 rounded-3xl border border-slate-800 shadow-sm print:hidden">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-[var(--bg-surface)] p-6 rounded-[var(--radius-md)] border border-[var(--border)] print:hidden">
         <div>
-          <div className="flex items-center gap-2 text-xs text-slate-400 mb-2 font-medium">
-            <Link href="/sales" className="hover:text-emerald-400 transition-colors">
+          <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)] mb-2 font-medium">
+            <Link href="/sales" className="hover:text-[var(--positive)] transition-colors">
               {isAr ? "المبيعات والعملاء" : "Sales & Customers"}
             </Link>
             <span>/</span>
-            <span className="text-emerald-400 font-bold">{isAr ? "تقارير المبيعات" : "Sales Reports"}</span>
+            <span className="text-[var(--positive)] font-bold">{isAr ? "تقارير المبيعات" : "Sales Reports"}</span>
           </div>
-          <h1 className="text-xl font-bold text-white flex items-center gap-2.5">
-            <ShoppingCart className="w-6 h-6 text-emerald-400" />
+          <h1 className="text-xl font-bold text-[var(--text-primary)] flex items-center gap-2.5">
+            <ShoppingCart className="w-6 h-6 text-[var(--positive)]" />
             <span>{isAr ? "تقارير المبيعات التحليلية والضريبية" : "Sales & Tax Analytical Reports"}</span>
           </h1>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-[var(--text-secondary)] mt-1">
             {isAr
               ? "تحليل مبيعات المنشأة شهرياً، حسب الأصناف والمجموعات والعملاء، مع التصدير والطباعة"
               : "Comprehensive sales intelligence by month, product, category, and customer"}
@@ -330,14 +330,14 @@ export default function SalesReportsPage() {
         <div className="flex items-center gap-3">
           <button
             onClick={handleExportExcel}
-            className="flex items-center gap-2 px-3.5 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-xl border border-slate-700 transition-all cursor-pointer"
+            className="flex items-center gap-2 px-3.5 py-2.5 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] text-xs font-bold rounded-[var(--radius-sm)] border border-[var(--border-strong)] transition-all cursor-pointer"
           >
-            <Download className="w-4 h-4 text-emerald-400" />
+            <Download className="w-4 h-4 text-[var(--positive)]" />
             <span>{isAr ? "تصدير إكسيل" : "Excel Export"}</span>
           </button>
           <button
             onClick={handlePrint}
-            className="flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl shadow-lg shadow-emerald-950/40 transition-all cursor-pointer"
+            className="flex items-center gap-2 px-4 py-2.5 bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-[var(--brand-on)] text-xs font-bold rounded-[var(--radius-sm)] transition-all cursor-pointer"
           >
             <Printer className="w-4 h-4" />
             <span>{isAr ? "طباعة التقرير" : "Print Report"}</span>
@@ -347,40 +347,40 @@ export default function SalesReportsPage() {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 print:grid-cols-5">
-        <div className="bg-slate-900 p-4 rounded-2xl border border-slate-800">
-          <span className="text-xs text-slate-400 block font-medium">{isAr ? "إجمالي المبيعات:" : "Total Sales:"}</span>
-          <span className="text-lg font-black font-mono text-emerald-400 mt-1 block">
+        <div className="bg-[var(--bg-surface)] p-4 rounded-[var(--radius-md)] border border-[var(--border)]">
+          <span className="text-xs text-[var(--text-secondary)] block font-medium">{isAr ? "إجمالي المبيعات:" : "Total Sales:"}</span>
+          <span className="text-lg font-black font-mono text-[var(--positive)] mt-1 block">
             {formatCurrency(totalSalesRevenue, organization.currency, locale)}
           </span>
         </div>
-        <div className="bg-slate-900 p-4 rounded-2xl border border-slate-800">
-          <span className="text-xs text-slate-400 block font-medium">{isAr ? "إجمالي الضريبة (VAT):" : "Total VAT:"}</span>
-          <span className="text-lg font-black font-mono text-sky-400 mt-1 block">
+        <div className="bg-[var(--bg-surface)] p-4 rounded-[var(--radius-md)] border border-[var(--border)]">
+          <span className="text-xs text-[var(--text-secondary)] block font-medium">{isAr ? "إجمالي الضريبة (VAT):" : "Total VAT:"}</span>
+          <span className="text-lg font-black font-mono text-[var(--brand)] mt-1 block">
             {formatCurrency(totalSalesTax, organization.currency, locale)}
           </span>
         </div>
-        <div className="bg-slate-900 p-4 rounded-2xl border border-slate-800">
-          <span className="text-xs text-slate-400 block font-medium">{isAr ? "عدد الفواتير:" : "Invoices Count:"}</span>
-          <span className="text-lg font-black font-mono text-white mt-1 block">
+        <div className="bg-[var(--bg-surface)] p-4 rounded-[var(--radius-md)] border border-[var(--border)]">
+          <span className="text-xs text-[var(--text-secondary)] block font-medium">{isAr ? "عدد الفواتير:" : "Invoices Count:"}</span>
+          <span className="text-lg font-black font-mono text-[var(--text-primary)] mt-1 block">
             {totalInvoicesCount}
           </span>
         </div>
-        <div className="bg-slate-900 p-4 rounded-2xl border border-slate-800">
-          <span className="text-xs text-slate-400 block font-medium">{isAr ? "الكميات المباعة:" : "Units Sold:"}</span>
-          <span className="text-lg font-black font-mono text-amber-400 mt-1 block">
+        <div className="bg-[var(--bg-surface)] p-4 rounded-[var(--radius-md)] border border-[var(--border)]">
+          <span className="text-xs text-[var(--text-secondary)] block font-medium">{isAr ? "الكميات المباعة:" : "Units Sold:"}</span>
+          <span className="text-lg font-black font-mono text-[var(--warning)] mt-1 block">
             {totalQuantitySold}
           </span>
         </div>
-        <div className="bg-slate-900 p-4 rounded-2xl border border-slate-800 col-span-2 sm:col-span-1">
-          <span className="text-xs text-slate-400 block font-medium">{isAr ? "متوسط الفاتورة:" : "Avg Invoice:"}</span>
-          <span className="text-lg font-black font-mono text-indigo-400 mt-1 block">
+        <div className="bg-[var(--bg-surface)] p-4 rounded-[var(--radius-md)] border border-[var(--border)] col-span-2 sm:col-span-1">
+          <span className="text-xs text-[var(--text-secondary)] block font-medium">{isAr ? "متوسط الفاتورة:" : "Avg Invoice:"}</span>
+          <span className="text-lg font-black font-mono text-[var(--brand)] mt-1 block">
             {formatCurrency(averageInvoiceValue, organization.currency, locale)}
           </span>
         </div>
       </div>
 
       {/* Report Tabs Bar */}
-      <div className="flex flex-wrap items-center gap-2 bg-slate-900/60 p-2 rounded-2xl border border-slate-800 print:hidden">
+      <div className="flex flex-wrap items-center gap-2 bg-[var(--bg-surface)] p-2 rounded-[var(--radius-md)] border border-[var(--border)] print:hidden">
         {[
           { id: "monthly", labelAr: "المبيعات الشهرية", labelEn: "Monthly Sales", icon: Calendar },
           { id: "product", labelAr: "المبيعات حسب الصنف", labelEn: "By Product", icon: Package },
@@ -394,10 +394,10 @@ export default function SalesReportsPage() {
             <button
               key={tab.id}
               onClick={() => setActiveReport(tab.id as ReportType)}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              className={`flex items-center gap-2 px-4 py-2.5 rounded-[var(--radius-sm)] text-xs font-bold transition-all cursor-pointer ${
                 isActive
-                  ? "bg-emerald-600 text-white shadow-md shadow-emerald-950/40"
-                  : "bg-slate-950 text-slate-400 hover:text-white hover:bg-slate-800/80"
+                  ? "bg-[var(--brand)] text-[var(--brand-on)]  "
+                  : "bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
               }`}
             >
               <Icon className="w-4 h-4" />
@@ -408,15 +408,15 @@ export default function SalesReportsPage() {
       </div>
 
       {/* Filters Form */}
-      <div className="bg-slate-900/80 p-4 rounded-2xl border border-slate-800 space-y-3 print:hidden">
+      <div className="bg-[var(--bg-surface)] p-4 rounded-[var(--radius-md)] border border-[var(--border)] space-y-3 print:hidden">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
-            <Filter className="w-3.5 h-3.5 text-emerald-400" />
+          <span className="text-xs font-bold text-[var(--text-primary)] flex items-center gap-1.5">
+            <Filter className="w-3.5 h-3.5 text-[var(--positive)]" />
             <span>{isAr ? "خيارات التصفية والتحديد:" : "Filter Criteria:"}</span>
           </span>
           <button
             onClick={resetFilters}
-            className="text-[11px] text-slate-400 hover:text-rose-400 flex items-center gap-1 transition-colors cursor-pointer"
+            className="text-[11px] text-[var(--text-secondary)] hover:text-[var(--negative)] flex items-center gap-1 transition-colors cursor-pointer"
           >
             <RotateCcw className="w-3 h-3" />
             <span>{isAr ? "إعادة ضبط التصفية" : "Reset"}</span>
@@ -426,33 +426,33 @@ export default function SalesReportsPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 text-xs">
           {/* Date From */}
           <div>
-            <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "من تاريخ:" : "From Date:"}</label>
+            <label className="block text-[var(--text-secondary)] mb-1 font-semibold">{isAr ? "من تاريخ:" : "From Date:"}</label>
             <input
               type="date"
               value={dateFrom}
               onChange={e => setDateFrom(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-emerald-500"
+              className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--brand)]"
             />
           </div>
 
           {/* Date To */}
           <div>
-            <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "إلى تاريخ:" : "To Date:"}</label>
+            <label className="block text-[var(--text-secondary)] mb-1 font-semibold">{isAr ? "إلى تاريخ:" : "To Date:"}</label>
             <input
               type="date"
               value={dateTo}
               onChange={e => setDateTo(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-emerald-500"
+              className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--brand)]"
             />
           </div>
 
           {/* Customer */}
           <div>
-            <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "العميل:" : "Customer:"}</label>
+            <label className="block text-[var(--text-secondary)] mb-1 font-semibold">{isAr ? "العميل:" : "Customer:"}</label>
             <select
               value={selectedCustomerId}
               onChange={e => setSelectedCustomerId(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-semibold focus:outline-none focus:border-emerald-500"
+              className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-semibold focus:outline-none focus:border-[var(--brand)]"
             >
               <option value="all">{isAr ? "-- جميع العملاء --" : "-- All Customers --"}</option>
               {customers.map(c => (
@@ -463,11 +463,11 @@ export default function SalesReportsPage() {
 
           {/* Product Group */}
           <div>
-            <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "مجموعة الأصناف:" : "Product Group:"}</label>
+            <label className="block text-[var(--text-secondary)] mb-1 font-semibold">{isAr ? "مجموعة الأصناف:" : "Product Group:"}</label>
             <select
               value={selectedGroupId}
               onChange={e => setSelectedGroupId(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-semibold focus:outline-none focus:border-emerald-500"
+              className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-semibold focus:outline-none focus:border-[var(--brand)]"
             >
               <option value="all">{isAr ? "-- جميع المجموعات --" : "-- All Groups --"}</option>
               {categories.map((cat: any) => (
@@ -478,11 +478,11 @@ export default function SalesReportsPage() {
 
           {/* Product */}
           <div>
-            <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "الصنف:" : "Product:"}</label>
+            <label className="block text-[var(--text-secondary)] mb-1 font-semibold">{isAr ? "الصنف:" : "Product:"}</label>
             <select
               value={selectedProductId}
               onChange={e => setSelectedProductId(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-semibold focus:outline-none focus:border-emerald-500"
+              className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-semibold focus:outline-none focus:border-[var(--brand)]"
             >
               <option value="all">{isAr ? "-- جميع الأصناف --" : "-- All Products --"}</option>
               {products.map(p => (
@@ -493,15 +493,15 @@ export default function SalesReportsPage() {
 
           {/* Search */}
           <div>
-            <label className="block text-slate-400 mb-1 font-semibold">{isAr ? "بحث عام:" : "Search:"}</label>
+            <label className="block text-[var(--text-secondary)] mb-1 font-semibold">{isAr ? "بحث عام:" : "Search:"}</label>
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-slate-500 absolute right-3 top-2.5" />
+              <Search className="w-3.5 h-3.5 text-[var(--text-secondary)] absolute right-3 top-2.5" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
                 placeholder={isAr ? "رقم الفاتورة أو العميل..." : "Invoice # or customer..."}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl pr-9 pl-3 py-2 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] pr-9 pl-3 py-2 text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--brand)]"
               />
             </div>
           </div>
@@ -529,47 +529,47 @@ export default function SalesReportsPage() {
       {/* 1. Monthly Sales Report Table                                 */}
       {/* ------------------------------------------------------------- */}
       {activeReport === "monthly" && (
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-sm">
+        <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] overflow-hidden">
           <div className="overflow-x-auto">
             <table id="sales-report-table-monthly" className="w-full text-xs text-right border-collapse">
               <thead>
-                <tr className="bg-slate-800/80 text-slate-400 font-bold border-b border-slate-700">
+                <tr className="bg-[var(--bg-subtle)] text-[var(--text-secondary)] font-bold border-b border-[var(--border-strong)]">
                   <th className="p-3.5 rounded-r-lg">#</th>
                   <th className="p-3.5 font-mono">{isAr ? "الشهر" : "Month"}</th>
                   <th className="p-3.5 text-center font-mono">{isAr ? "عدد الفواتير" : "Invoices Count"}</th>
                   <th className="p-3.5 text-center font-mono">{isAr ? "المبيعات الخاضعة (قبل الضريبة)" : "Taxable Subtotal"}</th>
-                  <th className="p-3.5 text-center font-mono text-sky-400">{isAr ? "ضريبة القيمة المضافة" : "VAT Amount"}</th>
-                  <th className="p-3.5 text-center font-mono text-emerald-400 rounded-l-lg">{isAr ? "إجمالي المبيعات (شامل الضريبة)" : "Total Sales (Gross)"}</th>
+                  <th className="p-3.5 text-center font-mono text-[var(--brand)]">{isAr ? "ضريبة القيمة المضافة" : "VAT Amount"}</th>
+                  <th className="p-3.5 text-center font-mono text-[var(--positive)] rounded-l-lg">{isAr ? "إجمالي المبيعات (شامل الضريبة)" : "Total Sales (Gross)"}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60 font-mono">
+              <tbody className="divide-y divide-[var(--border)] font-mono">
                 {monthlyData.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="p-8 text-center text-slate-500 font-sans">
+                    <td colSpan={6} className="p-8 text-center text-[var(--text-secondary)] font-sans">
                       {isAr ? "لا توجد فواتير مبيعات مسجلة تطابق معايير التصفية المحددة." : "No monthly sales data found."}
                     </td>
                   </tr>
                 ) : (
                   monthlyData.map((row, idx) => (
-                    <tr key={row.monthKey} className="hover:bg-slate-800/30 transition-colors">
-                      <td className="p-3.5 text-slate-500">{idx + 1}</td>
-                      <td className="p-3.5 font-bold text-white">{row.monthKey}</td>
-                      <td className="p-3.5 text-center text-slate-300">{row.invoicesCount}</td>
-                      <td className="p-3.5 text-center text-slate-200">{formatCurrency(row.subtotal, organization.currency, locale)}</td>
-                      <td className="p-3.5 text-center text-sky-400 font-bold">{formatCurrency(row.taxTotal, organization.currency, locale)}</td>
-                      <td className="p-3.5 text-center text-emerald-400 font-black">{formatCurrency(row.grandTotal, organization.currency, locale)}</td>
+                    <tr key={row.monthKey} className="hover:bg-[var(--bg-subtle)] transition-colors">
+                      <td className="p-3.5 text-[var(--text-secondary)]">{idx + 1}</td>
+                      <td className="p-3.5 font-bold text-[var(--text-primary)]">{row.monthKey}</td>
+                      <td className="p-3.5 text-center text-[var(--text-primary)]">{row.invoicesCount}</td>
+                      <td className="p-3.5 text-center text-[var(--text-primary)]">{formatCurrency(row.subtotal, organization.currency, locale)}</td>
+                      <td className="p-3.5 text-center text-[var(--brand)] font-bold">{formatCurrency(row.taxTotal, organization.currency, locale)}</td>
+                      <td className="p-3.5 text-center text-[var(--positive)] font-black">{formatCurrency(row.grandTotal, organization.currency, locale)}</td>
                     </tr>
                   ))
                 )}
               </tbody>
               {monthlyData.length > 0 && (
                 <tfoot>
-                  <tr className="bg-slate-950 font-bold border-t border-slate-800 text-white font-mono">
+                  <tr className="bg-[var(--bg-subtle)] font-bold border-t border-[var(--border)] text-[var(--text-primary)] font-mono">
                     <td colSpan={2} className="p-3.5 font-sans">{isAr ? "الإجمالي العام:" : "Grand Total:"}</td>
                     <td className="p-3.5 text-center">{monthlyData.reduce((s, r) => s + r.invoicesCount, 0)}</td>
                     <td className="p-3.5 text-center">{formatCurrency(monthlyData.reduce((s, r) => s + r.subtotal, 0), organization.currency, locale)}</td>
-                    <td className="p-3.5 text-center text-sky-400">{formatCurrency(monthlyData.reduce((s, r) => s + r.taxTotal, 0), organization.currency, locale)}</td>
-                    <td className="p-3.5 text-center text-emerald-400 text-sm font-black">{formatCurrency(totalSalesRevenue, organization.currency, locale)}</td>
+                    <td className="p-3.5 text-center text-[var(--brand)]">{formatCurrency(monthlyData.reduce((s, r) => s + r.taxTotal, 0), organization.currency, locale)}</td>
+                    <td className="p-3.5 text-center text-[var(--positive)] text-sm font-black">{formatCurrency(totalSalesRevenue, organization.currency, locale)}</td>
                   </tr>
                 </tfoot>
               )}
@@ -582,51 +582,51 @@ export default function SalesReportsPage() {
       {/* 2. Sales by Product Table                                     */}
       {/* ------------------------------------------------------------- */}
       {activeReport === "product" && (
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-sm">
+        <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] overflow-hidden">
           <div className="overflow-x-auto">
             <table id="sales-report-table-product" className="w-full text-xs text-right border-collapse">
               <thead>
-                <tr className="bg-slate-800/80 text-slate-400 font-bold border-b border-slate-700">
+                <tr className="bg-[var(--bg-subtle)] text-[var(--text-secondary)] font-bold border-b border-[var(--border-strong)]">
                   <th className="p-3.5 rounded-r-lg">#</th>
                   <th className="p-3.5 font-mono">{isAr ? "كود الصنف" : "SKU"}</th>
                   <th className="p-3.5">{isAr ? "اسم الصنف" : "Product Name"}</th>
                   <th className="p-3.5">{isAr ? "المجموعة" : "Group"}</th>
                   <th className="p-3.5 text-center font-mono">{isAr ? "الكمية المباعة" : "Qty Sold"}</th>
                   <th className="p-3.5 text-center font-mono">{isAr ? "عدد الفواتير" : "Invoices"}</th>
-                  <th className="p-3.5 text-center font-mono text-sky-400">{isAr ? "الضريبة" : "VAT"}</th>
-                  <th className="p-3.5 text-center font-mono text-emerald-400 rounded-l-lg">{isAr ? "إجمالي القيمة" : "Total Sales"}</th>
+                  <th className="p-3.5 text-center font-mono text-[var(--brand)]">{isAr ? "الضريبة" : "VAT"}</th>
+                  <th className="p-3.5 text-center font-mono text-[var(--positive)] rounded-l-lg">{isAr ? "إجمالي القيمة" : "Total Sales"}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60 font-mono">
+              <tbody className="divide-y divide-[var(--border)] font-mono">
                 {productData.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="p-8 text-center text-slate-500 font-sans">
+                    <td colSpan={8} className="p-8 text-center text-[var(--text-secondary)] font-sans">
                       {isAr ? "لا توجد مبيعات أصناف مطابقة للتصفية." : "No product sales found."}
                     </td>
                   </tr>
                 ) : (
                   productData.map((row, idx) => (
-                    <tr key={row.productId} className="hover:bg-slate-800/30 transition-colors">
-                      <td className="p-3.5 text-slate-500">{idx + 1}</td>
-                      <td className="p-3.5 font-bold text-slate-300">{row.productSku}</td>
-                      <td className="p-3.5 font-sans font-bold text-white">{row.productName}</td>
-                      <td className="p-3.5 font-sans text-slate-400">{row.categoryName}</td>
-                      <td className="p-3.5 text-center font-bold text-amber-400">{row.totalQty}</td>
-                      <td className="p-3.5 text-center text-slate-400">{row.invoicesCount.size}</td>
-                      <td className="p-3.5 text-center text-sky-400 font-semibold">{formatCurrency(row.totalTax, organization.currency, locale)}</td>
-                      <td className="p-3.5 text-center text-emerald-400 font-black">{formatCurrency(row.totalRevenue, organization.currency, locale)}</td>
+                    <tr key={row.productId} className="hover:bg-[var(--bg-subtle)] transition-colors">
+                      <td className="p-3.5 text-[var(--text-secondary)]">{idx + 1}</td>
+                      <td className="p-3.5 font-bold text-[var(--text-primary)]">{row.productSku}</td>
+                      <td className="p-3.5 font-sans font-bold text-[var(--text-primary)]">{row.productName}</td>
+                      <td className="p-3.5 font-sans text-[var(--text-secondary)]">{row.categoryName}</td>
+                      <td className="p-3.5 text-center font-bold text-[var(--warning)]">{row.totalQty}</td>
+                      <td className="p-3.5 text-center text-[var(--text-secondary)]">{row.invoicesCount.size}</td>
+                      <td className="p-3.5 text-center text-[var(--brand)] font-semibold">{formatCurrency(row.totalTax, organization.currency, locale)}</td>
+                      <td className="p-3.5 text-center text-[var(--positive)] font-black">{formatCurrency(row.totalRevenue, organization.currency, locale)}</td>
                     </tr>
                   ))
                 )}
               </tbody>
               {productData.length > 0 && (
                 <tfoot>
-                  <tr className="bg-slate-950 font-bold border-t border-slate-800 text-white font-mono">
+                  <tr className="bg-[var(--bg-subtle)] font-bold border-t border-[var(--border)] text-[var(--text-primary)] font-mono">
                     <td colSpan={4} className="p-3.5 font-sans">{isAr ? "الإجمالي العام:" : "Grand Total:"}</td>
-                    <td className="p-3.5 text-center text-amber-400">{productData.reduce((s, r) => s + r.totalQty, 0)}</td>
+                    <td className="p-3.5 text-center text-[var(--warning)]">{productData.reduce((s, r) => s + r.totalQty, 0)}</td>
                     <td className="p-3.5 text-center">-</td>
-                    <td className="p-3.5 text-center text-sky-400">{formatCurrency(productData.reduce((s, r) => s + r.totalTax, 0), organization.currency, locale)}</td>
-                    <td className="p-3.5 text-center text-emerald-400 text-sm font-black">{formatCurrency(productData.reduce((s, r) => s + r.totalRevenue, 0), organization.currency, locale)}</td>
+                    <td className="p-3.5 text-center text-[var(--brand)]">{formatCurrency(productData.reduce((s, r) => s + r.totalTax, 0), organization.currency, locale)}</td>
+                    <td className="p-3.5 text-center text-[var(--positive)] text-sm font-black">{formatCurrency(productData.reduce((s, r) => s + r.totalRevenue, 0), organization.currency, locale)}</td>
                   </tr>
                 </tfoot>
               )}
@@ -639,24 +639,24 @@ export default function SalesReportsPage() {
       {/* 3. Sales by Product Group Table                               */}
       {/* ------------------------------------------------------------- */}
       {activeReport === "group" && (
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-sm">
+        <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] overflow-hidden">
           <div className="overflow-x-auto">
             <table id="sales-report-table-group" className="w-full text-xs text-right border-collapse">
               <thead>
-                <tr className="bg-slate-800/80 text-slate-400 font-bold border-b border-slate-700">
+                <tr className="bg-[var(--bg-subtle)] text-[var(--text-secondary)] font-bold border-b border-[var(--border-strong)]">
                   <th className="p-3.5 rounded-r-lg">#</th>
                   <th className="p-3.5">{isAr ? "اسم المجموعة / التصنيف" : "Group Name"}</th>
                   <th className="p-3.5 text-center font-mono">{isAr ? "عدد العمليات" : "Transactions"}</th>
                   <th className="p-3.5 text-center font-mono">{isAr ? "إجمالي الكميات المباعة" : "Qty Sold"}</th>
-                  <th className="p-3.5 text-center font-mono text-sky-400">{isAr ? "ضريبة القيمة المضافة" : "VAT Amount"}</th>
-                  <th className="p-3.5 text-center font-mono text-emerald-400">{isAr ? "إجمالي المبيعات" : "Total Sales"}</th>
+                  <th className="p-3.5 text-center font-mono text-[var(--brand)]">{isAr ? "ضريبة القيمة المضافة" : "VAT Amount"}</th>
+                  <th className="p-3.5 text-center font-mono text-[var(--positive)]">{isAr ? "إجمالي المبيعات" : "Total Sales"}</th>
                   <th className="p-3.5 text-center font-mono rounded-l-lg">{isAr ? "النسبة من المبيعات" : "% of Sales"}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60 font-mono">
+              <tbody className="divide-y divide-[var(--border)] font-mono">
                 {groupData.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="p-8 text-center text-slate-500 font-sans">
+                    <td colSpan={7} className="p-8 text-center text-[var(--text-secondary)] font-sans">
                       {isAr ? "لا توجد مبيعات مجموعات أصناف مطابقة." : "No category sales found."}
                     </td>
                   </tr>
@@ -665,14 +665,14 @@ export default function SalesReportsPage() {
                     const totalGroupSum = groupData.reduce((s, r) => s + r.totalRevenue, 0);
                     const pct = totalGroupSum > 0 ? ((row.totalRevenue / totalGroupSum) * 100).toFixed(1) : "0";
                     return (
-                      <tr key={row.categoryId} className="hover:bg-slate-800/30 transition-colors">
-                        <td className="p-3.5 text-slate-500">{idx + 1}</td>
-                        <td className="p-3.5 font-sans font-bold text-white">{row.categoryName}</td>
-                        <td className="p-3.5 text-center text-slate-400">{row.itemsCount}</td>
-                        <td className="p-3.5 text-center font-bold text-amber-400">{row.totalQty}</td>
-                        <td className="p-3.5 text-center text-sky-400 font-semibold">{formatCurrency(row.totalTax, organization.currency, locale)}</td>
-                        <td className="p-3.5 text-center text-emerald-400 font-black">{formatCurrency(row.totalRevenue, organization.currency, locale)}</td>
-                        <td className="p-3.5 text-center text-slate-300 font-bold">%{pct}</td>
+                      <tr key={row.categoryId} className="hover:bg-[var(--bg-subtle)] transition-colors">
+                        <td className="p-3.5 text-[var(--text-secondary)]">{idx + 1}</td>
+                        <td className="p-3.5 font-sans font-bold text-[var(--text-primary)]">{row.categoryName}</td>
+                        <td className="p-3.5 text-center text-[var(--text-secondary)]">{row.itemsCount}</td>
+                        <td className="p-3.5 text-center font-bold text-[var(--warning)]">{row.totalQty}</td>
+                        <td className="p-3.5 text-center text-[var(--brand)] font-semibold">{formatCurrency(row.totalTax, organization.currency, locale)}</td>
+                        <td className="p-3.5 text-center text-[var(--positive)] font-black">{formatCurrency(row.totalRevenue, organization.currency, locale)}</td>
+                        <td className="p-3.5 text-center text-[var(--text-primary)] font-bold">%{pct}</td>
                       </tr>
                     );
                   })
@@ -680,12 +680,12 @@ export default function SalesReportsPage() {
               </tbody>
               {groupData.length > 0 && (
                 <tfoot>
-                  <tr className="bg-slate-950 font-bold border-t border-slate-800 text-white font-mono">
+                  <tr className="bg-[var(--bg-subtle)] font-bold border-t border-[var(--border)] text-[var(--text-primary)] font-mono">
                     <td colSpan={2} className="p-3.5 font-sans">{isAr ? "الإجمالي العام:" : "Grand Total:"}</td>
                     <td className="p-3.5 text-center">{groupData.reduce((s, r) => s + r.itemsCount, 0)}</td>
-                    <td className="p-3.5 text-center text-amber-400">{groupData.reduce((s, r) => s + r.totalQty, 0)}</td>
-                    <td className="p-3.5 text-center text-sky-400">{formatCurrency(groupData.reduce((s, r) => s + r.totalTax, 0), organization.currency, locale)}</td>
-                    <td className="p-3.5 text-center text-emerald-400 text-sm font-black">{formatCurrency(groupData.reduce((s, r) => s + r.totalRevenue, 0), organization.currency, locale)}</td>
+                    <td className="p-3.5 text-center text-[var(--warning)]">{groupData.reduce((s, r) => s + r.totalQty, 0)}</td>
+                    <td className="p-3.5 text-center text-[var(--brand)]">{formatCurrency(groupData.reduce((s, r) => s + r.totalTax, 0), organization.currency, locale)}</td>
+                    <td className="p-3.5 text-center text-[var(--positive)] text-sm font-black">{formatCurrency(groupData.reduce((s, r) => s + r.totalRevenue, 0), organization.currency, locale)}</td>
                     <td className="p-3.5 text-center">100%</td>
                   </tr>
                 </tfoot>
@@ -699,52 +699,52 @@ export default function SalesReportsPage() {
       {/* 4. Sales by Customer Table                                    */}
       {/* ------------------------------------------------------------- */}
       {activeReport === "customer" && (
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-sm">
+        <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] overflow-hidden">
           <div className="overflow-x-auto">
             <table id="sales-report-table-customer" className="w-full text-xs text-right border-collapse">
               <thead>
-                <tr className="bg-slate-800/80 text-slate-400 font-bold border-b border-slate-700">
+                <tr className="bg-[var(--bg-subtle)] text-[var(--text-secondary)] font-bold border-b border-[var(--border-strong)]">
                   <th className="p-3.5 rounded-r-lg">#</th>
                   <th className="p-3.5 font-mono">{isAr ? "كود العميل" : "Customer Code"}</th>
                   <th className="p-3.5">{isAr ? "اسم العميل" : "Customer Name"}</th>
                   <th className="p-3.5 text-center font-mono">{isAr ? "عدد الفواتير" : "Invoices"}</th>
                   <th className="p-3.5 text-center font-mono">{isAr ? "المبيعات قبل الضريبة" : "Taxable Sales"}</th>
-                  <th className="p-3.5 text-center font-mono text-sky-400">{isAr ? "الضريبة" : "VAT"}</th>
-                  <th className="p-3.5 text-center font-mono text-emerald-400">{isAr ? "إجمالي الفواتير" : "Total Invoices"}</th>
-                  <th className="p-3.5 text-center font-mono text-blue-400 rounded-l-lg">{isAr ? "المسدد نقداً" : "Paid"}</th>
+                  <th className="p-3.5 text-center font-mono text-[var(--brand)]">{isAr ? "الضريبة" : "VAT"}</th>
+                  <th className="p-3.5 text-center font-mono text-[var(--positive)]">{isAr ? "إجمالي الفواتير" : "Total Invoices"}</th>
+                  <th className="p-3.5 text-center font-mono text-[var(--brand)] rounded-l-lg">{isAr ? "المسدد نقداً" : "Paid"}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60 font-mono">
+              <tbody className="divide-y divide-[var(--border)] font-mono">
                 {customerData.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="p-8 text-center text-slate-500 font-sans">
+                    <td colSpan={8} className="p-8 text-center text-[var(--text-secondary)] font-sans">
                       {isAr ? "لا توجد مبيعات عملاء مطابقة للتصفية." : "No customer sales found."}
                     </td>
                   </tr>
                 ) : (
                   customerData.map((row, idx) => (
-                    <tr key={row.customerId} className="hover:bg-slate-800/30 transition-colors">
-                      <td className="p-3.5 text-slate-500">{idx + 1}</td>
-                      <td className="p-3.5 font-bold text-slate-300">{row.customerCode}</td>
-                      <td className="p-3.5 font-sans font-bold text-white">{row.customerName}</td>
-                      <td className="p-3.5 text-center text-slate-400">{row.invoicesCount}</td>
-                      <td className="p-3.5 text-center text-slate-200">{formatCurrency(row.subtotal, organization.currency, locale)}</td>
-                      <td className="p-3.5 text-center text-sky-400 font-semibold">{formatCurrency(row.taxTotal, organization.currency, locale)}</td>
-                      <td className="p-3.5 text-center text-emerald-400 font-black">{formatCurrency(row.grandTotal, organization.currency, locale)}</td>
-                      <td className="p-3.5 text-center text-blue-400">{formatCurrency(row.paidAmount, organization.currency, locale)}</td>
+                    <tr key={row.customerId} className="hover:bg-[var(--bg-subtle)] transition-colors">
+                      <td className="p-3.5 text-[var(--text-secondary)]">{idx + 1}</td>
+                      <td className="p-3.5 font-bold text-[var(--text-primary)]">{row.customerCode}</td>
+                      <td className="p-3.5 font-sans font-bold text-[var(--text-primary)]">{row.customerName}</td>
+                      <td className="p-3.5 text-center text-[var(--text-secondary)]">{row.invoicesCount}</td>
+                      <td className="p-3.5 text-center text-[var(--text-primary)]">{formatCurrency(row.subtotal, organization.currency, locale)}</td>
+                      <td className="p-3.5 text-center text-[var(--brand)] font-semibold">{formatCurrency(row.taxTotal, organization.currency, locale)}</td>
+                      <td className="p-3.5 text-center text-[var(--positive)] font-black">{formatCurrency(row.grandTotal, organization.currency, locale)}</td>
+                      <td className="p-3.5 text-center text-[var(--brand)]">{formatCurrency(row.paidAmount, organization.currency, locale)}</td>
                     </tr>
                   ))
                 )}
               </tbody>
               {customerData.length > 0 && (
                 <tfoot>
-                  <tr className="bg-slate-950 font-bold border-t border-slate-800 text-white font-mono">
+                  <tr className="bg-[var(--bg-subtle)] font-bold border-t border-[var(--border)] text-[var(--text-primary)] font-mono">
                     <td colSpan={3} className="p-3.5 font-sans">{isAr ? "الإجمالي العام:" : "Grand Total:"}</td>
                     <td className="p-3.5 text-center">{customerData.reduce((s, r) => s + r.invoicesCount, 0)}</td>
                     <td className="p-3.5 text-center">{formatCurrency(customerData.reduce((s, r) => s + r.subtotal, 0), organization.currency, locale)}</td>
-                    <td className="p-3.5 text-center text-sky-400">{formatCurrency(customerData.reduce((s, r) => s + r.taxTotal, 0), organization.currency, locale)}</td>
-                    <td className="p-3.5 text-center text-emerald-400 text-sm font-black">{formatCurrency(customerData.reduce((s, r) => s + r.grandTotal, 0), organization.currency, locale)}</td>
-                    <td className="p-3.5 text-center text-blue-400">{formatCurrency(customerData.reduce((s, r) => s + r.paidAmount, 0), organization.currency, locale)}</td>
+                    <td className="p-3.5 text-center text-[var(--brand)]">{formatCurrency(customerData.reduce((s, r) => s + r.taxTotal, 0), organization.currency, locale)}</td>
+                    <td className="p-3.5 text-center text-[var(--positive)] text-sm font-black">{formatCurrency(customerData.reduce((s, r) => s + r.grandTotal, 0), organization.currency, locale)}</td>
+                    <td className="p-3.5 text-center text-[var(--brand)]">{formatCurrency(customerData.reduce((s, r) => s + r.paidAmount, 0), organization.currency, locale)}</td>
                   </tr>
                 </tfoot>
               )}
@@ -757,55 +757,55 @@ export default function SalesReportsPage() {
       {/* 5. Sales during selected period Table                         */}
       {/* ------------------------------------------------------------- */}
       {activeReport === "period" && (
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-sm">
+        <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] overflow-hidden">
           <div className="overflow-x-auto">
             <table id="sales-report-table-period" className="w-full text-xs text-right border-collapse">
               <thead>
-                <tr className="bg-slate-800/80 text-slate-400 font-bold border-b border-slate-700">
+                <tr className="bg-[var(--bg-subtle)] text-[var(--text-secondary)] font-bold border-b border-[var(--border-strong)]">
                   <th className="p-3.5 rounded-r-lg">#</th>
                   <th className="p-3.5 font-mono">{isAr ? "رقم الفاتورة" : "Invoice #"}</th>
                   <th className="p-3.5 font-mono">{isAr ? "التاريخ" : "Date"}</th>
                   <th className="p-3.5">{isAr ? "العميل" : "Customer"}</th>
                   <th className="p-3.5 text-center font-mono">{isAr ? "عدد البنود" : "Items"}</th>
                   <th className="p-3.5 text-center font-mono">{isAr ? "قبل الضريبة" : "Subtotal"}</th>
-                  <th className="p-3.5 text-center font-mono text-sky-400">{isAr ? "الضريبة" : "VAT"}</th>
-                  <th className="p-3.5 text-center font-mono text-emerald-400 rounded-l-lg">{isAr ? "إجمالي الفاتورة" : "Grand Total"}</th>
+                  <th className="p-3.5 text-center font-mono text-[var(--brand)]">{isAr ? "الضريبة" : "VAT"}</th>
+                  <th className="p-3.5 text-center font-mono text-[var(--positive)] rounded-l-lg">{isAr ? "إجمالي الفاتورة" : "Grand Total"}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60 font-mono">
+              <tbody className="divide-y divide-[var(--border)] font-mono">
                 {filteredInvoices.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="p-8 text-center text-slate-500 font-sans">
+                    <td colSpan={8} className="p-8 text-center text-[var(--text-secondary)] font-sans">
                       {isAr ? "لا توجد فواتير مبيعات مسجلة خلال الفترة المحددة." : "No sales invoices during selected period."}
                     </td>
                   </tr>
                 ) : (
                   filteredInvoices.map((inv, idx) => (
-                    <tr key={inv.id} className="hover:bg-slate-800/30 transition-colors">
-                      <td className="p-3.5 text-slate-500">{idx + 1}</td>
-                      <td className="p-3.5 font-bold text-white">
-                        <Link href={`/sales`} className="hover:text-emerald-400 transition-colors">
+                    <tr key={inv.id} className="hover:bg-[var(--bg-subtle)] transition-colors">
+                      <td className="p-3.5 text-[var(--text-secondary)]">{idx + 1}</td>
+                      <td className="p-3.5 font-bold text-[var(--text-primary)]">
+                        <Link href={`/sales`} className="hover:text-[var(--positive)] transition-colors">
                           {inv.invoiceNumber}
                         </Link>
                       </td>
-                      <td className="p-3.5 text-slate-400">{formatDate(inv.date, locale)}</td>
-                      <td className="p-3.5 font-sans font-medium text-slate-200">{inv.customerName}</td>
-                      <td className="p-3.5 text-center text-slate-400">{inv.items?.length || 0}</td>
-                      <td className="p-3.5 text-center text-slate-300">{formatCurrency(inv.subtotal, organization.currency, locale)}</td>
-                      <td className="p-3.5 text-center text-sky-400 font-semibold">{formatCurrency(inv.taxTotal, organization.currency, locale)}</td>
-                      <td className="p-3.5 text-center text-emerald-400 font-black">{formatCurrency(inv.grandTotal, organization.currency, locale)}</td>
+                      <td className="p-3.5 text-[var(--text-secondary)]">{formatDate(inv.date, locale)}</td>
+                      <td className="p-3.5 font-sans font-medium text-[var(--text-primary)]">{inv.customerName}</td>
+                      <td className="p-3.5 text-center text-[var(--text-secondary)]">{inv.items?.length || 0}</td>
+                      <td className="p-3.5 text-center text-[var(--text-primary)]">{formatCurrency(inv.subtotal, organization.currency, locale)}</td>
+                      <td className="p-3.5 text-center text-[var(--brand)] font-semibold">{formatCurrency(inv.taxTotal, organization.currency, locale)}</td>
+                      <td className="p-3.5 text-center text-[var(--positive)] font-black">{formatCurrency(inv.grandTotal, organization.currency, locale)}</td>
                     </tr>
                   ))
                 )}
               </tbody>
               {filteredInvoices.length > 0 && (
                 <tfoot>
-                  <tr className="bg-slate-950 font-bold border-t border-slate-800 text-white font-mono">
+                  <tr className="bg-[var(--bg-subtle)] font-bold border-t border-[var(--border)] text-[var(--text-primary)] font-mono">
                     <td colSpan={4} className="p-3.5 font-sans">{isAr ? "الإجمالي العام للفترة:" : "Period Total:"}</td>
                     <td className="p-3.5 text-center">{filteredInvoices.reduce((s, inv) => s + (inv.items?.length || 0), 0)}</td>
                     <td className="p-3.5 text-center">{formatCurrency(filteredInvoices.reduce((s, inv) => s + Number(inv.subtotal), 0), organization.currency, locale)}</td>
-                    <td className="p-3.5 text-center text-sky-400">{formatCurrency(totalSalesTax, organization.currency, locale)}</td>
-                    <td className="p-3.5 text-center text-emerald-400 text-sm font-black">{formatCurrency(totalSalesRevenue, organization.currency, locale)}</td>
+                    <td className="p-3.5 text-center text-[var(--brand)]">{formatCurrency(totalSalesTax, organization.currency, locale)}</td>
+                    <td className="p-3.5 text-center text-[var(--positive)] text-sm font-black">{formatCurrency(totalSalesRevenue, organization.currency, locale)}</td>
                   </tr>
                 </tfoot>
               )}

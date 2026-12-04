@@ -49,7 +49,7 @@ export default function SalesQuotationsPage() {
       code: c.code || (c.taxNumber ? `ضريبة: ${c.taxNumber}` : undefined),
       subtitle: c.mobile || c.city || undefined,
       badge: isAr ? "عميل" : "Customer",
-      badgeColor: "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20",
+      badgeColor: "bg-[var(--positive-subtle)] text-[var(--positive)] border border-[var(--border-strong)]",
     }));
   }, [customers, isAr]);
 
@@ -69,7 +69,7 @@ export default function SalesQuotationsPage() {
       code: p.sku,
       subtitle: `${p.sellingPrice} ${organization.currency}`,
       badge: `${p.sellingPrice} ج.م`,
-      badgeColor: "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20",
+      badgeColor: "bg-[var(--positive-subtle)] text-[var(--positive)] border border-[var(--border-strong)]",
     }));
   }, [products, organization.currency, isAr]);
 
@@ -353,13 +353,13 @@ export default function SalesQuotationsPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-slate-900 p-6 rounded-3xl border border-slate-800 shadow-sm">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-[var(--bg-surface)] p-6 rounded-[var(--radius-md)] border border-[var(--border)]">
         <div>
-          <h1 className="text-xl font-bold text-white flex items-center gap-2.5">
-            <FileText className="w-6 h-6 text-emerald-400" />
+          <h1 className="text-xl font-bold text-[var(--text-primary)] flex items-center gap-2.5">
+            <FileText className="w-6 h-6 text-[var(--positive)]" />
             <span>{isAr ? "عروض الأسعار والصفقات (Quotations)" : "Sales Quotations"}</span>
           </h1>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-[var(--text-secondary)] mt-1">
             {isAr ? "واجهة مخصصة ومستقلة لإنشاء وإدارة عروض الأسعار الرسمية دون التأثير على المخزون أو القيود المحاسبية" : "Standalone quotations workflow without altering stock or GL balances"}
           </p>
         </div>
@@ -367,7 +367,7 @@ export default function SalesQuotationsPage() {
         <div className="flex items-center gap-3">
           <button
             onClick={handleOpenAddModal}
-            className="flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-500 hover:opacity-95 text-white text-xs font-bold rounded-xl shadow-lg shadow-emerald-950/60 transition-all cursor-pointer"
+            className="flex items-center gap-2 px-4 py-2.5 bg-[var(--brand)] hover:opacity-95 text-[var(--brand-on)] text-xs font-bold rounded-[var(--radius-sm)] transition-all cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>{isAr ? "إنشاء عرض سعر جديد" : "New Quotation"}</span>
@@ -377,36 +377,36 @@ export default function SalesQuotationsPage() {
 
       {/* Metrics */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div className="bg-slate-900/80 p-4 rounded-2xl border border-slate-800">
-          <div className="text-xs text-slate-400 font-bold mb-1">{isAr ? "إجمالي عروض الأسعار المسجلة" : "Total Quotations"}</div>
-          <div className="text-xl font-extrabold text-white font-mono">{metrics.count}</div>
+        <div className="bg-[var(--bg-surface)] p-4 rounded-[var(--radius-md)] border border-[var(--border)]">
+          <div className="text-xs text-[var(--text-secondary)] font-bold mb-1">{isAr ? "إجمالي عروض الأسعار المسجلة" : "Total Quotations"}</div>
+          <div className="text-xl font-extrabold text-[var(--text-primary)] font-mono">{metrics.count}</div>
         </div>
-        <div className="bg-slate-900/80 p-4 rounded-2xl border border-slate-800">
-          <div className="text-xs text-slate-400 font-bold mb-1">{isAr ? "إجمالي القيمة التقديرية للعروض" : "Total Quotations Value"}</div>
-          <div className="text-xl font-extrabold text-emerald-400 font-mono">{formatCurrency(metrics.totalValue, organization.currency, locale)}</div>
+        <div className="bg-[var(--bg-surface)] p-4 rounded-[var(--radius-md)] border border-[var(--border)]">
+          <div className="text-xs text-[var(--text-secondary)] font-bold mb-1">{isAr ? "إجمالي القيمة التقديرية للعروض" : "Total Quotations Value"}</div>
+          <div className="text-xl font-extrabold text-[var(--positive)] font-mono">{formatCurrency(metrics.totalValue, organization.currency, locale)}</div>
         </div>
       </div>
 
       {/* Search Bar */}
-      <div className="flex items-center justify-between gap-3 bg-slate-900/60 p-4 rounded-2xl border border-slate-800">
+      <div className="flex items-center justify-between gap-3 bg-[var(--bg-surface)] p-4 rounded-[var(--radius-md)] border border-[var(--border)]">
         <div className="relative flex-1 max-w-md">
-          <Search className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
+          <Search className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-secondary)]" />
           <input
             type="text"
             placeholder={isAr ? "بحث برقم عرض السعر أو اسم العميل..." : "Search quote number or customer..."}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-3 pr-9 py-2 bg-slate-800/80 border border-slate-700/80 rounded-xl text-xs text-white placeholder-slate-400 focus:outline-none focus:border-emerald-500"
+            className="w-full pl-3 pr-9 py-2 bg-[var(--bg-subtle)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--brand)]"
           />
         </div>
       </div>
 
       {/* Quotations Table */}
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-sm">
+      <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-right border-collapse">
             <thead>
-              <tr className="bg-slate-800/80 text-slate-400 font-bold border-b border-slate-700">
+              <tr className="bg-[var(--bg-subtle)] text-[var(--text-secondary)] font-bold border-b border-[var(--border-strong)]">
                 <th className="p-3.5 rounded-r-lg">#</th>
                 <th className="p-3.5">{isAr ? "رقم العرض" : "Quote No"}</th>
                 <th className="p-3.5">{isAr ? "العميل" : "Customer"}</th>
@@ -417,29 +417,29 @@ export default function SalesQuotationsPage() {
                 <th className="p-3.5 rounded-l-lg text-center">{isAr ? "الإجراءات" : "Actions"}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/60">
+            <tbody className="divide-y divide-[var(--border)]">
               {filteredQuotes.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="p-12 text-center text-slate-500 font-bold">
+                  <td colSpan={8} className="p-12 text-center text-[var(--text-secondary)] font-bold">
                     {isAr ? "لا توجد عروض أسعار مسجلة." : "No quotations registered yet."}
                   </td>
                 </tr>
               ) : (
                 filteredQuotes.map((q, idx) => (
-                  <tr key={q.id} className="hover:bg-slate-800/40 transition-colors">
-                    <td className="p-3.5 text-slate-500 font-mono">{idx + 1}</td>
-                    <td className="p-3.5 font-bold text-white font-mono flex items-center gap-1.5">
-                      <FileText className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                  <tr key={q.id} className="hover:bg-[var(--bg-subtle)] transition-colors">
+                    <td className="p-3.5 text-[var(--text-secondary)] font-mono">{idx + 1}</td>
+                    <td className="p-3.5 font-bold text-[var(--text-primary)] font-mono flex items-center gap-1.5">
+                      <FileText className="w-3.5 h-3.5 text-[var(--brand)] shrink-0" />
                       <span>{q.invoiceNumber}</span>
                     </td>
-                    <td className="p-3.5 text-slate-200">{q.customerName}</td>
-                    <td className="p-3.5 text-slate-400 font-mono">{formatDate(q.date, locale)}</td>
-                    <td className="p-3.5 text-slate-400 font-mono">{formatDate(q.dueDate || q.date, locale)}</td>
-                    <td className="p-3.5 text-center font-mono font-bold text-emerald-400">
+                    <td className="p-3.5 text-[var(--text-primary)]">{q.customerName}</td>
+                    <td className="p-3.5 text-[var(--text-secondary)] font-mono">{formatDate(q.date, locale)}</td>
+                    <td className="p-3.5 text-[var(--text-secondary)] font-mono">{formatDate(q.dueDate || q.date, locale)}</td>
+                    <td className="p-3.5 text-center font-mono font-bold text-[var(--positive)]">
                       {formatCurrency(q.grandTotal, organization.currency, locale)}
                     </td>
                     <td className="p-3.5 text-center">
-                      <span className="px-2.5 py-1 bg-sky-500/10 text-sky-400 rounded-xl font-bold border border-sky-500/20 text-[11px]">
+                      <span className="px-2.5 py-1 bg-[var(--brand-subtle)] text-[var(--brand)] rounded-[var(--radius-sm)] font-bold border border-[var(--border-strong)] text-[11px]">
                         {isAr ? "عرض سعر رسمي" : "Quotation"}
                       </span>
                     </td>
@@ -448,28 +448,28 @@ export default function SalesQuotationsPage() {
                         <button
                           onClick={() => setSelectedQuote(q)}
                           title={isAr ? "معاينة العرض" : "View"}
-                          className="p-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg transition-colors cursor-pointer"
+                          className="p-1.5 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] rounded-lg transition-colors cursor-pointer"
                         >
                           <Eye className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => setPrintQuote(q)}
                           title={isAr ? "طباعة عرض السعر" : "Print"}
-                          className="p-1.5 bg-slate-800 hover:bg-emerald-950/60 text-emerald-400 rounded-lg transition-colors cursor-pointer"
+                          className="p-1.5 bg-[var(--bg-subtle)] hover:bg-[var(--positive-subtle)] text-[var(--positive)] rounded-lg transition-colors cursor-pointer"
                         >
                           <Printer className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => handleOpenEditModal(q)}
                           title={isAr ? "تعديل عرض السعر" : "Edit"}
-                          className="p-1.5 bg-slate-800 hover:bg-blue-950/60 text-blue-400 rounded-lg transition-colors cursor-pointer"
+                          className="p-1.5 bg-[var(--bg-subtle)] hover:bg-[var(--brand-subtle)] text-[var(--brand)] rounded-lg transition-colors cursor-pointer"
                         >
                           <Edit className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => setDeletingQuote(q)}
                           title={isAr ? "حذف عرض السعر" : "Delete"}
-                          className="p-1.5 bg-slate-800 hover:bg-rose-950/60 text-rose-400 rounded-lg transition-colors cursor-pointer"
+                          className="p-1.5 bg-[var(--bg-subtle)] hover:bg-[var(--negative-subtle)] text-[var(--negative)] rounded-lg transition-colors cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -496,7 +496,7 @@ export default function SalesQuotationsPage() {
       >
         <form onSubmit={handleSubmitQuote} className="space-y-4">
           {formError && (
-            <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-rose-400 text-xs font-bold flex items-center gap-2">
+            <div className="p-3 bg-[var(--negative-subtle)] border border-[var(--negative)] rounded-[var(--radius-sm)] text-[var(--negative)] text-xs font-bold flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{formError}</span>
             </div>
@@ -504,7 +504,7 @@ export default function SalesQuotationsPage() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1.5">
+              <label className="block text-xs font-bold text-[var(--text-primary)] mb-1.5">
                 {isAr ? "العميل *" : "Customer *"}
               </label>
               <SearchableSelect
@@ -520,7 +520,7 @@ export default function SalesQuotationsPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1.5">
+              <label className="block text-xs font-bold text-[var(--text-primary)] mb-1.5">
                 {isAr ? "المستودع المرجعي *" : "Warehouse *"}
               </label>
               <SearchableSelect
@@ -538,7 +538,7 @@ export default function SalesQuotationsPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1.5">
+              <label className="block text-xs font-bold text-[var(--text-primary)] mb-1.5">
                 {isAr ? "تاريخ العرض" : "Quote Date"}
               </label>
               <input
@@ -546,12 +546,12 @@ export default function SalesQuotationsPage() {
                 required
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-emerald-500 font-mono"
+                className="w-full px-3 py-2 bg-[var(--bg-subtle)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)] font-mono"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1.5">
+              <label className="block text-xs font-bold text-[var(--text-primary)] mb-1.5">
                 {isAr ? "صلاحية العرض حتى" : "Valid Until"}
               </label>
               <input
@@ -559,7 +559,7 @@ export default function SalesQuotationsPage() {
                 required
                 value={dueDate}
                 onChange={(e) => setDueDate(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-emerald-500 font-mono"
+                className="w-full px-3 py-2 bg-[var(--bg-subtle)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)] font-mono"
               />
             </div>
           </div>
@@ -567,29 +567,29 @@ export default function SalesQuotationsPage() {
           {/* Line Items */}
           <div className="space-y-3 pt-2">
             <div className="flex items-center justify-between">
-              <h3 className="text-xs font-bold text-slate-200 flex items-center gap-2">
-                <FileText className="w-4 h-4 text-emerald-400" />
+              <h3 className="text-xs font-bold text-[var(--text-primary)] flex items-center gap-2">
+                <FileText className="w-4 h-4 text-[var(--positive)]" />
                 <span>{isAr ? "بنود عرض السعر" : "Quote Items"}</span>
               </h3>
               <button
                 type="button"
                 onClick={handleAddItem}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600/20 text-emerald-400 hover:bg-emerald-600/30 rounded-xl text-xs font-bold transition-colors cursor-pointer"
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-[var(--positive-subtle)] text-[var(--positive)] hover:bg-[var(--brand-hover)] rounded-[var(--radius-sm)] text-xs font-bold transition-colors cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>{isAr ? "إضافة بند" : "Add Item"}</span>
               </button>
             </div>
 
-            <div className="border border-slate-800 rounded-2xl overflow-visible bg-slate-950/60">
+            <div className="border border-[var(--border)] rounded-[var(--radius-md)] overflow-visible bg-[var(--bg-subtle)]">
               {items.length === 0 ? (
-                <div className="p-6 text-center text-slate-500 text-xs font-bold">
+                <div className="p-6 text-center text-[var(--text-secondary)] text-xs font-bold">
                   {isAr ? "لم يتم إضافة أصناف بعد. اضغط على 'إضافة بند' لإدراج صنف في عرض السعر." : "No items added."}
                 </div>
               ) : (
                 <table className="w-full text-xs text-right">
                   <thead>
-                    <tr className="bg-slate-800 text-slate-300 font-bold border-b border-slate-700">
+                    <tr className="bg-[var(--bg-subtle)] text-[var(--text-primary)] font-bold border-b border-[var(--border-strong)]">
                       <th className="p-3 w-[44%] min-w-[300px]">{isAr ? "الصنف (ابحث بالاسم أو الكود)" : "Product"}</th>
                       <th className="p-3 text-center w-24">{isAr ? "الكمية" : "Qty"}</th>
                       <th className="p-3 text-center w-32">{isAr ? "السعر" : "Unit Price"}</th>
@@ -598,9 +598,9 @@ export default function SalesQuotationsPage() {
                       <th className="p-3 text-center w-12"></th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-800">
+                  <tbody className="divide-y divide-[var(--border)]">
                     {items.map((item, idx) => (
-                      <tr key={idx} className="hover:bg-slate-900/60">
+                      <tr key={idx} className="hover:bg-[var(--bg-subtle)]">
                         <td className="p-2.5">
                           <SearchableSelect
                             options={productOptions}
@@ -621,7 +621,7 @@ export default function SalesQuotationsPage() {
                             placeholder={isAr ? "الكمية" : "Qty"}
                             value={item.quantity}
                             onChange={(e) => handleUpdateItem(idx, "quantity", e.target.value)}
-                            className="w-full px-2.5 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white font-mono text-center focus:outline-none focus:border-emerald-500"
+                            className="w-full px-2.5 py-2 bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] text-xs text-[var(--text-primary)] font-mono text-center focus:outline-none focus:border-[var(--brand)]"
                           />
                         </td>
 
@@ -633,7 +633,7 @@ export default function SalesQuotationsPage() {
                             placeholder={isAr ? "السعر" : "Price"}
                             value={item.unitPrice}
                             onChange={(e) => handleUpdateItem(idx, "unitPrice", e.target.value)}
-                            className="w-full px-2.5 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white font-mono text-center focus:outline-none focus:border-emerald-500"
+                            className="w-full px-2.5 py-2 bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] text-xs text-[var(--text-primary)] font-mono text-center focus:outline-none focus:border-[var(--brand)]"
                           />
                         </td>
 
@@ -641,7 +641,7 @@ export default function SalesQuotationsPage() {
                           <select
                             value={item.taxRate}
                             onChange={(e) => handleUpdateItem(idx, "taxRate", Number(e.target.value))}
-                            className="w-full px-2.5 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white font-mono focus:outline-none focus:border-emerald-500"
+                            className="w-full px-2.5 py-2 bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] text-xs text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--brand)]"
                           >
                             <option value={0}>{isAr ? "0% بدون ضريبة" : "0% No Tax"}</option>
                             <option value={14}>14% (مصر)</option>
@@ -650,7 +650,7 @@ export default function SalesQuotationsPage() {
                           </select>
                         </td>
 
-                        <td className="p-2.5 text-center font-mono font-bold text-emerald-400 text-xs whitespace-nowrap">
+                        <td className="p-2.5 text-center font-mono font-bold text-[var(--positive)] text-xs whitespace-nowrap">
                           {formatCurrency(item.total, organization.currency, locale)}
                         </td>
 
@@ -658,7 +658,7 @@ export default function SalesQuotationsPage() {
                           <button
                             type="button"
                             onClick={() => handleRemoveItem(idx)}
-                            className="p-1.5 text-rose-400 hover:bg-rose-950/40 rounded-lg transition-colors cursor-pointer"
+                            className="p-1.5 text-[var(--negative)] hover:bg-[var(--negative-subtle)] rounded-lg transition-colors cursor-pointer"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -672,19 +672,19 @@ export default function SalesQuotationsPage() {
           </div>
 
           {/* Discount & Summary */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-slate-950/40 p-4 rounded-2xl border border-slate-800">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-[var(--bg-subtle)] p-4 rounded-[var(--radius-md)] border border-[var(--border)]">
             <div className="space-y-3">
               <div className="flex items-center gap-3">
                 <div className="flex-1">
-                  <label className="block text-xs font-bold text-slate-300 mb-1">
+                  <label className="block text-xs font-bold text-[var(--text-primary)] mb-1">
                     {isAr ? "نوع الخصم" : "Discount Type"}
                   </label>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => setDiscountType("percentage")}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                        discountType === "percentage" ? "bg-emerald-600 text-white" : "bg-slate-800 text-slate-400"
+                      className={`px-3 py-1.5 rounded-[var(--radius-sm)] text-xs font-bold transition-all cursor-pointer ${
+                        discountType === "percentage" ? "bg-[var(--brand)] text-[var(--brand-on)]" : "bg-[var(--bg-subtle)] text-[var(--text-secondary)]"
                       }`}
                     >
                       % نسبة
@@ -692,8 +692,8 @@ export default function SalesQuotationsPage() {
                     <button
                       type="button"
                       onClick={() => setDiscountType("fixed")}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                        discountType === "fixed" ? "bg-emerald-600 text-white" : "bg-slate-800 text-slate-400"
+                      className={`px-3 py-1.5 rounded-[var(--radius-sm)] text-xs font-bold transition-all cursor-pointer ${
+                        discountType === "fixed" ? "bg-[var(--brand)] text-[var(--brand-on)]" : "bg-[var(--bg-subtle)] text-[var(--text-secondary)]"
                       }`}
                     >
                       مبلغ ثابت
@@ -702,7 +702,7 @@ export default function SalesQuotationsPage() {
                 </div>
 
                 <div className="w-32">
-                  <label className="block text-xs font-bold text-slate-300 mb-1">
+                  <label className="block text-xs font-bold text-[var(--text-primary)] mb-1">
                     {isAr ? "قيمة الخصم" : "Discount"}
                   </label>
                   <input
@@ -711,13 +711,13 @@ export default function SalesQuotationsPage() {
                     step="any"
                     value={discountValue}
                     onChange={(e) => setDiscountValue(parseFloat(e.target.value) || 0)}
-                    className="w-full px-3 py-1.5 bg-slate-800 border border-slate-700 rounded-xl text-xs text-white font-mono text-center focus:outline-none focus:border-emerald-500"
+                    className="w-full px-3 py-1.5 bg-[var(--bg-subtle)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] text-xs text-[var(--text-primary)] font-mono text-center focus:outline-none focus:border-[var(--brand)]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-300 mb-1">
+                <label className="block text-xs font-bold text-[var(--text-primary)] mb-1">
                   {isAr ? "ملاحظات وشروط العرض" : "Remarks"}
                 </label>
                 <input
@@ -725,29 +725,29 @@ export default function SalesQuotationsPage() {
                   placeholder={isAr ? "مدة التسليم، شروط التوريد..." : "Terms & Conditions..."}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  className="w-full px-3 py-1.5 bg-slate-800 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-emerald-500"
+                  className="w-full px-3 py-1.5 bg-[var(--bg-subtle)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
                 />
               </div>
             </div>
 
-            <div className="space-y-2 text-xs divide-y divide-slate-800/80">
-              <div className="flex justify-between py-1 text-slate-400">
+            <div className="space-y-2 text-xs divide-y divide-[var(--border)]">
+              <div className="flex justify-between py-1 text-[var(--text-secondary)]">
                 <span>{isAr ? "إجمالي البنود:" : "Items Subtotal:"}</span>
-                <span className="font-mono text-white">{formatCurrency(itemsSubtotal, organization.currency, locale)}</span>
+                <span className="font-mono text-[var(--text-primary)]">{formatCurrency(itemsSubtotal, organization.currency, locale)}</span>
               </div>
-              <div className="flex justify-between py-1 text-rose-400">
+              <div className="flex justify-between py-1 text-[var(--negative)]">
                 <span>{isAr ? "قيمة الخصم:" : "Discount Amount:"}</span>
                 <span className="font-mono">-{formatCurrency(calculatedDiscountTotal, organization.currency, locale)}</span>
               </div>
-              <div className="flex justify-between py-1 text-slate-400">
+              <div className="flex justify-between py-1 text-[var(--text-secondary)]">
                 <span>
                   {isAr
                     ? `ضريبة القيمة المضافة (${calculatedTaxTotal <= 0 ? 0 : (items[0]?.taxRate ?? organization.defaultVatRate)}%):`
                     : `VAT (${calculatedTaxTotal <= 0 ? 0 : (items[0]?.taxRate ?? organization.defaultVatRate)}%):`}
                 </span>
-                <span className="font-mono text-white">+{formatCurrency(calculatedTaxTotal, organization.currency, locale)}</span>
+                <span className="font-mono text-[var(--text-primary)]">+{formatCurrency(calculatedTaxTotal, organization.currency, locale)}</span>
               </div>
-              <div className="flex justify-between py-2 font-bold text-sm text-emerald-400">
+              <div className="flex justify-between py-2 font-bold text-sm text-[var(--positive)]">
                 <span>{isAr ? "إجمالي قيمة العرض:" : "Quotation Total:"}</span>
                 <span className="font-mono">{formatCurrency(grandTotal, organization.currency, locale)}</span>
               </div>
@@ -759,14 +759,14 @@ export default function SalesQuotationsPage() {
               type="button"
               disabled={isSubmitting}
               onClick={() => setIsAddModalOpen(false)}
-              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-bold transition-colors cursor-pointer"
+              className="px-4 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] rounded-[var(--radius-sm)] text-xs font-bold transition-colors cursor-pointer"
             >
               {isAr ? "إلغاء" : "Cancel"}
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="flex items-center gap-2 px-6 py-2 bg-gradient-to-r from-emerald-600 to-teal-500 hover:opacity-95 text-white rounded-xl text-xs font-bold shadow-lg shadow-emerald-950/60 transition-all cursor-pointer"
+              className="flex items-center gap-2 px-6 py-2 bg-[var(--brand)] hover:opacity-95 text-[var(--brand-on)] rounded-[var(--radius-sm)] text-xs font-bold transition-all cursor-pointer"
             >
               {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
               <span>{editingQuote ? (isAr ? "تحديث العرض" : "Update Quote") : (isAr ? "حفظ عرض السعر" : "Save Quote")}</span>
@@ -783,7 +783,7 @@ export default function SalesQuotationsPage() {
         size="md"
       >
         <div className="space-y-4">
-          <div className="flex items-center gap-3 p-4 bg-rose-500/10 border border-rose-500/20 rounded-2xl text-rose-400">
+          <div className="flex items-center gap-3 p-4 bg-[var(--negative-subtle)] border border-[var(--negative)] rounded-[var(--radius-md)] text-[var(--negative)]">
             <AlertTriangle className="w-8 h-8 shrink-0" />
             <div className="text-xs">
               <p className="font-bold text-sm mb-0.5">{isAr ? "تأكيد الحذف" : "Confirm Delete"}</p>
@@ -796,7 +796,7 @@ export default function SalesQuotationsPage() {
               type="button"
               disabled={isSubmitting}
               onClick={() => setDeletingQuote(null)}
-              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-bold transition-colors cursor-pointer"
+              className="px-4 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] rounded-[var(--radius-sm)] text-xs font-bold transition-colors cursor-pointer"
             >
               {isAr ? "إلغاء" : "Cancel"}
             </button>
@@ -804,7 +804,7 @@ export default function SalesQuotationsPage() {
               type="button"
               disabled={isSubmitting}
               onClick={handleConfirmDelete}
-              className="flex items-center gap-2 px-5 py-2 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-rose-950/60 transition-all cursor-pointer"
+              className="flex items-center gap-2 px-5 py-2 bg-[var(--negative)] hover:opacity-90 text-[var(--brand-on)] rounded-[var(--radius-sm)] text-xs font-bold transition-all cursor-pointer"
             >
               {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
               <span>{isAr ? "نعم، حذف" : "Yes, Delete"}</span>

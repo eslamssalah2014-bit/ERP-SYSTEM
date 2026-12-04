@@ -145,45 +145,45 @@ export default function DocumentPrintViewModal({
       }
       maxWidth="5xl"
     >
-      <div className="space-y-6 text-slate-200" id="printable-doc-view">
+      <div className="space-y-6 text-[var(--text-primary)]" id="printable-doc-view">
         {/* Header */}
-        <div className="flex justify-between items-start border-b border-slate-800 pb-4">
+        <div className="flex justify-between items-start border-b border-[var(--border)] pb-4">
           <div>
-            <div className="text-xl font-bold text-emerald-400">{organization.nameAr}</div>
-            <div className="text-xs text-slate-400">{organization.nameEn}</div>
-            <div className="text-xs text-slate-300 mt-1">
+            <div className="text-xl font-bold text-[var(--positive)]">{organization.nameAr}</div>
+            <div className="text-xs text-[var(--text-secondary)]">{organization.nameEn}</div>
+            <div className="text-xs text-[var(--text-primary)] mt-1">
               {isAr ? "الرقم الضريبي: " : "VAT No: "}
-              <span className="font-mono font-bold text-white">{organization.taxNumber}</span>
+              <span className="font-mono font-bold text-[var(--text-primary)]">{organization.taxNumber}</span>
             </div>
-            <div className="text-xs text-slate-400">{organization.address}</div>
+            <div className="text-xs text-[var(--text-secondary)]">{organization.address}</div>
           </div>
           <div className="text-left">
-            <span className="inline-block px-3 py-1 bg-slate-800 border border-slate-700 rounded-xl text-xs font-bold text-emerald-400">
+            <span className="inline-block px-3 py-1 bg-[var(--bg-subtle)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] text-xs font-bold text-[var(--positive)]">
               {isAr ? documentData.documentTitleAr : documentData.documentTitleEn}
             </span>
           </div>
         </div>
 
         {/* Party & Document Info */}
-        <div className="grid grid-cols-2 gap-4 bg-slate-950/60 p-4 rounded-xl text-xs border border-slate-800">
+        <div className="grid grid-cols-2 gap-4 bg-[var(--bg-subtle)] p-4 rounded-[var(--radius-sm)] text-xs border border-[var(--border)]">
           <div>
-            <span className="text-slate-500 block">
+            <span className="text-[var(--text-secondary)] block">
               {isAr ? `${documentData.partyLabelAr}:` : `${documentData.partyLabelEn}:`}
             </span>
-            <div className="font-bold text-white text-sm mt-0.5">{documentData.partyName}</div>
+            <div className="font-bold text-[var(--text-primary)] text-sm mt-0.5">{documentData.partyName}</div>
             {documentData.partyTaxNumber && (
-              <div className="text-slate-400">
+              <div className="text-[var(--text-secondary)]">
                 {isAr ? "الرقم الضريبي: " : "Tax ID: "}
                 {documentData.partyTaxNumber}
               </div>
             )}
           </div>
           <div className="text-left">
-            <span className="text-slate-500 block">
+            <span className="text-[var(--text-secondary)] block">
               {isAr ? "رقم المستند والتاريخ:" : "Document No & Date:"}
             </span>
-            <div className="font-mono font-bold text-white text-sm mt-0.5">{documentData.documentNumber}</div>
-            <div className="text-slate-400">{formatDate(documentData.date, locale)}</div>
+            <div className="font-mono font-bold text-[var(--text-primary)] text-sm mt-0.5">{documentData.documentNumber}</div>
+            <div className="text-[var(--text-secondary)]">{formatDate(documentData.date, locale)}</div>
           </div>
         </div>
 
@@ -191,7 +191,7 @@ export default function DocumentPrintViewModal({
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-right border-collapse">
             <thead>
-              <tr className="bg-slate-800 text-slate-400 font-bold border-b border-slate-700">
+              <tr className="bg-[var(--bg-subtle)] text-[var(--text-secondary)] font-bold border-b border-[var(--border-strong)]">
                 <th className="p-2.5 rounded-r-lg">{isAr ? "كود الصنف" : "Item Code"}</th>
                 <th className="p-2.5">{isAr ? "اسم الصنف" : "Item Name"}</th>
                 <th className="p-2.5 text-center">{isAr ? "الكميه" : "Qty"}</th>
@@ -201,7 +201,7 @@ export default function DocumentPrintViewModal({
                 <th className="p-2.5 rounded-l-lg text-left">{isAr ? "اجمالي القيمة" : "Total Value"}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800">
+            <tbody className="divide-y divide-[var(--border)]">
               {(documentData.items || []).map((item, idx) => {
                 const matchedProd = products.find(p => p.id === item.productId);
                 const itemCode = matchedProd?.sku || "---";
@@ -221,9 +221,9 @@ export default function DocumentPrintViewModal({
                 const effectiveItemTotal = lineValue + effectiveItemTaxAmt;
 
                 return (
-                  <tr key={idx} className="hover:bg-slate-800/30">
-                    <td className="p-2.5 font-mono text-emerald-400 font-bold">{itemCode}</td>
-                    <td className="p-2.5 font-medium text-white">{item.productName}</td>
+                  <tr key={idx} className="hover:bg-[var(--bg-subtle)]">
+                    <td className="p-2.5 font-mono text-[var(--positive)] font-bold">{itemCode}</td>
+                    <td className="p-2.5 font-medium text-[var(--text-primary)]">{item.productName}</td>
                     <td className="p-2.5 text-center font-mono">{qty}</td>
                     <td className="p-2.5 text-center font-mono">
                       {formatCurrency(price, organization.currency, locale)}
@@ -231,12 +231,12 @@ export default function DocumentPrintViewModal({
                     <td className="p-2.5 text-center font-mono">
                       {formatCurrency(lineValue, organization.currency, locale)}
                     </td>
-                    <td className="p-2.5 text-center font-mono text-emerald-400">
+                    <td className="p-2.5 text-center font-mono text-[var(--positive)]">
                       {effectiveItemTaxAmt <= 0
                         ? "0"
                         : formatCurrency(effectiveItemTaxAmt, organization.currency, locale)}
                     </td>
-                    <td className="p-2.5 text-left font-mono font-bold text-white">
+                    <td className="p-2.5 text-left font-mono font-bold text-[var(--text-primary)]">
                       {formatCurrency(effectiveItemTotal, organization.currency, locale)}
                     </td>
                   </tr>
@@ -248,45 +248,45 @@ export default function DocumentPrintViewModal({
 
         {/* Footer Totals (Same shape as current invoice, Requirement 4) */}
         <div className="flex justify-end pt-2">
-          <div className="w-80 space-y-1.5 text-xs bg-slate-950/80 p-4 rounded-xl border border-slate-800">
-            <div className="flex justify-between text-slate-400">
+          <div className="w-80 space-y-1.5 text-xs bg-[var(--bg-subtle)] p-4 rounded-[var(--radius-sm)] border border-[var(--border)]">
+            <div className="flex justify-between text-[var(--text-secondary)]">
               <span>{isAr ? "المجموع الفرعي (قبل الخصم):" : "Subtotal:"}</span>
-              <span className="font-mono font-bold text-white">
+              <span className="font-mono font-bold text-[var(--text-primary)]">
                 {formatCurrency(documentData.subtotal, organization.currency, locale)}
               </span>
             </div>
             {docDiscountTotal > 0 && (
-              <div className="flex justify-between text-rose-400">
+              <div className="flex justify-between text-[var(--negative)]">
                 <span>{isAr ? "إجمالي الخصم:" : "Discount:"}</span>
                 <span className="font-mono font-bold">
                   -{formatCurrency(docDiscountTotal, organization.currency, locale)}
                 </span>
               </div>
             )}
-            <div className="flex justify-between text-slate-300 font-semibold pt-1 border-t border-slate-800/80">
+            <div className="flex justify-between text-[var(--text-primary)] font-semibold pt-1 border-t border-[var(--border)]">
               <span>{isAr ? "الصافي الخاضع للضريبة (الوعاء):" : "Net Taxable Base:"}</span>
-              <span className="font-mono font-bold text-white">
+              <span className="font-mono font-bold text-[var(--text-primary)]">
                 {formatCurrency(netTaxableBase, organization.currency, locale)}
               </span>
             </div>
-            <div className="flex justify-between text-slate-400">
+            <div className="flex justify-between text-[var(--text-secondary)]">
               <span>
                 {isAr
                   ? `ضريبة القيمة المضافة (${effectiveVatRate}%):`
                   : `VAT (${effectiveVatRate}%):`}
               </span>
-              <span className="font-mono font-bold text-emerald-400">
+              <span className="font-mono font-bold text-[var(--positive)]">
                 {docTaxTotal <= 0 ? "0" : formatCurrency(docTaxTotal, organization.currency, locale)}
               </span>
             </div>
-            <div className="flex justify-between text-base font-bold text-white pt-2 border-t border-slate-800">
+            <div className="flex justify-between text-base font-bold text-[var(--text-primary)] pt-2 border-t border-[var(--border)]">
               <span>{isAr ? "الإجمالي النهائي المستحق:" : "Grand Total:"}</span>
-              <span className="font-mono text-emerald-400">
+              <span className="font-mono text-[var(--positive)]">
                 {formatCurrency(documentData.grandTotal, organization.currency, locale)}
               </span>
             </div>
             {documentData.dueAmount !== undefined && (
-              <div className="flex justify-between text-xs text-amber-400 pt-1">
+              <div className="flex justify-between text-xs text-[var(--warning)] pt-1">
                 <span>{isAr ? "المتبقي / الآجل:" : "Due Balance:"}</span>
                 <span className="font-mono font-bold">
                   {formatCurrency(documentData.dueAmount, organization.currency, locale)}
@@ -300,10 +300,10 @@ export default function DocumentPrintViewModal({
         {showEmailPanel && (
           <form
             onSubmit={handleSendByEmail}
-            className="p-4 bg-slate-950 border border-sky-500/30 rounded-2xl space-y-3 print:hidden"
+            className="p-4 bg-[var(--bg-subtle)] border border-[var(--border-strong)] rounded-[var(--radius-md)] space-y-3 print:hidden"
           >
             <div className="flex items-center justify-between">
-              <h4 className="text-xs font-bold text-sky-400 flex items-center gap-2">
+              <h4 className="text-xs font-bold text-[var(--brand)] flex items-center gap-2">
                 <Mail className="w-4 h-4" />
                 <span>
                   {isAr
@@ -312,7 +312,7 @@ export default function DocumentPrintViewModal({
                 </span>
               </h4>
               {emailSent && (
-                <span className="flex items-center gap-1 text-[11px] text-emerald-400 font-bold">
+                <span className="flex items-center gap-1 text-[11px] text-[var(--positive)] font-bold">
                   <CheckCircle2 className="w-3.5 h-3.5" />
                   {isAr ? "تم التجهيز والإرسال" : "Sent"}
                 </span>
@@ -320,7 +320,7 @@ export default function DocumentPrintViewModal({
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] text-slate-400 mb-1">
+                <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
                   {isAr ? "البريد الإلكتروني للمستلم *" : "Recipient Email *"}
                 </label>
                 <input
@@ -329,43 +329,43 @@ export default function DocumentPrintViewModal({
                   placeholder="partner@example.com"
                   value={recipientEmail}
                   onChange={e => setRecipientEmail(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white font-mono focus:outline-none focus:border-sky-500"
+                  className="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] text-xs text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--brand)]"
                 />
               </div>
               <div>
-                <label className="block text-[11px] text-slate-400 mb-1">
+                <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
                   {isAr ? "عنوان الرسالة" : "Subject"}
                 </label>
                 <input
                   type="text"
                   value={emailSubject}
                   onChange={e => setEmailSubject(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-sky-500"
+                  className="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
                 />
               </div>
             </div>
             <div>
-              <label className="block text-[11px] text-slate-400 mb-1">
+              <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
                 {isAr ? "نص الرسالة" : "Message"}
               </label>
               <textarea
                 rows={3}
                 value={emailBody}
                 onChange={e => setEmailBody(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-sky-500"
+                className="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
               />
             </div>
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowEmailPanel(false)}
-                className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-bold cursor-pointer"
+                className="px-3 py-1.5 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] rounded-[var(--radius-sm)] text-xs font-bold cursor-pointer"
               >
                 {isAr ? "إغلاق" : "Close"}
               </button>
               <button
                 type="submit"
-                className="flex items-center gap-1.5 px-4 py-1.5 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-bold shadow-lg cursor-pointer"
+                className="flex items-center gap-1.5 px-4 py-1.5 bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-[var(--brand-on)] rounded-[var(--radius-sm)] text-xs font-bold cursor-pointer"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>{isAr ? "إرسال وتحميل صورة المستند" : "Send & Download Copy"}</span>
@@ -375,11 +375,11 @@ export default function DocumentPrintViewModal({
         )}
 
         {/* Action Buttons */}
-        <div className="flex justify-end gap-3 pt-4 border-t border-slate-800 print:hidden">
+        <div className="flex justify-end gap-3 pt-4 border-t border-[var(--border)] print:hidden">
           <button
             type="button"
             onClick={() => setShowEmailPanel(prev => !prev)}
-            className="flex items-center gap-2 px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold rounded-xl shadow-lg transition-colors cursor-pointer"
+            className="flex items-center gap-2 px-4 py-2 bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-[var(--brand-on)] text-xs font-bold rounded-[var(--radius-sm)] transition-colors cursor-pointer"
           >
             <Mail className="w-4 h-4" />
             <span>{isAr ? "إرسال صورة بالإيميل" : "Send via Email"}</span>
@@ -387,7 +387,7 @@ export default function DocumentPrintViewModal({
           <button
             type="button"
             onClick={() => window.print()}
-            className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl shadow-lg transition-colors cursor-pointer"
+            className="flex items-center gap-2 px-4 py-2 bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-[var(--brand-on)] text-xs font-bold rounded-[var(--radius-sm)] transition-colors cursor-pointer"
           >
             <Printer className="w-4 h-4" />
             <span>{isAr ? "طباعة المستند" : "Print Document"}</span>

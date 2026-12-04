@@ -18,13 +18,13 @@ export function FieldLabel({
     <label
       htmlFor={htmlFor}
       className={cn(
-        "block text-[12px] font-medium text-[var(--fg-secondary)] mb-1",
+        "block text-[12px] font-medium text-[var(--text-secondary)] mb-1",
         className
       )}
     >
       {children}
       {required && (
-        <span className="text-[var(--semantic-danger)] ms-0.5" aria-hidden="true">
+        <span className="text-[var(--negative)] ms-0.5" aria-hidden="true">
           *
         </span>
       )}
@@ -42,8 +42,9 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
     return (
       <input
         ref={ref}
+        dir={numeric ? "ltr" : props.dir}
         className={cn(
-          "w-full bg-[var(--bg-input)] text-[var(--fg-primary)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] placeholder:text-[var(--fg-muted)] transition-colors duration-[120ms] focus:outline-none focus:border-[var(--border-focus)] disabled:opacity-60 disabled:bg-[var(--bg-subtle)]",
+          "w-full bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] placeholder:text-[var(--text-muted)] transition-colors duration-[120ms] focus:outline-none focus:border-[var(--brand)] disabled:opacity-60 disabled:bg-[var(--bg-subtle)]",
           compact ? "h-7 px-2 text-[13px]" : "h-8 px-2.5 text-[13px]",
           numeric && "font-mono tabular-nums text-end",
           className
@@ -66,7 +67,7 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
       <select
         ref={ref}
         className={cn(
-          "w-full bg-[var(--bg-input)] text-[var(--fg-primary)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] transition-colors duration-[120ms] focus:outline-none focus:border-[var(--border-focus)] disabled:opacity-60 disabled:bg-[var(--bg-subtle)] cursor-pointer",
+          "w-full bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] transition-colors duration-[120ms] focus:outline-none focus:border-[var(--brand)] disabled:opacity-60 disabled:bg-[var(--bg-subtle)] cursor-pointer",
           compact ? "h-7 px-2 text-[13px]" : "h-8 px-2.5 text-[13px]",
           numeric && "font-mono tabular-nums",
           className

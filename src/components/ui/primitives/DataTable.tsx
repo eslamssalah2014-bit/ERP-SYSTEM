@@ -10,6 +10,7 @@ import {
   CaretUpDown,
 } from "@phosphor-icons/react";
 import { EmptyState } from "./EmptyState";
+import { BdiCode } from "./Numeric";
 
 export interface DataTableColumn<T> {
   id: string;
@@ -103,7 +104,7 @@ export function DataTable<T>({
       colId: col.id,
       startX: e.clientX,
       startWidth,
-      minWidth: col.minWidth || 70,
+      minWidth: col.minWidth || 72,
     };
 
     const onMouseMove = (ev: MouseEvent) => {
@@ -131,7 +132,6 @@ export function DataTable<T>({
     window.addEventListener("mouseup", onMouseUp);
   };
 
-  // Sorting
   const sortedData = useMemo(() => {
     if (!sortState) return data;
     const col = columns.find((c) => c.id === sortState.columnId);
@@ -210,20 +210,18 @@ export function DataTable<T>({
   const rangeEnd = Math.min(totalCount, safePage * pageSize);
 
   return (
-    <div className="bg-[var(--bg-surface)] border border-[var(--border-hairline)] rounded-[var(--radius-md)] overflow-hidden flex flex-col">
-      {/* Contextual Bulk Actions Bar */}
+    <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] overflow-hidden flex flex-col">
       {selectable && selectedRows.length > 0 && (
-        <div className="px-3 py-2 bg-[var(--accent-tint)] border-b border-[var(--accent-border)] flex flex-wrap items-center justify-between gap-2 text-[12px]">
+        <div className="px-3 py-2 bg-[var(--brand-subtle)] border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-[12px]">
           <div className="flex items-center gap-2">
-            <span className="font-semibold text-[var(--accent)] font-mono tabular-nums">
-              {isAr
-                ? `تم تحديد ${formatNumber(selectedRows.length)} سجل`
-                : `${formatNumber(selectedRows.length)} selected`}
+            <span className="font-semibold text-[var(--brand)]">
+              {isAr ? "تم تحديد" : "Selected"}{" "}
+              <BdiCode>{formatNumber(selectedRows.length)}</BdiCode>
             </span>
             <button
               type="button"
               onClick={() => setSelectedIds(new Set())}
-              className="text-[var(--fg-secondary)] hover:text-[var(--fg-primary)] underline cursor-pointer"
+              className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] underline cursor-pointer"
             >
               {isAr ? "إلغاء التحديد" : "Clear"}
             </button>
@@ -236,13 +234,13 @@ export function DataTable<T>({
         </div>
       )}
 
-      {/* Table Scroll Area */}
       <div className={cn("overflow-auto custom-scrollbar", maxHeightClass)}>
         <table className="w-full border-collapse text-[13px]">
-          <thead className="sticky top-0 z-10 bg-[var(--bg-subtle)] border-b border-[var(--border-strong)]">
-            <tr className="h-9">
+          {/* Uniform --bg-subtle header row, 12-13px, --text-secondary, medium weight */}
+          <thead className="sticky top-0 z-10 bg-[var(--bg-subtle)]">
+            <tr className="h-10 border-b border-[var(--border)]">
               {selectable && (
-                <th className="w-9 px-2.5 text-center border-b border-[var(--border-strong)]">
+                <th className="w-10 px-2.5 text-center bg-[var(--bg-subtle)] border-b border-[var(--border)]">
                   <input
                     type="checkbox"
                     aria-label={isAr ? "تحديد الكل" : "Select all"}
@@ -251,14 +249,14 @@ export function DataTable<T>({
                       if (el) el.indeterminate = someVisibleSelected;
                     }}
                     onChange={toggleAllVisible}
-                    className="w-3.5 h-3.5 rounded-[3px] accent-[var(--accent)] cursor-pointer align-middle"
+                    className="w-3.5 h-3.5 accent-[var(--brand)] cursor-pointer align-middle"
                   />
                 </th>
               )}
               {columns.map((col) => {
                 const isSorted = sortState?.columnId === col.id;
                 const widthStyle = columnWidths[col.id]
-                  ? { width: `${columnWidths[col.id]}px`, minWidth: `${col.minWidth || 70}px` }
+                  ? { width: `${columnWidths[col.id]}px`, minWidth: `${col.minWidth || 72}px` }
                   : col.minWidth
                   ? { minWidth: `${col.minWidth}px` }
                   : undefined;
@@ -268,7 +266,7 @@ export function DataTable<T>({
                     key={col.id}
                     style={widthStyle}
                     className={cn(
-                      "relative px-3 py-2 text-[12px] font-semibold text-[var(--fg-secondary)] whitespace-nowrap select-none border-b border-[var(--border-strong)]",
+                      "relative px-3 py-2 text-[12px] font-medium text-[var(--text-secondary)] bg-[var(--bg-subtle)] whitespace-nowrap select-none border-b border-[var(--border)]",
                       alignClass(col),
                       col.headerClassName
                     )}
@@ -278,19 +276,19 @@ export function DataTable<T>({
                         type="button"
                         onClick={() => toggleSort(col)}
                         className={cn(
-                          "inline-flex items-center gap-1 hover:text-[var(--fg-primary)] transition-colors duration-[120ms] cursor-pointer",
+                          "inline-flex items-center gap-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors duration-[120ms] cursor-pointer",
                           (col.align === "end" || col.numeric) && "flex-row-reverse"
                         )}
                       >
                         <span>{col.header}</span>
                         {isSorted ? (
                           sortState!.direction === "asc" ? (
-                            <CaretUp size={12} weight="bold" className="text-[var(--accent)]" />
+                            <CaretUp size={12} weight="bold" className="text-[var(--brand)]" />
                           ) : (
-                            <CaretDown size={12} weight="bold" className="text-[var(--accent)]" />
+                            <CaretDown size={12} weight="bold" className="text-[var(--brand)]" />
                           )
                         ) : (
-                          <CaretUpDown size={12} weight="regular" className="text-[var(--fg-muted)]" />
+                          <CaretUpDown size={12} weight="regular" className="text-[var(--text-muted)]" />
                         )}
                       </button>
                     ) : (
@@ -302,7 +300,7 @@ export function DataTable<T>({
                         role="separator"
                         aria-orientation="vertical"
                         onMouseDown={(e) => startResize(e, col)}
-                        className="absolute top-1.5 bottom-1.5 end-0 w-1.5 cursor-col-resize hover:bg-[var(--accent)]/40 transition-colors"
+                        className="absolute top-1.5 bottom-1.5 end-0 w-1.5 cursor-col-resize hover:bg-[var(--border-strong)] transition-colors"
                       />
                     )}
                   </th>
@@ -311,20 +309,21 @@ export function DataTable<T>({
             </tr>
           </thead>
 
-          <tbody className="divide-y divide-[var(--border-hairline)]">
+          {/* 40px rows, hairline --border separators, hover --bg-subtle, no tinted columns */}
+          <tbody className="divide-y divide-[var(--border)]">
             {loading ? (
               Array.from({ length: 8 }).map((_, rIdx) => (
-                <tr key={rIdx} className="h-[38px]">
+                <tr key={rIdx} className="h-10">
                   {selectable && (
                     <td className="px-2.5 text-center">
-                      <div className="w-3.5 h-3.5 mx-auto rounded-[3px] bg-[var(--bg-subtle)]" />
+                      <div className="w-3.5 h-3.5 mx-auto rounded-[var(--radius-sm)] bg-[var(--bg-subtle)]" />
                     </td>
                   )}
                   {columns.map((col, cIdx) => (
                     <td key={col.id} className="px-3 py-2">
                       <div
                         className={cn(
-                          "h-3 rounded-[3px] bg-[var(--bg-subtle)]",
+                          "h-3 rounded-[var(--radius-sm)] bg-[var(--bg-subtle)]",
                           (col.align === "end" || col.numeric) && "ms-auto"
                         )}
                         style={{
@@ -341,7 +340,7 @@ export function DataTable<T>({
                   <EmptyState
                     message={
                       emptyMessage ||
-                      (isAr ? "لا توجد سجلات مطابقة لمعايير التصفية." : "No matching records found.")
+                      (isAr ? "لا توجد سجلات مطابقة." : "No matching records found.")
                     }
                     detail={emptyDetail}
                     actionLabel={emptyActionLabel}
@@ -358,20 +357,18 @@ export function DataTable<T>({
                     key={rowId}
                     onDoubleClick={() => onRowDoubleClick?.(row)}
                     className={cn(
-                      "h-[38px] transition-colors duration-[120ms]",
-                      isSelected
-                        ? "bg-[var(--accent-tint)]"
-                        : "hover:bg-[var(--bg-hover)]",
+                      "h-10 transition-colors duration-[120ms]",
+                      isSelected ? "bg-[var(--brand-subtle)]" : "hover:bg-[var(--bg-subtle)]",
                       onRowDoubleClick && "cursor-pointer"
                     )}
                   >
                     {selectable && (
-                      <td className="w-9 px-2.5 text-center">
+                      <td className="w-10 px-2.5 text-center">
                         <input
                           type="checkbox"
                           checked={isSelected}
                           onChange={() => toggleRow(rowId)}
-                          className="w-3.5 h-3.5 rounded-[3px] accent-[var(--accent)] cursor-pointer align-middle"
+                          className="w-3.5 h-3.5 accent-[var(--brand)] cursor-pointer align-middle"
                         />
                       </td>
                     )}
@@ -379,7 +376,7 @@ export function DataTable<T>({
                       <td
                         key={col.id}
                         className={cn(
-                          "px-3 py-1.5 text-[var(--fg-primary)] whitespace-nowrap",
+                          "px-3 py-2 text-[var(--text-primary)] whitespace-nowrap",
                           alignClass(col),
                           col.numeric && "font-mono tabular-nums",
                           col.cellClassName
@@ -394,16 +391,16 @@ export function DataTable<T>({
             )}
           </tbody>
 
-          {/* Sticky Totals Footer Row */}
+          {/* Sticky Bold Totals Footer Row */}
           {!loading && hasFooter && sortedData.length > 0 && (
             <tfoot className="sticky bottom-0 z-10 bg-[var(--bg-subtle)] border-t border-[var(--border-strong)]">
-              <tr className="h-9 font-semibold">
-                {selectable && <td className="px-2.5" />}
+              <tr className="h-10 font-bold">
+                {selectable && <td className="px-2.5 bg-[var(--bg-subtle)]" />}
                 {columns.map((col) => (
                   <td
                     key={col.id}
                     className={cn(
-                      "px-3 py-1.5 text-[12px] text-[var(--fg-primary)] whitespace-nowrap",
+                      "px-3 py-2 text-[13px] font-bold text-[var(--text-primary)] bg-[var(--bg-subtle)] whitespace-nowrap",
                       alignClass(col),
                       col.numeric && "font-mono tabular-nums"
                     )}
@@ -417,13 +414,15 @@ export function DataTable<T>({
         </table>
       </div>
 
-      {/* Pagination & Page Size Footer */}
-      <div className="px-3 py-2 bg-[var(--bg-surface)] border-t border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-3 text-[12px] text-[var(--fg-secondary)]">
+      {/* Pagination Footer */}
+      <div className="px-3 py-2 bg-[var(--bg-surface)] border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-3 text-[12px] text-[var(--text-secondary)]">
         <div className="flex items-center gap-3">
-          <span className="font-mono tabular-nums">
-            {isAr
-              ? `عرض ${formatNumber(rangeStart)}–${formatNumber(rangeEnd)} من ${formatNumber(totalCount)}`
-              : `Showing ${formatNumber(rangeStart)}–${formatNumber(rangeEnd)} of ${formatNumber(totalCount)}`}
+          <span>
+            {isAr ? "عرض" : "Showing"}{" "}
+            <BdiCode>
+              {formatNumber(rangeStart)}–{formatNumber(rangeEnd)}
+            </BdiCode>{" "}
+            {isAr ? "من" : "of"} <BdiCode>{formatNumber(totalCount)}</BdiCode>
           </span>
 
           <div className="flex items-center gap-1.5">
@@ -434,7 +433,7 @@ export function DataTable<T>({
                 setPageSize(Number(e.target.value));
                 setPage(1);
               }}
-              className="h-6 px-1.5 bg-[var(--bg-input)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] text-[12px] font-mono tabular-nums text-[var(--fg-primary)] cursor-pointer focus:outline-none focus:border-[var(--border-focus)]"
+              className="h-6 px-1.5 bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] text-[12px] font-mono tabular-nums text-[var(--text-primary)] cursor-pointer focus:outline-none focus:border-[var(--brand)]"
             >
               {pageSizeOptions.map((n) => (
                 <option key={n} value={n}>
@@ -450,22 +449,22 @@ export function DataTable<T>({
             type="button"
             disabled={safePage <= 1}
             onClick={() => setPage((p) => Math.max(1, p - 1))}
-            aria-label={isAr ? "الصفحة السابقة" : "Previous page"}
-            className="h-7 w-7 inline-flex items-center justify-center rounded-[var(--radius-sm)] border border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors duration-[120ms]"
+            aria-label={isAr ? "السابق" : "Previous"}
+            className="h-7 w-7 inline-flex items-center justify-center rounded-[var(--radius-sm)] border border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors duration-[120ms]"
           >
             {isAr ? <CaretRight size={14} weight="regular" /> : <CaretLeft size={14} weight="regular" />}
           </button>
 
-          <span className="px-2 font-mono tabular-nums text-[var(--fg-primary)]">
+          <BdiCode className="px-2 text-[var(--text-primary)]">
             {safePage} / {totalPages}
-          </span>
+          </BdiCode>
 
           <button
             type="button"
             disabled={safePage >= totalPages}
             onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-            aria-label={isAr ? "الصفحة التالية" : "Next page"}
-            className="h-7 w-7 inline-flex items-center justify-center rounded-[var(--radius-sm)] border border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors duration-[120ms]"
+            aria-label={isAr ? "التالي" : "Next"}
+            className="h-7 w-7 inline-flex items-center justify-center rounded-[var(--radius-sm)] border border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors duration-[120ms]"
           >
             {isAr ? <CaretLeft size={14} weight="regular" /> : <CaretRight size={14} weight="regular" />}
           </button>

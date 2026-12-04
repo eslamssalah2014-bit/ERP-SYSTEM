@@ -3,36 +3,22 @@
 import React from "react";
 import { cn } from "@/lib/utils";
 
-export type BadgeTone =
-  | "success"
-  | "warning"
-  | "danger"
-  | "info"
-  | "brand"
-  | "neutral";
+export type BadgeTone = "success" | "warning" | "danger" | "brand" | "neutral";
 
 const TONE_CLASSES: Record<BadgeTone, string> = {
-  success:
-    "bg-[var(--semantic-success-bg)] text-[var(--semantic-success)] border-[var(--semantic-success-border)]",
-  warning:
-    "bg-[var(--semantic-warning-bg)] text-[var(--semantic-warning)] border-[var(--semantic-warning-border)]",
-  danger:
-    "bg-[var(--semantic-danger-bg)] text-[var(--semantic-danger)] border-[var(--semantic-danger-border)]",
-  info:
-    "bg-[var(--semantic-info-bg)] text-[var(--semantic-info)] border-[var(--semantic-info-border)]",
-  brand:
-    "bg-[var(--accent-tint)] text-[var(--accent)] border-[var(--accent-border)]",
-  neutral:
-    "bg-[var(--semantic-neutral-bg)] text-[var(--semantic-neutral)] border-[var(--semantic-neutral-border)]",
+  success: "bg-[var(--positive-subtle)] text-[var(--positive)]",
+  warning: "bg-[var(--warning-subtle)] text-[var(--warning)]",
+  danger: "bg-[var(--negative-subtle)] text-[var(--negative)]",
+  brand: "bg-[var(--brand-subtle)] text-[var(--brand)]",
+  neutral: "bg-[var(--bg-subtle)] text-[var(--text-secondary)]",
 };
 
 const DOT_CLASSES: Record<BadgeTone, string> = {
-  success: "bg-[var(--semantic-success)]",
-  warning: "bg-[var(--semantic-warning)]",
-  danger: "bg-[var(--semantic-danger)]",
-  info: "bg-[var(--semantic-info)]",
-  brand: "bg-[var(--accent)]",
-  neutral: "bg-[var(--fg-muted)]",
+  success: "bg-[var(--positive)]",
+  warning: "bg-[var(--warning)]",
+  danger: "bg-[var(--negative)]",
+  brand: "bg-[var(--brand)]",
+  neutral: "bg-[var(--text-muted)]",
 };
 
 export function Badge({
@@ -49,7 +35,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 px-2 py-0.5 text-[12px] font-medium leading-tight rounded-[var(--radius-sm)] border whitespace-nowrap",
+        "inline-flex items-center gap-1.5 px-2 py-0.5 text-[12px] font-medium leading-tight rounded-[var(--radius-sm)] whitespace-nowrap",
         TONE_CLASSES[tone],
         className
       )}

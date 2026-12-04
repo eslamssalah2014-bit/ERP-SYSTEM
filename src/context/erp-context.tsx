@@ -333,6 +333,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
       const savedTheme = (localStorage.getItem("mokhalasa_erp_theme") || localStorage.getItem("sanad_erp_theme")) as Theme | null;
       const effectiveTheme: Theme = savedTheme === "dark" ? "dark" : "light";
       setThemeState(effectiveTheme);
+      document.documentElement.setAttribute("data-theme", effectiveTheme);
       document.documentElement.classList.toggle("light", effectiveTheme === "light");
       document.documentElement.classList.toggle("dark", effectiveTheme === "dark");
 
@@ -360,6 +361,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
     try {
       localStorage.setItem("mokhalasa_erp_theme", newTheme);
       localStorage.setItem("sanad_erp_theme", newTheme);
+      document.documentElement.setAttribute("data-theme", newTheme);
       document.documentElement.classList.toggle("light", newTheme === "light");
       document.documentElement.classList.toggle("dark", newTheme === "dark");
     } catch (_) { }

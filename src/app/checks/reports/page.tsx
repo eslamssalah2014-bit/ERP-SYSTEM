@@ -45,9 +45,9 @@ export default function ChecksReportsPage() {
       amount: totalIncomingAmount,
       href: "/checks/report-receivable",
       metrics: [
-        { labelAr: "في الخزينة", labelEn: "In Treasury", val: incomingInTreasury, color: "text-blue-400" },
-        { labelAr: "برسم التحصيل", labelEn: "Under Collection", val: incomingUnderCollection, color: "text-amber-400" },
-        { labelAr: "تم التحصيل", labelEn: "Collected", val: incomingCollected, color: "text-emerald-400" },
+        { labelAr: "في الخزينة", labelEn: "In Treasury", val: incomingInTreasury, color: "text-[var(--brand)]" },
+        { labelAr: "برسم التحصيل", labelEn: "Under Collection", val: incomingUnderCollection, color: "text-[var(--warning)]" },
+        { labelAr: "تم التحصيل", labelEn: "Collected", val: incomingCollected, color: "text-[var(--positive)]" },
       ]
     },
     {
@@ -63,9 +63,9 @@ export default function ChecksReportsPage() {
       amount: totalOutgoingAmount,
       href: "/checks/report-payable",
       metrics: [
-        { labelAr: "قيد الصرف", labelEn: "Pending", val: outgoingPending, color: "text-amber-400" },
-        { labelAr: "تم الصرف بنكياً", labelEn: "Paid/Cleared", val: outgoingPaid, color: "text-emerald-400" },
-        { labelAr: "إجمالي المصدر", labelEn: "Total Issued", val: outgoingChecks.length, color: "text-slate-300" },
+        { labelAr: "قيد الصرف", labelEn: "Pending", val: outgoingPending, color: "text-[var(--warning)]" },
+        { labelAr: "تم الصرف بنكياً", labelEn: "Paid/Cleared", val: outgoingPaid, color: "text-[var(--positive)]" },
+        { labelAr: "إجمالي المصدر", labelEn: "Total Issued", val: outgoingChecks.length, color: "text-[var(--text-primary)]" },
       ]
     },
     {
@@ -81,9 +81,9 @@ export default function ChecksReportsPage() {
       amount: totalPortfolioAmount,
       href: "/checks",
       metrics: [
-        { labelAr: "أوراق قبض", labelEn: "Receivables", val: incomingChecks.length, color: "text-emerald-400" },
-        { labelAr: "أوراق دفع", labelEn: "Payables", val: outgoingChecks.length, color: "text-amber-400" },
-        { labelAr: "نسبة التحصيل", labelEn: "Collection Rate", val: incomingChecks.length ? `${Math.round((incomingCollected / incomingChecks.length) * 100)}%` : "0%", color: "text-sky-400" },
+        { labelAr: "أوراق قبض", labelEn: "Receivables", val: incomingChecks.length, color: "text-[var(--positive)]" },
+        { labelAr: "أوراق دفع", labelEn: "Payables", val: outgoingChecks.length, color: "text-[var(--warning)]" },
+        { labelAr: "نسبة التحصيل", labelEn: "Collection Rate", val: incomingChecks.length ? `${Math.round((incomingCollected / incomingChecks.length) * 100)}%` : "0%", color: "text-[var(--brand)]" },
       ]
     }
   ];
@@ -91,20 +91,20 @@ export default function ChecksReportsPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-slate-900 p-6 rounded-3xl border border-slate-800 shadow-sm">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-[var(--bg-surface)] p-6 rounded-[var(--radius-md)] border border-[var(--border)]">
         <div>
-          <div className="flex items-center gap-2 text-xs text-slate-400 mb-2 font-medium">
-            <Link href="/checks" className="hover:text-emerald-400 transition-colors">
+          <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)] mb-2 font-medium">
+            <Link href="/checks" className="hover:text-[var(--positive)] transition-colors">
               {isAr ? "الشيكات والبنوك" : "Banks & Checks"}
             </Link>
             <span>/</span>
-            <span className="text-emerald-400 font-bold">{isAr ? "تقارير الشيكات والبنوك" : "Reports"}</span>
+            <span className="text-[var(--positive)] font-bold">{isAr ? "تقارير الشيكات والبنوك" : "Reports"}</span>
           </div>
-          <h1 className="text-xl font-bold text-white flex items-center gap-2.5">
-            <Landmark className="w-6 h-6 text-emerald-400" />
+          <h1 className="text-xl font-bold text-[var(--text-primary)] flex items-center gap-2.5">
+            <Landmark className="w-6 h-6 text-[var(--positive)]" />
             <span>{isAr ? "تقارير الشيكات والبنوك" : "Cheques & Banks Reports"}</span>
           </h1>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-[var(--text-secondary)] mt-1">
             {isAr
               ? "المركز الموحد لتقارير أوراق القبض والدفع ومحفظة الشيكات النقدية والمصرفية"
               : "Unified hub for receivable, payable, and general portfolio analytical reports"}
@@ -114,16 +114,16 @@ export default function ChecksReportsPage() {
         <div className="flex items-center gap-3">
           <Link
             href="/checks/receivable"
-            className="flex items-center gap-2 px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-xl border border-slate-700 transition-all"
+            className="flex items-center gap-2 px-3.5 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] text-xs font-bold rounded-[var(--radius-sm)] border border-[var(--border-strong)] transition-all"
           >
-            <ArrowDownLeft className="w-4 h-4 text-emerald-400" />
+            <ArrowDownLeft className="w-4 h-4 text-[var(--positive)]" />
             <span>{isAr ? "سند استلام أ.ق" : "Receivable Notes"}</span>
           </Link>
           <Link
             href="/checks/payable"
-            className="flex items-center gap-2 px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-xl border border-slate-700 transition-all"
+            className="flex items-center gap-2 px-3.5 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] text-xs font-bold rounded-[var(--radius-sm)] border border-[var(--border-strong)] transition-all"
           >
-            <ArrowUpRight className="w-4 h-4 text-amber-400" />
+            <ArrowUpRight className="w-4 h-4 text-[var(--warning)]" />
             <span>{isAr ? "سند صرف أ.د" : "Payable Notes"}</span>
           </Link>
         </div>
@@ -136,26 +136,26 @@ export default function ChecksReportsPage() {
           return (
             <div
               key={card.id}
-              className="bg-slate-900 border border-slate-800 rounded-3xl p-6 flex flex-col justify-between hover:border-slate-700 hover:shadow-2xl hover:shadow-slate-950/60 transition-all group relative overflow-hidden"
+              className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] p-6 flex flex-col justify-between hover:border-[var(--border-strong)] hover: hover: transition-all group relative overflow-hidden"
             >
               <div className="space-y-4">
                 {/* Card Top Header */}
                 <div className="flex items-center justify-between">
-                  <div className={`w-12 h-12 rounded-2xl flex items-center justify-center ${
+                  <div className={`w-12 h-12 rounded-[var(--radius-md)] flex items-center justify-center ${
                     card.color === "emerald"
-                      ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
+                      ? "bg-[var(--positive-subtle)] text-[var(--positive)] border border-[var(--border-strong)]"
                       : card.color === "amber"
-                      ? "bg-amber-500/10 text-amber-400 border border-amber-500/20"
-                      : "bg-indigo-500/10 text-indigo-400 border border-indigo-500/20"
+                      ? "bg-[var(--warning-subtle)] text-[var(--warning)] border border-[var(--warning)]"
+                      : "bg-[var(--brand-subtle)] text-[var(--brand)] border border-[var(--border-strong)]"
                   }`}>
                     <Icon className="w-6 h-6" />
                   </div>
                   <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${
                     card.color === "emerald"
-                      ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
+                      ? "bg-[var(--positive-subtle)] text-[var(--positive)] border border-[var(--border-strong)]"
                       : card.color === "amber"
-                      ? "bg-amber-500/10 text-amber-400 border border-amber-500/20"
-                      : "bg-indigo-500/10 text-indigo-400 border border-indigo-500/20"
+                      ? "bg-[var(--warning-subtle)] text-[var(--warning)] border border-[var(--warning)]"
+                      : "bg-[var(--brand-subtle)] text-[var(--brand)] border border-[var(--border-strong)]"
                   }`}>
                     {isAr ? card.badgeAr : card.badgeEn}
                   </span>
@@ -163,23 +163,23 @@ export default function ChecksReportsPage() {
 
                 {/* Card Title & Description */}
                 <div>
-                  <div className="text-[11px] font-bold text-slate-500 font-mono">
+                  <div className="text-[11px] font-bold text-[var(--text-secondary)] font-mono">
                     {isAr ? `البطاقة رقم ${idx + 1}` : `Card #${idx + 1}`}
                   </div>
-                  <h3 className="text-lg font-bold text-white group-hover:text-emerald-400 transition-colors mt-0.5">
+                  <h3 className="text-lg font-bold text-[var(--text-primary)] group-hover:text-[var(--positive)] transition-colors mt-0.5">
                     {isAr ? card.titleAr : card.titleEn}
                   </h3>
-                  <p className="text-xs text-slate-400 mt-2 leading-relaxed">
+                  <p className="text-xs text-[var(--text-secondary)] mt-2 leading-relaxed">
                     {isAr ? card.subtitleAr : card.subtitleEn}
                   </p>
                 </div>
 
                 {/* Amount Highlight */}
-                <div className="p-3.5 bg-slate-950/80 rounded-2xl border border-slate-800/80">
-                  <span className="text-[11px] text-slate-400 block font-medium">
+                <div className="p-3.5 bg-[var(--bg-subtle)] rounded-[var(--radius-md)] border border-[var(--border)]">
+                  <span className="text-[11px] text-[var(--text-secondary)] block font-medium">
                     {isAr ? "إجمالي القيمة المالية:" : "Total Monetary Value:"}
                   </span>
-                  <span className="text-xl font-mono font-black text-white mt-1 block">
+                  <span className="text-xl font-mono font-black text-[var(--text-primary)] mt-1 block">
                     {formatCurrency(card.amount, organization.currency, locale)}
                   </span>
                 </div>
@@ -187,8 +187,8 @@ export default function ChecksReportsPage() {
                 {/* Metrics Badges */}
                 <div className="grid grid-cols-3 gap-2 pt-1 text-center">
                   {card.metrics.map((m, mIdx) => (
-                    <div key={mIdx} className="bg-slate-950/50 p-2 rounded-xl border border-slate-800/50">
-                      <span className="text-[10px] text-slate-400 block">{isAr ? m.labelAr : m.labelEn}</span>
+                    <div key={mIdx} className="bg-[var(--bg-subtle)] p-2 rounded-[var(--radius-sm)] border border-[var(--border)]">
+                      <span className="text-[10px] text-[var(--text-secondary)] block">{isAr ? m.labelAr : m.labelEn}</span>
                       <span className={`text-xs font-mono font-bold mt-0.5 block ${m.color}`}>{m.val}</span>
                     </div>
                   ))}
@@ -196,15 +196,15 @@ export default function ChecksReportsPage() {
               </div>
 
               {/* Action Button */}
-              <div className="pt-6 mt-4 border-t border-slate-800/80">
+              <div className="pt-6 mt-4 border-t border-[var(--border)]">
                 <Link
                   href={card.href}
-                  className={`w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl font-bold text-xs transition-all ${
+                  className={`w-full flex items-center justify-center gap-2 py-3 px-4 rounded-[var(--radius-sm)] font-bold text-xs transition-all ${
                     card.color === "emerald"
-                      ? "bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-950/40"
+                      ? "bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-[var(--brand-on)]  "
                       : card.color === "amber"
-                      ? "bg-amber-600 hover:bg-amber-500 text-white shadow-lg shadow-amber-950/40"
-                      : "bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-950/40"
+                      ? "bg-[var(--warning)] hover:opacity-90 text-[var(--brand-on)]  "
+                      : "bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-[var(--brand-on)]  "
                   }`}
                 >
                   <FileSpreadsheet className="w-4 h-4" />

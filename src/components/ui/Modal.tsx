@@ -63,22 +63,24 @@ export default function Modal({
       <div
         role="dialog"
         aria-modal="true"
-        className={`bg-[var(--bg-surface)] text-[var(--fg-primary)] border border-[var(--border-strong)] rounded-[var(--radius-lg)] w-full ${maxWidthClass} shadow-[var(--shadow-modal)] overflow-hidden flex flex-col max-h-[92vh]`}
+        className={`bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-strong)] rounded-[var(--radius-lg)] w-full ${maxWidthClass} shadow-[var(--shadow-pop)] overflow-hidden flex flex-col max-h-[92vh]`}
       >
-        <div className="px-5 py-3 border-b border-[var(--border-hairline)] flex items-center justify-between gap-4 bg-[var(--bg-subtle)]">
+        <div className="px-5 py-3 border-b border-[var(--border)] flex items-center justify-between gap-4 bg-[var(--bg-subtle)]">
           <div className="min-w-0">
-            <h3 className="text-[15px] font-semibold text-[var(--fg-primary)] truncate">
+            <h3 className="text-[15px] font-semibold text-[var(--text-primary)] truncate">
               {title}
             </h3>
             {subtitle && (
-              <p className="text-[12px] text-[var(--fg-muted)] mt-0.5 truncate">{subtitle}</p>
+              <p className="text-[12px] text-[var(--text-secondary)] mt-0.5 truncate">
+                {subtitle}
+              </p>
             )}
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="h-7 w-7 inline-flex items-center justify-center text-[var(--fg-secondary)] hover:text-[var(--fg-primary)] hover:bg-[var(--bg-hover)] rounded-[var(--radius-sm)] transition-colors duration-[120ms] cursor-pointer shrink-0"
+            className="h-7 w-7 inline-flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)] rounded-[var(--radius-sm)] transition-colors duration-[120ms] cursor-pointer shrink-0"
           >
             <X size={16} weight="regular" />
           </button>

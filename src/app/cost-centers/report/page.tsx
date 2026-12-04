@@ -285,48 +285,48 @@ export default function CostCenterReportPage() {
       />
 
       {/* Breadcrumb & Navigation Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-slate-900 p-6 rounded-3xl border border-slate-800 shadow-sm print:hidden">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-[var(--bg-surface)] p-6 rounded-[var(--radius-md)] border border-[var(--border)] print:hidden">
         <div>
-          <div className="flex items-center gap-2 text-xs text-slate-400 mb-1">
-            <Link href="/cost-centers" className="hover:text-emerald-400 flex items-center gap-1 transition-colors">
+          <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)] mb-1">
+            <Link href="/cost-centers" className="hover:text-[var(--positive)] flex items-center gap-1 transition-colors">
               <Layers className="w-3.5 h-3.5" />
               <span>{isAr ? "دليل مراكز التكلفة" : "Cost Centers"}</span>
             </Link>
-            <ChevronRight className="w-3 h-3 text-slate-600" />
-            <span className="text-white font-semibold">{isAr ? "التقارير وكشوف الحسابات" : "Reports & Statements"}</span>
+            <ChevronRight className="w-3 h-3 text-[var(--text-secondary)]" />
+            <span className="text-[var(--text-primary)] font-semibold">{isAr ? "التقارير وكشوف الحسابات" : "Reports & Statements"}</span>
           </div>
-          <h1 className="text-xl font-bold text-white flex items-center gap-2.5">
-            <Layers className="w-6 h-6 text-emerald-400" />
+          <h1 className="text-xl font-bold text-[var(--text-primary)] flex items-center gap-2.5">
+            <Layers className="w-6 h-6 text-[var(--positive)]" />
             <span>{isAr ? "تقارير وتحليلات مراكز التكلفة" : "Cost Center Reports & Analytics"}</span>
           </h1>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-[var(--text-secondary)] mt-1">
             {isAr ? "استعراض حركات مراكز التكلفة بدقة دون ازدواجية في قيود المقاصة البنكية أو النقدية" : "Clean operational cost center reporting eliminating offsetting liquidity entries"}
           </p>
         </div>
 
         <div className="flex items-center gap-2">
           {/* Tab Selector */}
-          <div className="bg-slate-950 p-1 rounded-2xl border border-slate-800 flex items-center gap-1">
+          <div className="bg-[var(--bg-subtle)] p-1 rounded-[var(--radius-md)] border border-[var(--border)] flex items-center gap-1">
             <button
               onClick={() => setActiveTab("statement")}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                activeTab === "statement" ? "bg-emerald-600 text-white shadow-md shadow-emerald-950" : "text-slate-400 hover:text-white"
+              className={`px-3 py-1.5 rounded-[var(--radius-sm)] text-xs font-bold transition-all cursor-pointer ${
+                activeTab === "statement" ? "bg-[var(--brand)] text-[var(--brand-on)]  " : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               }`}
             >
               {isAr ? "كشف الحساب" : "Statement"}
             </button>
             <button
               onClick={() => setActiveTab("analysis")}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                activeTab === "analysis" ? "bg-emerald-600 text-white shadow-md shadow-emerald-950" : "text-slate-400 hover:text-white"
+              className={`px-3 py-1.5 rounded-[var(--radius-sm)] text-xs font-bold transition-all cursor-pointer ${
+                activeTab === "analysis" ? "bg-[var(--brand)] text-[var(--brand-on)]  " : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               }`}
             >
               {isAr ? "التحليل المالي" : "Analysis"}
             </button>
             <button
               onClick={() => setActiveTab("dashboard")}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                activeTab === "dashboard" ? "bg-emerald-600 text-white shadow-md shadow-emerald-950" : "text-slate-400 hover:text-white"
+              className={`px-3 py-1.5 rounded-[var(--radius-sm)] text-xs font-bold transition-all cursor-pointer ${
+                activeTab === "dashboard" ? "bg-[var(--brand)] text-[var(--brand-on)]  " : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               }`}
             >
               {isAr ? "لوحة المؤشرات" : "Dashboard"}
@@ -335,14 +335,14 @@ export default function CostCenterReportPage() {
 
           <button
             onClick={handleExportExcel}
-            className="flex items-center gap-2 px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-xl border border-slate-700 transition-all cursor-pointer shadow-sm"
+            className="flex items-center gap-2 px-3.5 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] text-xs font-bold rounded-[var(--radius-sm)] border border-[var(--border-strong)] transition-all cursor-pointer"
           >
-            <Download className="w-4 h-4 text-emerald-400" />
+            <Download className="w-4 h-4 text-[var(--positive)]" />
             <span className="hidden sm:inline">{isAr ? "تصدير Excel" : "Export"}</span>
           </button>
           <button
             onClick={handlePrint}
-            className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl shadow-lg shadow-emerald-950/60 transition-all cursor-pointer"
+            className="flex items-center gap-2 px-4 py-2 bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-[var(--brand-on)] text-xs font-bold rounded-[var(--radius-sm)] transition-all cursor-pointer"
           >
             <Printer className="w-4 h-4" />
             <span>{isAr ? "طباعة" : "Print"}</span>
@@ -351,14 +351,14 @@ export default function CostCenterReportPage() {
       </div>
 
       {/* Filter Controls Card */}
-      <div className="bg-slate-900 border border-slate-800 p-5 rounded-3xl space-y-4 print:hidden">
+      <div className="bg-[var(--bg-surface)] border border-[var(--border)] p-5 rounded-[var(--radius-md)] space-y-4 print:hidden">
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 text-xs">
           <div>
-            <label className="block text-slate-400 font-semibold mb-1">{isAr ? "مركز التكلفة:" : "Cost Center:"}</label>
+            <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "مركز التكلفة:" : "Cost Center:"}</label>
             <select
               value={selectedCostCenterId}
               onChange={e => setSelectedCostCenterId(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-bold focus:outline-none focus:border-emerald-500"
+              className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-bold focus:outline-none focus:border-[var(--brand)]"
             >
               <option value="all">{isAr ? "--- كل مراكز التكلفة ---" : "--- All Cost Centers ---"}</option>
               {costCenters.map(cc => (
@@ -370,11 +370,11 @@ export default function CostCenterReportPage() {
           </div>
 
           <div>
-            <label className="block text-slate-400 font-semibold mb-1">{isAr ? "الحساب المحاسبي (اختياري):" : "GL Account (Optional):"}</label>
+            <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "الحساب المحاسبي (اختياري):" : "GL Account (Optional):"}</label>
             <select
               value={selectedAccountId}
               onChange={e => setSelectedAccountId(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500"
+              className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
             >
               <option value="all">{isAr ? "--- كل الحسابات ---" : "--- All Accounts ---"}</option>
               {accounts.map(acc => (
@@ -386,29 +386,29 @@ export default function CostCenterReportPage() {
           </div>
 
           <div>
-            <label className="block text-slate-400 font-semibold mb-1">{isAr ? "من تاريخ:" : "From Date:"}</label>
+            <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "من تاريخ:" : "From Date:"}</label>
             <input
               type="date"
               value={dateFrom}
               onChange={e => setDateFrom(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-emerald-500"
+              className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--brand)]"
             />
           </div>
 
           <div>
-            <label className="block text-slate-400 font-semibold mb-1">{isAr ? "إلى تاريخ:" : "To Date:"}</label>
+            <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "إلى تاريخ:" : "To Date:"}</label>
             <input
               type="date"
               value={dateTo}
               onChange={e => setDateTo(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-emerald-500"
+              className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--brand)]"
             />
           </div>
         </div>
 
         {selectedCostCenter && (
-          <div className="flex items-center gap-3 pt-2 border-t border-slate-800/80 text-xs">
-            <label className="flex items-center gap-2 cursor-pointer text-slate-300">
+          <div className="flex items-center gap-3 pt-2 border-t border-[var(--border)] text-xs">
+            <label className="flex items-center gap-2 cursor-pointer text-[var(--text-primary)]">
               <input
                 type="checkbox"
                 checked={includeChildren}
@@ -417,8 +417,8 @@ export default function CostCenterReportPage() {
               />
               <span>{isAr ? "تضمين حركات المراكز الفرعية التابعة لهذا المركز" : "Include Sub-centers movements"}</span>
             </label>
-            <span className="text-slate-500">|</span>
-            <span className="text-slate-400 font-mono">
+            <span className="text-[var(--text-secondary)]">|</span>
+            <span className="text-[var(--text-secondary)] font-mono">
               {isAr ? `طبيعة المركز: ${selectedCostCenter.costCenterType === "revenue" ? "إيرادي" : "تكاليف ومصروفات"}` : `Type: ${selectedCostCenter.costCenterType}`}
             </span>
           </div>
@@ -427,66 +427,66 @@ export default function CostCenterReportPage() {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-        <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl shadow-sm">
+        <div className="bg-[var(--bg-surface)] border border-[var(--border)] p-4 rounded-[var(--radius-md)]">
           <div className="flex items-center justify-between">
-            <span className="text-xs text-slate-400 font-semibold">{isAr ? "إجمالي التكاليف والمصروفات (مدين)" : "Total Costs / Expenses"}</span>
-            <TrendingUp className="w-4 h-4 text-rose-400" />
+            <span className="text-xs text-[var(--text-secondary)] font-semibold">{isAr ? "إجمالي التكاليف والمصروفات (مدين)" : "Total Costs / Expenses"}</span>
+            <TrendingUp className="w-4 h-4 text-[var(--negative)]" />
           </div>
-          <div className="text-lg font-bold font-mono text-rose-400 mt-2">
+          <div className="text-lg font-bold font-mono text-[var(--negative)] mt-2">
             {formatCurrency(totalDebit, organization.currency, locale)}
           </div>
         </div>
 
-        <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl shadow-sm">
+        <div className="bg-[var(--bg-surface)] border border-[var(--border)] p-4 rounded-[var(--radius-md)]">
           <div className="flex items-center justify-between">
-            <span className="text-xs text-slate-400 font-semibold">{isAr ? "إجمالي الإيرادات المحققة (دائن)" : "Total Revenues"}</span>
-            <TrendingDown className="w-4 h-4 text-emerald-400" />
+            <span className="text-xs text-[var(--text-secondary)] font-semibold">{isAr ? "إجمالي الإيرادات المحققة (دائن)" : "Total Revenues"}</span>
+            <TrendingDown className="w-4 h-4 text-[var(--positive)]" />
           </div>
-          <div className="text-lg font-bold font-mono text-emerald-400 mt-2">
+          <div className="text-lg font-bold font-mono text-[var(--positive)] mt-2">
             {formatCurrency(totalCredit, organization.currency, locale)}
           </div>
         </div>
 
-        <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl shadow-sm">
+        <div className="bg-[var(--bg-surface)] border border-[var(--border)] p-4 rounded-[var(--radius-md)]">
           <div className="flex items-center justify-between">
-            <span className="text-xs text-slate-400 font-semibold">{isAr ? "صافي حركة المركز" : "Net Center Movement"}</span>
-            <DollarSign className="w-4 h-4 text-amber-400" />
+            <span className="text-xs text-[var(--text-secondary)] font-semibold">{isAr ? "صافي حركة المركز" : "Net Center Movement"}</span>
+            <DollarSign className="w-4 h-4 text-[var(--warning)]" />
           </div>
-          <div className={`text-lg font-bold font-mono mt-2 ${netMovement >= 0 ? "text-amber-400" : "text-emerald-400"}`}>
+          <div className={`text-lg font-bold font-mono mt-2 ${netMovement >= 0 ? "text-[var(--warning)]" : "text-[var(--positive)]"}`}>
             {formatCurrency(Math.abs(netMovement), organization.currency, locale)}
-            <span className="text-[10px] font-normal text-slate-400 ml-1">
+            <span className="text-[10px] font-normal text-[var(--text-secondary)] ml-1">
               ({netMovement >= 0 ? (isAr ? "مدين صافي" : "Net Dr") : (isAr ? "دائن صافي" : "Net Cr")})
             </span>
           </div>
         </div>
 
-        <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl shadow-sm">
+        <div className="bg-[var(--bg-surface)] border border-[var(--border)] p-4 rounded-[var(--radius-md)]">
           <div className="flex items-center justify-between">
-            <span className="text-xs text-slate-400 font-semibold">{isAr ? "عدد الحركات المقيدة" : "Total Movements"}</span>
-            <FileText className="w-4 h-4 text-blue-400" />
+            <span className="text-xs text-[var(--text-secondary)] font-semibold">{isAr ? "عدد الحركات المقيدة" : "Total Movements"}</span>
+            <FileText className="w-4 h-4 text-[var(--brand)]" />
           </div>
-          <div className="text-lg font-bold font-mono text-white mt-2">
-            {movements.length} <span className="text-xs text-slate-400 font-normal">{isAr ? "حركة" : "lines"}</span>
+          <div className="text-lg font-bold font-mono text-[var(--text-primary)] mt-2">
+            {movements.length} <span className="text-xs text-[var(--text-secondary)] font-normal">{isAr ? "حركة" : "lines"}</span>
           </div>
         </div>
       </div>
 
       {/* VIEW TAB 1: STATEMENT (كشف حساب مركز التكلفة) */}
       {activeTab === "statement" && (
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-sm">
-          <div className="p-4 border-b border-slate-800 flex items-center justify-between">
-            <h3 className="font-bold text-white text-sm flex items-center gap-2">
-              <FileText className="w-4 h-4 text-emerald-400" />
+        <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] overflow-hidden">
+          <div className="p-4 border-b border-[var(--border)] flex items-center justify-between">
+            <h3 className="font-bold text-[var(--text-primary)] text-sm flex items-center gap-2">
+              <FileText className="w-4 h-4 text-[var(--positive)]" />
               <span>{isAr ? "كشف حركة مركز التكلفة التفصيلي (Cost Center Statement)" : "Cost Center Statement"}</span>
             </h3>
-            <span className="text-xs text-slate-400">
+            <span className="text-xs text-[var(--text-secondary)]">
               {isAr ? "يعرض فقط الطرف المحمل على مركز التكلفة دون تكرار قيد المقاصة" : "Shows operational line only without offsetting cash entries"}
             </span>
           </div>
           <div className="overflow-x-auto">
             <table id="cost-center-movement-table" className="w-full text-xs text-right border-collapse">
               <thead>
-                <tr className="bg-slate-800/80 text-slate-400 font-bold border-b border-slate-700">
+                <tr className="bg-[var(--bg-subtle)] text-[var(--text-secondary)] font-bold border-b border-[var(--border-strong)]">
                   <th className="p-3.5 font-mono">{isAr ? "التاريخ" : "Date"}</th>
                   <th className="p-3.5 font-mono">{isAr ? "رقم القيد" : "Entry #"}</th>
                   <th className="p-3.5">{isAr ? "مركز التكلفة" : "Cost Center"}</th>
@@ -499,50 +499,50 @@ export default function CostCenterReportPage() {
                   <th className="p-3.5 text-center">{isAr ? "المستخدم" : "User"}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60">
+              <tbody className="divide-y divide-[var(--border)]">
                 {movements.length === 0 ? (
                   <tr>
-                    <td colSpan={10} className="p-12 text-center text-slate-500">
-                      <Layers className="w-10 h-10 mx-auto mb-3 opacity-30 text-emerald-400" />
+                    <td colSpan={10} className="p-12 text-center text-[var(--text-secondary)]">
+                      <Layers className="w-10 h-10 mx-auto mb-3 opacity-30 text-[var(--positive)]" />
                       <p className="text-sm font-semibold">{isAr ? "لا توجد حركات مسجلة لمراكز التكلفة ضمن معايير الفلترة المحددة" : "No cost center transactions found for selected filters"}</p>
-                      <p className="text-xs text-slate-600 mt-1">{isAr ? "تأكد من توجيه قيود اليومية أو فواتير الشراء/البيع إلى مراكز التكلفة" : "Ensure journal entries or vouchers reference cost centers"}</p>
+                      <p className="text-xs text-[var(--text-secondary)] mt-1">{isAr ? "تأكد من توجيه قيود اليومية أو فواتير الشراء/البيع إلى مراكز التكلفة" : "Ensure journal entries or vouchers reference cost centers"}</p>
                     </td>
                   </tr>
                 ) : (
                   movements.map(m => (
-                    <tr key={m.id} className="hover:bg-slate-800/30">
-                      <td className="p-3 font-mono text-slate-300">{formatDate(m.date, locale)}</td>
-                      <td className="p-3 font-mono font-bold text-emerald-400">{m.entryNumber}</td>
+                    <tr key={m.id} className="hover:bg-[var(--bg-subtle)]">
+                      <td className="p-3 font-mono text-[var(--text-primary)]">{formatDate(m.date, locale)}</td>
+                      <td className="p-3 font-mono font-bold text-[var(--positive)]">{m.entryNumber}</td>
                       <td className="p-3">
-                        <div className="font-bold text-white flex items-center gap-1.5">
-                          <span className="font-mono text-slate-400 text-[11px]">{m.costCenterCode}</span>
+                        <div className="font-bold text-[var(--text-primary)] flex items-center gap-1.5">
+                          <span className="font-mono text-[var(--text-secondary)] text-[11px]">{m.costCenterCode}</span>
                           <span>{m.costCenterName}</span>
                         </div>
                       </td>
                       <td className="p-3">
-                        <div className="text-slate-300">
-                          <span className="font-mono text-slate-400 text-[11px] ml-1">{m.accountCode}</span>
+                        <div className="text-[var(--text-primary)]">
+                          <span className="font-mono text-[var(--text-secondary)] text-[11px] ml-1">{m.accountCode}</span>
                           <span>{m.accountName}</span>
                         </div>
                       </td>
-                      <td className="p-3 text-slate-300 max-w-xs truncate" title={m.description}>
+                      <td className="p-3 text-[var(--text-primary)] max-w-xs truncate" title={m.description}>
                         {m.description}
                       </td>
-                      <td className="p-3 text-left font-mono font-bold text-rose-400">
+                      <td className="p-3 text-left font-mono font-bold text-[var(--negative)]">
                         {m.debit > 0 ? formatCurrency(m.debit, organization.currency, locale) : "-"}
                       </td>
-                      <td className="p-3 text-left font-mono font-bold text-emerald-400">
+                      <td className="p-3 text-left font-mono font-bold text-[var(--positive)]">
                         {m.credit > 0 ? formatCurrency(m.credit, organization.currency, locale) : "-"}
                       </td>
-                      <td className="p-3 text-left font-mono font-bold text-white">
+                      <td className="p-3 text-left font-mono font-bold text-[var(--text-primary)]">
                         {formatCurrency(m.runningBalance, organization.currency, locale)}
                       </td>
                       <td className="p-3 text-center">
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-400 border border-slate-700">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--bg-subtle)] text-[var(--text-secondary)] border border-[var(--border-strong)]">
                           {m.referenceType}
                         </span>
                       </td>
-                      <td className="p-3 text-center text-slate-400 text-[11px]">
+                      <td className="p-3 text-center text-[var(--text-secondary)] text-[11px]">
                         {m.user}
                       </td>
                     </tr>
@@ -551,17 +551,17 @@ export default function CostCenterReportPage() {
               </tbody>
               {movements.length > 0 && (
                 <tfoot>
-                  <tr className="bg-slate-800/90 font-bold border-t-2 border-slate-700 text-white">
+                  <tr className="bg-[var(--bg-subtle)] font-bold border-t-2 border-[var(--border-strong)] text-[var(--text-primary)]">
                     <td colSpan={5} className="p-3.5 text-right font-black">
                       {isAr ? "الإجمالي الكلي للحركات المحددة:" : "Total Movements Summary:"}
                     </td>
-                    <td className="p-3.5 text-left font-mono font-black text-rose-400">
+                    <td className="p-3.5 text-left font-mono font-black text-[var(--negative)]">
                       {formatCurrency(totalDebit, organization.currency, locale)}
                     </td>
-                    <td className="p-3.5 text-left font-mono font-black text-emerald-400">
+                    <td className="p-3.5 text-left font-mono font-black text-[var(--positive)]">
                       {formatCurrency(totalCredit, organization.currency, locale)}
                     </td>
-                    <td className="p-3.5 text-left font-mono font-black text-amber-400">
+                    <td className="p-3.5 text-left font-mono font-black text-[var(--warning)]">
                       {formatCurrency(netMovement, organization.currency, locale)}
                     </td>
                     <td colSpan={2}></td>
@@ -575,14 +575,14 @@ export default function CostCenterReportPage() {
 
       {/* VIEW TAB 2: ANALYSIS (تحليل مركز التكلفة حسب الحسابات) */}
       {activeTab === "analysis" && (
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-sm p-6 space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] overflow-hidden p-6 space-y-4">
+          <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
             <div>
-              <h3 className="font-bold text-white text-sm flex items-center gap-2">
-                <BarChart3 className="w-4 h-4 text-emerald-400" />
+              <h3 className="font-bold text-[var(--text-primary)] text-sm flex items-center gap-2">
+                <BarChart3 className="w-4 h-4 text-[var(--positive)]" />
                 <span>{isAr ? "تحليل مراكز التكلفة المالي حسب الحسابات المحاسبية (Cost Center Analysis)" : "Cost Center Account Analysis"}</span>
               </h3>
-              <p className="text-xs text-slate-400 mt-1">
+              <p className="text-xs text-[var(--text-secondary)] mt-1">
                 {isAr ? "توزيع المصروفات والإيرادات المحملة ونسبتها المئوية من إجمالي حركة المركز" : "Expense and revenue contribution percentage per GL account"}
               </p>
             </div>
@@ -591,7 +591,7 @@ export default function CostCenterReportPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-xs text-right border-collapse">
               <thead>
-                <tr className="bg-slate-800/80 text-slate-400 font-bold border-b border-slate-700">
+                <tr className="bg-[var(--bg-subtle)] text-[var(--text-secondary)] font-bold border-b border-[var(--border-strong)]">
                   <th className="p-3.5 font-mono">{isAr ? "كود الحساب" : "Account Code"}</th>
                   <th className="p-3.5">{isAr ? "اسم الحساب المحاسبي" : "Account Name"}</th>
                   <th className="p-3.5 text-center">{isAr ? "عدد الحركات" : "Operations"}</th>
@@ -601,10 +601,10 @@ export default function CostCenterReportPage() {
                   <th className="p-3.5 text-left">{isAr ? "النسبة من الإجمالي" : "% Share"}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60">
+              <tbody className="divide-y divide-[var(--border)]">
                 {accountBreakdown.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="p-8 text-center text-slate-500">
+                    <td colSpan={7} className="p-8 text-center text-[var(--text-secondary)]">
                       {isAr ? "لا توجد بيانات متاحة للتحليل" : "No data available for analysis"}
                     </td>
                   </tr>
@@ -614,25 +614,25 @@ export default function CostCenterReportPage() {
                     const accVolume = acc.debit + acc.credit;
                     const percent = totalVolume > 0 ? (accVolume / totalVolume) * 100 : 0;
                     return (
-                      <tr key={acc.accountId} className="hover:bg-slate-800/30">
-                        <td className="p-3 font-mono font-bold text-slate-300">{acc.accountCode}</td>
-                        <td className="p-3 font-bold text-white">{acc.accountName}</td>
-                        <td className="p-3 text-center font-mono text-slate-400">{acc.count}</td>
-                        <td className="p-3 text-left font-mono font-bold text-rose-400">
+                      <tr key={acc.accountId} className="hover:bg-[var(--bg-subtle)]">
+                        <td className="p-3 font-mono font-bold text-[var(--text-primary)]">{acc.accountCode}</td>
+                        <td className="p-3 font-bold text-[var(--text-primary)]">{acc.accountName}</td>
+                        <td className="p-3 text-center font-mono text-[var(--text-secondary)]">{acc.count}</td>
+                        <td className="p-3 text-left font-mono font-bold text-[var(--negative)]">
                           {acc.debit > 0 ? formatCurrency(acc.debit, organization.currency, locale) : "-"}
                         </td>
-                        <td className="p-3 text-left font-mono font-bold text-emerald-400">
+                        <td className="p-3 text-left font-mono font-bold text-[var(--positive)]">
                           {acc.credit > 0 ? formatCurrency(acc.credit, organization.currency, locale) : "-"}
                         </td>
-                        <td className={`p-3 text-left font-mono font-bold ${acc.net >= 0 ? "text-amber-400" : "text-emerald-400"}`}>
+                        <td className={`p-3 text-left font-mono font-bold ${acc.net >= 0 ? "text-[var(--warning)]" : "text-[var(--positive)]"}`}>
                           {formatCurrency(acc.net, organization.currency, locale)}
                         </td>
                         <td className="p-3 text-left">
                           <div className="flex items-center gap-2">
-                            <div className="w-16 bg-slate-800 h-2 rounded-full overflow-hidden">
-                              <div className="bg-emerald-500 h-full rounded-full" style={{ width: `${Math.min(100, percent)}%` }} />
+                            <div className="w-16 bg-[var(--bg-subtle)] h-2 rounded-full overflow-hidden">
+                              <div className="bg-[var(--positive)] h-full rounded-full" style={{ width: `${Math.min(100, percent)}%` }} />
                             </div>
-                            <span className="font-mono text-slate-400">{percent.toFixed(1)}%</span>
+                            <span className="font-mono text-[var(--text-secondary)]">{percent.toFixed(1)}%</span>
                           </div>
                         </td>
                       </tr>
@@ -650,26 +650,26 @@ export default function CostCenterReportPage() {
         <div className="space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {/* Top Cost Centers by Activity */}
-            <div className="bg-slate-900 border border-slate-800 p-5 rounded-3xl space-y-4">
-              <h3 className="font-bold text-white text-sm flex items-center gap-2">
-                <PieChart className="w-4 h-4 text-emerald-400" />
+            <div className="bg-[var(--bg-surface)] border border-[var(--border)] p-5 rounded-[var(--radius-md)] space-y-4">
+              <h3 className="font-bold text-[var(--text-primary)] text-sm flex items-center gap-2">
+                <PieChart className="w-4 h-4 text-[var(--positive)]" />
                 <span>{isAr ? "مراكز التكلفة الأكثر نشاطاً" : "Top Cost Centers by Activity"}</span>
               </h3>
               <div className="space-y-3">
                 {costCenterBreakdown.slice(0, 6).map(cc => {
                   const share = totalDebit > 0 ? (cc.debit / totalDebit) * 100 : 0;
                   return (
-                    <div key={cc.id} className="p-3 bg-slate-950/60 rounded-2xl border border-slate-800/80 flex items-center justify-between">
+                    <div key={cc.id} className="p-3 bg-[var(--bg-subtle)] rounded-[var(--radius-md)] border border-[var(--border)] flex items-center justify-between">
                       <div>
-                        <div className="font-bold text-white text-xs flex items-center gap-1.5">
-                          <span className="font-mono text-emerald-400">{cc.code}</span>
+                        <div className="font-bold text-[var(--text-primary)] text-xs flex items-center gap-1.5">
+                          <span className="font-mono text-[var(--positive)]">{cc.code}</span>
                           <span>{cc.name}</span>
                         </div>
-                        <span className="text-[11px] text-slate-500">{cc.count} حركات مسجلة</span>
+                        <span className="text-[11px] text-[var(--text-secondary)]">{cc.count} حركات مسجلة</span>
                       </div>
                       <div className="text-left font-mono">
-                        <div className="font-bold text-rose-400 text-xs">{formatCurrency(cc.debit, organization.currency, locale)}</div>
-                        <div className="text-[10px] text-slate-400">{share.toFixed(1)}% من التكاليف</div>
+                        <div className="font-bold text-[var(--negative)] text-xs">{formatCurrency(cc.debit, organization.currency, locale)}</div>
+                        <div className="text-[10px] text-[var(--text-secondary)]">{share.toFixed(1)}% من التكاليف</div>
                       </div>
                     </div>
                   );
@@ -678,31 +678,31 @@ export default function CostCenterReportPage() {
             </div>
 
             {/* Quick Summary Analysis */}
-            <div className="bg-slate-900 border border-slate-800 p-5 rounded-3xl space-y-4">
-              <h3 className="font-bold text-white text-sm flex items-center gap-2">
-                <Activity className="w-4 h-4 text-emerald-400" />
+            <div className="bg-[var(--bg-surface)] border border-[var(--border)] p-5 rounded-[var(--radius-md)] space-y-4">
+              <h3 className="font-bold text-[var(--text-primary)] text-sm flex items-center gap-2">
+                <Activity className="w-4 h-4 text-[var(--positive)]" />
                 <span>{isAr ? "كفاءة التكاليف ومؤشرات الأداء" : "Cost Efficiency & KPIs"}</span>
               </h3>
               <div className="grid grid-cols-2 gap-3 text-xs">
-                <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800">
-                  <span className="text-slate-400 block mb-1">{isAr ? "المراكز النشطة" : "Active Centers"}</span>
-                  <span className="text-xl font-bold font-mono text-white">{costCenterBreakdown.length}</span>
+                <div className="bg-[var(--bg-subtle)] p-4 rounded-[var(--radius-md)] border border-[var(--border)]">
+                  <span className="text-[var(--text-secondary)] block mb-1">{isAr ? "المراكز النشطة" : "Active Centers"}</span>
+                  <span className="text-xl font-bold font-mono text-[var(--text-primary)]">{costCenterBreakdown.length}</span>
                 </div>
-                <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800">
-                  <span className="text-slate-400 block mb-1">{isAr ? "متوسط تكلفة الحركة" : "Avg per Line"}</span>
-                  <span className="text-xl font-bold font-mono text-emerald-400">
+                <div className="bg-[var(--bg-subtle)] p-4 rounded-[var(--radius-md)] border border-[var(--border)]">
+                  <span className="text-[var(--text-secondary)] block mb-1">{isAr ? "متوسط تكلفة الحركة" : "Avg per Line"}</span>
+                  <span className="text-xl font-bold font-mono text-[var(--positive)]">
                     {movements.length > 0 ? formatCurrency(totalDebit / movements.length, organization.currency, locale) : "0"}
                   </span>
                 </div>
-                <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800">
-                  <span className="text-slate-400 block mb-1">{isAr ? "نسبة التكلفة إلى الإيراد" : "Cost/Revenue Ratio"}</span>
-                  <span className="text-xl font-bold font-mono text-amber-400">
+                <div className="bg-[var(--bg-subtle)] p-4 rounded-[var(--radius-md)] border border-[var(--border)]">
+                  <span className="text-[var(--text-secondary)] block mb-1">{isAr ? "نسبة التكلفة إلى الإيراد" : "Cost/Revenue Ratio"}</span>
+                  <span className="text-xl font-bold font-mono text-[var(--warning)]">
                     {totalCredit > 0 ? `${((totalDebit / totalCredit) * 100).toFixed(1)}%` : "N/A"}
                   </span>
                 </div>
-                <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800">
-                  <span className="text-slate-400 block mb-1">{isAr ? "حسابات المحاسبة المتأثرة" : "Impacted Accounts"}</span>
-                  <span className="text-xl font-bold font-mono text-blue-400">{accountBreakdown.length}</span>
+                <div className="bg-[var(--bg-subtle)] p-4 rounded-[var(--radius-md)] border border-[var(--border)]">
+                  <span className="text-[var(--text-secondary)] block mb-1">{isAr ? "حسابات المحاسبة المتأثرة" : "Impacted Accounts"}</span>
+                  <span className="text-xl font-bold font-mono text-[var(--brand)]">{accountBreakdown.length}</span>
                 </div>
               </div>
             </div>

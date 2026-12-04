@@ -314,20 +314,20 @@ export default function UserManagementSection({ isAr }: { isAr: boolean }) {
           label: isPlatformAdmin
             ? (isAr ? "مدير نظام أعلى" : "Super Admin")
             : (isAr ? "مدير الشركة" : "Company Admin"),
-          color: "bg-purple-500/15 text-purple-300 border-purple-500/30",
+          color: "bg-[var(--brand-subtle)] text-[var(--brand)] border-[var(--border-strong)]",
         };
       case "tenant_admin":
-        return { label: isAr ? "مدير الشركة" : "Company Admin", color: "bg-blue-500/15 text-blue-300 border-blue-500/30" };
+        return { label: isAr ? "مدير الشركة" : "Company Admin", color: "bg-[var(--brand-subtle)] text-[var(--brand)] border-[var(--border-strong)]" };
       case "accountant":
-        return { label: isAr ? "محاسب مالي" : "Accountant", color: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30" };
+        return { label: isAr ? "محاسب مالي" : "Accountant", color: "bg-[var(--positive-subtle)] text-[var(--positive)] border-[var(--border-strong)]" };
       case "inventory_manager":
-        return { label: isAr ? "مسؤول مستودعات" : "Inventory Mgr", color: "bg-amber-500/15 text-amber-300 border-amber-500/30" };
+        return { label: isAr ? "مسؤول مستودعات" : "Inventory Mgr", color: "bg-[var(--warning-subtle)] text-[var(--warning)] border-[var(--warning)]" };
       case "sales_rep":
-        return { label: isAr ? "مندوب مبيعات" : "Sales Rep", color: "bg-cyan-500/15 text-cyan-300 border-cyan-500/30" };
+        return { label: isAr ? "مندوب مبيعات" : "Sales Rep", color: "bg-[var(--brand-subtle)] text-[var(--brand)] border-[var(--border-strong)]" };
       case "cashier":
-        return { label: isAr ? "أمين صندوق" : "Cashier", color: "bg-indigo-500/15 text-indigo-300 border-indigo-500/30" };
+        return { label: isAr ? "أمين صندوق" : "Cashier", color: "bg-[var(--brand-subtle)] text-[var(--brand)] border-[var(--border-strong)]" };
       default:
-        return { label: role, color: "bg-slate-700 text-slate-300 border-slate-600" };
+        return { label: role, color: "bg-[var(--bg-subtle)] text-[var(--text-primary)] border-[var(--border-strong)]" };
     }
   };
 
@@ -339,14 +339,14 @@ export default function UserManagementSection({ isAr }: { isAr: boolean }) {
   return (
     <div className="space-y-6">
       {/* Top Banner and Actions */}
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-sm">
+      <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] p-6">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div>
-            <h2 className="text-base font-bold text-white flex items-center gap-2">
-              <Users className="w-5 h-5 text-sky-400" />
+            <h2 className="text-base font-bold text-[var(--text-primary)] flex items-center gap-2">
+              <Users className="w-5 h-5 text-[var(--brand)]" />
               <span>{isAr ? "سجل الموظفين والمستخدمين وإدارة الصلاحيات (RBAC)" : "User Management & Role-Based Access Control"}</span>
             </h2>
-            <p className="text-xs text-slate-400 mt-1">
+            <p className="text-xs text-[var(--text-secondary)] mt-1">
               {isAr
                 ? "إدارة حسابات الموظفين، تعيين الأدوار الوظيفية، منح صلاحيات الوصول الدقيقة للأقسام والشاشات، وإعادة تعيين كلمات المرور بشكل آمن"
                 : "Manage employee accounts, assign roles, configure granular module permissions, and securely reset passwords"}
@@ -355,7 +355,7 @@ export default function UserManagementSection({ isAr }: { isAr: boolean }) {
 
           <button
             onClick={handleOpenCreate}
-            className="flex items-center gap-2 px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-sky-950/40 transition-colors cursor-pointer"
+            className="flex items-center gap-2 px-4 py-2 bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-[var(--brand-on)] rounded-[var(--radius-sm)] text-xs font-bold transition-colors cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>{isAr ? "إضافة مستخدم جديد" : "Add New User"}</span>
@@ -363,30 +363,30 @@ export default function UserManagementSection({ isAr }: { isAr: boolean }) {
         </div>
 
         {/* Filter bar */}
-        <div className="mt-4 pt-4 border-t border-slate-800/80 flex items-center justify-between gap-4 flex-wrap">
+        <div className="mt-4 pt-4 border-t border-[var(--border)] flex items-center justify-between gap-4 flex-wrap">
           <div className="relative w-full sm:w-80">
-            <Search className="w-4 h-4 text-slate-500 absolute start-3 top-2.5" />
+            <Search className="w-4 h-4 text-[var(--text-secondary)] absolute start-3 top-2.5" />
             <input
               type="text"
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
               placeholder={isAr ? "بحث بالاسم، البريد، أو الدور الوظيفي..." : "Search by name, email, or role..."}
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl ps-9 pe-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"
+              className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] ps-9 pe-3 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--brand)]"
             />
           </div>
 
-          <div className="text-xs text-slate-400">
+          <div className="text-xs text-[var(--text-secondary)]">
             <span>{isAr ? "إجمالي المستخدمين:" : "Total Users:"} </span>
-            <span className="font-bold text-white">{filteredUsers.length}</span>
+            <span className="font-bold text-[var(--text-primary)]">{filteredUsers.length}</span>
           </div>
         </div>
       </div>
 
       {/* Users Registry Table */}
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-sm">
+      <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-start">
-            <thead className="bg-slate-950/60 border-b border-slate-800 text-slate-400 font-bold">
+            <thead className="bg-[var(--bg-subtle)] border-b border-[var(--border)] text-[var(--text-secondary)] font-bold">
               <tr>
                 <th className="py-3.5 px-4 text-start">{isAr ? "الموظف / المستخدم" : "Employee / User"}</th>
                 <th className="py-3.5 px-4 text-start">{isAr ? "البريد الإلكتروني" : "Email"}</th>
@@ -398,10 +398,10 @@ export default function UserManagementSection({ isAr }: { isAr: boolean }) {
                 <th className="py-3.5 px-4 text-center">{isAr ? "الإجراءات" : "Actions"}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/60">
+            <tbody className="divide-y divide-[var(--border)]">
               {filteredUsers.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-8 text-center text-slate-500">
+                  <td colSpan={8} className="py-8 text-center text-[var(--text-secondary)]">
                     {isAr ? "لا يوجد مستخدمون يطابقون معايير البحث" : "No users found matching search criteria"}
                   </td>
                 </tr>
@@ -412,40 +412,40 @@ export default function UserManagementSection({ isAr }: { isAr: boolean }) {
                   const isSuper = user.role === "super_admin" || user.role === "tenant_admin";
 
                   return (
-                    <tr key={user.id} className="hover:bg-slate-800/40 transition-colors">
+                    <tr key={user.id} className="hover:bg-[var(--bg-subtle)] transition-colors">
                       {/* Name & Avatar */}
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-2.5">
-                          <div className="w-8 h-8 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/30 font-bold flex items-center justify-center shrink-0">
+                          <div className="w-8 h-8 rounded-full bg-[var(--brand-subtle)] text-[var(--brand)] border border-[var(--border-strong)] font-bold flex items-center justify-center shrink-0">
                             {user.name.charAt(0).toUpperCase()}
                           </div>
                           <div>
-                            <div className="font-bold text-white flex items-center gap-1.5">
+                            <div className="font-bold text-[var(--text-primary)] flex items-center gap-1.5">
                               <span>{user.name}</span>
                               {user.id === currentUser.id && (
-                                <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                                <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[var(--positive-subtle)] text-[var(--positive)] border border-[var(--border-strong)]">
                                   {isAr ? "حسابك الحالي" : "You"}
                                 </span>
                               )}
                             </div>
-                            <div className="text-[11px] text-slate-400">{user.email}</div>
+                            <div className="text-[11px] text-[var(--text-secondary)]">{user.email}</div>
                           </div>
                         </div>
                       </td>
 
                       {/* Email */}
-                      <td className="py-3.5 px-4 text-slate-300 font-mono text-[11px]">{user.email}</td>
+                      <td className="py-3.5 px-4 text-[var(--text-primary)] font-mono text-[11px]">{user.email}</td>
 
                       {/* Auth ID */}
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-1.5">
-                          <span className="font-mono text-[11px] text-slate-400 max-w-[120px] truncate" title={user.id}>
+                          <span className="font-mono text-[11px] text-[var(--text-secondary)] max-w-[120px] truncate" title={user.id}>
                             {user.id}
                           </span>
                           <button
                             onClick={() => copyToClipboard(user.id)}
                             title={isAr ? "نسخ المعرف" : "Copy ID"}
-                            className="p-1 hover:bg-slate-800 rounded text-slate-400 hover:text-white cursor-pointer"
+                            className="p-1 hover:bg-[var(--bg-subtle)] rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
                           >
                             <Copy className="w-3 h-3" />
                           </button>
@@ -462,12 +462,12 @@ export default function UserManagementSection({ isAr }: { isAr: boolean }) {
                       {/* Status */}
                       <td className="py-3.5 px-4">
                         {user.isActive ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-bold bg-[var(--positive-subtle)] text-[var(--positive)] border border-[var(--border-strong)]">
                             <UserCheck className="w-3 h-3" />
                             <span>{isAr ? "نشط" : "Active"}</span>
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-bold bg-rose-500/15 text-rose-400 border border-rose-500/30">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-bold bg-[var(--negative-subtle)] text-[var(--negative)] border border-[var(--negative)]">
                             <UserX className="w-3 h-3" />
                             <span>{isAr ? "معطل" : "Inactive"}</span>
                           </span>
@@ -477,12 +477,12 @@ export default function UserManagementSection({ isAr }: { isAr: boolean }) {
                       {/* Permissions Summary */}
                       <td className="py-3.5 px-4">
                         {isSuper ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-purple-300">
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--brand)]">
                             <ShieldCheck className="w-3.5 h-3.5" />
                             <span>{isAr ? "كامل الصلاحيات" : "Full Access"}</span>
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-300">
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--brand)]">
                             <Shield className="w-3.5 h-3.5" />
                             <span>{isAr ? `${userPerms.length} صلاحية مخصصة` : `${userPerms.length} perms`}</span>
                           </span>
@@ -490,7 +490,7 @@ export default function UserManagementSection({ isAr }: { isAr: boolean }) {
                       </td>
 
                       {/* Created Date */}
-                      <td className="py-3.5 px-4 text-slate-400 text-[11px]">
+                      <td className="py-3.5 px-4 text-[var(--text-secondary)] text-[11px]">
                         {user.createdAt ? new Date(user.createdAt).toLocaleDateString(isAr ? "ar-EG" : "en-US") : "—"}
                       </td>
 
@@ -501,7 +501,7 @@ export default function UserManagementSection({ isAr }: { isAr: boolean }) {
                           <button
                             onClick={() => handleOpenPermissions(user)}
                             title={isAr ? "تخصيص الصلاحيات" : "Configure Permissions"}
-                            className="p-1.5 bg-sky-950/60 hover:bg-sky-900/60 text-sky-400 hover:text-sky-300 border border-sky-800/40 rounded-lg transition-colors cursor-pointer"
+                            className="p-1.5 bg-[var(--brand-subtle)] hover:bg-[var(--brand-subtle)] text-[var(--brand)] hover:text-[var(--brand)] border border-[var(--border-strong)] rounded-lg transition-colors cursor-pointer"
                           >
                             <Shield className="w-3.5 h-3.5" />
                           </button>
@@ -510,7 +510,7 @@ export default function UserManagementSection({ isAr }: { isAr: boolean }) {
                           <button
                             onClick={() => handleOpenPasswordReset(user)}
                             title={isAr ? "إعادة تعيين كلمة المرور" : "Reset Password"}
-                            className="p-1.5 bg-amber-950/60 hover:bg-amber-900/60 text-amber-400 hover:text-amber-300 border border-amber-800/40 rounded-lg transition-colors cursor-pointer"
+                            className="p-1.5 bg-[var(--warning-subtle)] hover:bg-[var(--warning-subtle)] text-[var(--warning)] hover:text-[var(--warning)] border border-[var(--warning)] rounded-lg transition-colors cursor-pointer"
                           >
                             <Key className="w-3.5 h-3.5" />
                           </button>
@@ -519,7 +519,7 @@ export default function UserManagementSection({ isAr }: { isAr: boolean }) {
                           <button
                             onClick={() => handleOpenEdit(user)}
                             title={isAr ? "تعديل البيانات" : "Edit User"}
-                            className="p-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white rounded-lg transition-colors cursor-pointer"
+                            className="p-1.5 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] hover:text-[var(--text-primary)] rounded-lg transition-colors cursor-pointer"
                           >
                             <Edit className="w-3.5 h-3.5" />
                           </button>
@@ -529,7 +529,7 @@ export default function UserManagementSection({ isAr }: { isAr: boolean }) {
                             <button
                               onClick={() => handleDeleteUser(user)}
                               title={isAr ? "حذف المستخدم" : "Delete User"}
-                              className="p-1.5 bg-rose-950/60 hover:bg-rose-900/60 text-rose-400 hover:text-rose-300 border border-rose-800/40 rounded-lg transition-colors cursor-pointer"
+                              className="p-1.5 bg-[var(--negative-subtle)] hover:bg-[var(--negative-subtle)] text-[var(--negative)] hover:text-[var(--negative)] border border-[var(--negative)] rounded-lg transition-colors cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -557,38 +557,38 @@ export default function UserManagementSection({ isAr }: { isAr: boolean }) {
         >
           <form onSubmit={handleCreateUser} className="space-y-4 text-xs">
             {createError && (
-              <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-rose-400 flex items-center gap-2">
+              <div className="p-3 bg-[var(--negative-subtle)] border border-[var(--negative)] rounded-[var(--radius-sm)] text-[var(--negative)] flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>{createError}</span>
               </div>
             )}
 
             <div>
-              <label className="block text-slate-400 font-bold mb-1">{isAr ? "اسم الموظف / المستخدم *" : "Employee Name *"}</label>
+              <label className="block text-[var(--text-secondary)] font-bold mb-1">{isAr ? "اسم الموظف / المستخدم *" : "Employee Name *"}</label>
               <input
                 type="text"
                 required
                 value={newUserName}
                 onChange={e => setNewUserName(e.target.value)}
                 placeholder={isAr ? "مثال: أحمد عبد الله" : "e.g. John Doe"}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-sky-500"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
               />
             </div>
 
             <div>
-              <label className="block text-slate-400 font-bold mb-1">{isAr ? "البريد الإلكتروني للولوج *" : "Login Email *"}</label>
+              <label className="block text-[var(--text-secondary)] font-bold mb-1">{isAr ? "البريد الإلكتروني للولوج *" : "Login Email *"}</label>
               <input
                 type="email"
                 required
                 value={newUserEmail}
                 onChange={e => setNewUserEmail(e.target.value)}
                 placeholder="user@company.com"
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-sky-500"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
               />
             </div>
 
             <div>
-              <label className="block text-slate-400 font-bold mb-1">{isAr ? "كلمة المرور الابتدائية *" : "Initial Password *"}</label>
+              <label className="block text-[var(--text-secondary)] font-bold mb-1">{isAr ? "كلمة المرور الابتدائية *" : "Initial Password *"}</label>
               <input
                 type="password"
                 required
@@ -596,20 +596,20 @@ export default function UserManagementSection({ isAr }: { isAr: boolean }) {
                 value={newUserPassword}
                 onChange={e => setNewUserPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-sky-500"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
               />
-              <p className="text-[10px] text-slate-500 mt-1">
+              <p className="text-[10px] text-[var(--text-secondary)] mt-1">
                 {isAr ? "سيتم تشفير كلمة المرور وتفعيل الحساب مباشرة" : "Password is encrypted securely"}
               </p>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-slate-400 font-bold mb-1">{isAr ? "الدور الوظيفي" : "Role"}</label>
+                <label className="block text-[var(--text-secondary)] font-bold mb-1">{isAr ? "الدور الوظيفي" : "Role"}</label>
                 <select
                   value={newUserRole}
                   onChange={e => setNewUserRole(e.target.value as UserRole)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-sky-500 cursor-pointer"
+                  className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)] cursor-pointer"
                 >
                   <option value="accountant">{isAr ? "محاسب مالي" : "Accountant"}</option>
                   <option value="inventory_manager">{isAr ? "مسؤول مستودعات" : "Inventory Manager"}</option>
@@ -623,11 +623,11 @@ export default function UserManagementSection({ isAr }: { isAr: boolean }) {
               </div>
 
               <div>
-                <label className="block text-slate-400 font-bold mb-1">{isAr ? "الفرع المخصص" : "Branch"}</label>
+                <label className="block text-[var(--text-secondary)] font-bold mb-1">{isAr ? "الفرع المخصص" : "Branch"}</label>
                 <select
                   value={newUserBranchId}
                   onChange={e => setNewUserBranchId(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-sky-500 cursor-pointer"
+                  className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)] cursor-pointer"
                 >
                   <option value="">{isAr ? "جميع الفروع" : "All Branches"}</option>
                   {branches.map(b => (
@@ -643,26 +643,26 @@ export default function UserManagementSection({ isAr }: { isAr: boolean }) {
                 id="newUserIsActive"
                 checked={newUserIsActive}
                 onChange={e => setNewUserIsActive(e.target.checked)}
-                className="w-4 h-4 rounded border-slate-700 bg-slate-950 text-sky-600 focus:ring-0 cursor-pointer"
+                className="w-4 h-4 rounded border-[var(--border-strong)] bg-[var(--bg-subtle)] text-[var(--brand)] focus:ring-0 cursor-pointer"
               />
-              <label htmlFor="newUserIsActive" className="text-slate-300 font-bold cursor-pointer">
+              <label htmlFor="newUserIsActive" className="text-[var(--text-primary)] font-bold cursor-pointer">
                 {isAr ? "تفعيل الحساب فوراً للعمل" : "Account is active"}
               </label>
             </div>
 
-            <div className="flex justify-end gap-3 pt-3 border-t border-slate-800">
+            <div className="flex justify-end gap-3 pt-3 border-t border-[var(--border)]">
               <button
                 type="button"
                 disabled={isSubmittingCreate}
                 onClick={() => setIsCreateModalOpen(false)}
-                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl cursor-pointer disabled:opacity-50"
+                className="px-4 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] font-bold rounded-[var(--radius-sm)] cursor-pointer disabled:opacity-50"
               >
                 {isAr ? "إلغاء" : "Cancel"}
               </button>
               <button
                 type="submit"
                 disabled={isSubmittingCreate}
-                className="flex items-center gap-2 px-5 py-2 bg-sky-600 hover:bg-sky-500 text-white font-bold rounded-xl shadow-lg transition-colors cursor-pointer disabled:opacity-50"
+                className="flex items-center gap-2 px-5 py-2 bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-[var(--brand-on)] font-bold rounded-[var(--radius-sm)] transition-colors cursor-pointer disabled:opacity-50"
               >
                 {isSubmittingCreate ? (
                   <>
@@ -690,41 +690,41 @@ export default function UserManagementSection({ isAr }: { isAr: boolean }) {
         >
           <form onSubmit={handleUpdateUser} className="space-y-4 text-xs">
             {editError && (
-              <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-rose-400 flex items-center gap-2">
+              <div className="p-3 bg-[var(--negative-subtle)] border border-[var(--negative)] rounded-[var(--radius-sm)] text-[var(--negative)] flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>{editError}</span>
               </div>
             )}
 
             <div>
-              <label className="block text-slate-400 font-bold mb-1">{isAr ? "اسم الموظف / المستخدم *" : "Employee Name *"}</label>
+              <label className="block text-[var(--text-secondary)] font-bold mb-1">{isAr ? "اسم الموظف / المستخدم *" : "Employee Name *"}</label>
               <input
                 type="text"
                 required
                 value={editName}
                 onChange={e => setEditName(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-sky-500"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
               />
             </div>
 
             <div>
-              <label className="block text-slate-400 font-bold mb-1">{isAr ? "البريد الإلكتروني *" : "Email *"}</label>
+              <label className="block text-[var(--text-secondary)] font-bold mb-1">{isAr ? "البريد الإلكتروني *" : "Email *"}</label>
               <input
                 type="email"
                 required
                 value={editEmail}
                 onChange={e => setEditEmail(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-sky-500"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-slate-400 font-bold mb-1">{isAr ? "الدور الوظيفي" : "Role"}</label>
+                <label className="block text-[var(--text-secondary)] font-bold mb-1">{isAr ? "الدور الوظيفي" : "Role"}</label>
                 <select
                   value={editRole}
                   onChange={e => setEditRole(e.target.value as UserRole)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-sky-500 cursor-pointer"
+                  className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)] cursor-pointer"
                 >
                   <option value="accountant">{isAr ? "محاسب مالي" : "Accountant"}</option>
                   <option value="inventory_manager">{isAr ? "مسؤول مستودعات" : "Inventory Manager"}</option>
@@ -738,11 +738,11 @@ export default function UserManagementSection({ isAr }: { isAr: boolean }) {
               </div>
 
               <div>
-                <label className="block text-slate-400 font-bold mb-1">{isAr ? "الفرع المخصص" : "Branch"}</label>
+                <label className="block text-[var(--text-secondary)] font-bold mb-1">{isAr ? "الفرع المخصص" : "Branch"}</label>
                 <select
                   value={editBranchId}
                   onChange={e => setEditBranchId(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-sky-500 cursor-pointer"
+                  className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)] cursor-pointer"
                 >
                   <option value="">{isAr ? "جميع الفروع" : "All Branches"}</option>
                   {branches.map(b => (
@@ -758,26 +758,26 @@ export default function UserManagementSection({ isAr }: { isAr: boolean }) {
                 id="editIsActive"
                 checked={editIsActive}
                 onChange={e => setEditIsActive(e.target.checked)}
-                className="w-4 h-4 rounded border-slate-700 bg-slate-950 text-sky-600 focus:ring-0 cursor-pointer"
+                className="w-4 h-4 rounded border-[var(--border-strong)] bg-[var(--bg-subtle)] text-[var(--brand)] focus:ring-0 cursor-pointer"
               />
-              <label htmlFor="editIsActive" className="text-slate-300 font-bold cursor-pointer">
+              <label htmlFor="editIsActive" className="text-[var(--text-primary)] font-bold cursor-pointer">
                 {isAr ? "حساب نشط ومفعل" : "Account Active"}
               </label>
             </div>
 
-            <div className="flex justify-end gap-3 pt-3 border-t border-slate-800">
+            <div className="flex justify-end gap-3 pt-3 border-t border-[var(--border)]">
               <button
                 type="button"
                 disabled={isSubmittingEdit}
                 onClick={() => setIsEditModalOpen(false)}
-                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl cursor-pointer disabled:opacity-50"
+                className="px-4 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] font-bold rounded-[var(--radius-sm)] cursor-pointer disabled:opacity-50"
               >
                 {isAr ? "إلغاء" : "Cancel"}
               </button>
               <button
                 type="submit"
                 disabled={isSubmittingEdit}
-                className="flex items-center gap-2 px-5 py-2 bg-sky-600 hover:bg-sky-500 text-white font-bold rounded-xl shadow-lg transition-colors cursor-pointer disabled:opacity-50"
+                className="flex items-center gap-2 px-5 py-2 bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-[var(--brand-on)] font-bold rounded-[var(--radius-sm)] transition-colors cursor-pointer disabled:opacity-50"
               >
                 {isSubmittingEdit ? (
                   <>
@@ -805,20 +805,20 @@ export default function UserManagementSection({ isAr }: { isAr: boolean }) {
         >
           <form onSubmit={handleResetPassword} className="space-y-4 text-xs">
             {passwordError && (
-              <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-rose-400 flex items-center gap-2">
+              <div className="p-3 bg-[var(--negative-subtle)] border border-[var(--negative)] rounded-[var(--radius-sm)] text-[var(--negative)] flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>{passwordError}</span>
               </div>
             )}
 
-            <div className="p-3 bg-sky-500/10 border border-sky-500/20 rounded-xl text-sky-300 text-[11px] leading-relaxed">
+            <div className="p-3 bg-[var(--brand-subtle)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] text-[var(--brand)] text-[11px] leading-relaxed">
               {isAr
                 ? "يتم تشفير وتحديث كلمة المرور مباشرة عبر مزود الهوية والمصادقة (Supabase Auth) دون تخزين كلمات المرور بصيغة نصية في قاعدة البيانات."
                 : "Password is securely updated via Supabase Auth without storing plaintext credentials."}
             </div>
 
             <div>
-              <label className="block text-slate-400 font-bold mb-1">{isAr ? "كلمة المرور الجديدة *" : "New Password *"}</label>
+              <label className="block text-[var(--text-secondary)] font-bold mb-1">{isAr ? "كلمة المرور الجديدة *" : "New Password *"}</label>
               <input
                 type="password"
                 required
@@ -826,12 +826,12 @@ export default function UserManagementSection({ isAr }: { isAr: boolean }) {
                 value={newPasswordVal}
                 onChange={e => setNewPasswordVal(e.target.value)}
                 placeholder="••••••••"
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-sky-500"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
               />
             </div>
 
             <div>
-              <label className="block text-slate-400 font-bold mb-1">{isAr ? "تأكيد كلمة المرور الجديدة *" : "Confirm New Password *"}</label>
+              <label className="block text-[var(--text-secondary)] font-bold mb-1">{isAr ? "تأكيد كلمة المرور الجديدة *" : "Confirm New Password *"}</label>
               <input
                 type="password"
                 required
@@ -839,23 +839,23 @@ export default function UserManagementSection({ isAr }: { isAr: boolean }) {
                 value={confirmPasswordVal}
                 onChange={e => setConfirmPasswordVal(e.target.value)}
                 placeholder="••••••••"
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-sky-500"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
               />
             </div>
 
-            <div className="flex justify-end gap-3 pt-3 border-t border-slate-800">
+            <div className="flex justify-end gap-3 pt-3 border-t border-[var(--border)]">
               <button
                 type="button"
                 disabled={isSubmittingPassword}
                 onClick={() => setIsPasswordModalOpen(false)}
-                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl cursor-pointer disabled:opacity-50"
+                className="px-4 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] font-bold rounded-[var(--radius-sm)] cursor-pointer disabled:opacity-50"
               >
                 {isAr ? "إلغاء" : "Cancel"}
               </button>
               <button
                 type="submit"
                 disabled={isSubmittingPassword}
-                className="flex items-center gap-2 px-5 py-2 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-xl shadow-lg transition-colors cursor-pointer disabled:opacity-50"
+                className="flex items-center gap-2 px-5 py-2 bg-[var(--warning)] hover:opacity-90 text-[var(--brand-on)] font-bold rounded-[var(--radius-sm)] transition-colors cursor-pointer disabled:opacity-50"
               >
                 {isSubmittingPassword ? (
                   <>
@@ -883,59 +883,59 @@ export default function UserManagementSection({ isAr }: { isAr: boolean }) {
         >
           <div className="space-y-6 text-xs max-h-[75vh] overflow-y-auto pe-1">
             {/* User Header in Modal */}
-            <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+            <div className="bg-[var(--bg-subtle)] p-4 rounded-[var(--radius-md)] border border-[var(--border)] flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/30 font-bold flex items-center justify-center text-sm">
+                <div className="w-10 h-10 rounded-full bg-[var(--brand-subtle)] text-[var(--brand)] border border-[var(--border-strong)] font-bold flex items-center justify-center text-sm">
                   {permTargetUser.name.charAt(0).toUpperCase()}
                 </div>
                 <div>
-                  <div className="font-bold text-white text-sm">{permTargetUser.name}</div>
-                  <div className="text-slate-400 text-xs">{permTargetUser.email}</div>
+                  <div className="font-bold text-[var(--text-primary)] text-sm">{permTargetUser.name}</div>
+                  <div className="text-[var(--text-secondary)] text-xs">{permTargetUser.email}</div>
                 </div>
               </div>
 
               {/* Quick Template Apply */}
               <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-[11px] text-slate-400 font-bold me-1">{isAr ? "قوالب سريعة:" : "Templates:"}</span>
+                <span className="text-[11px] text-[var(--text-secondary)] font-bold me-1">{isAr ? "قوالب سريعة:" : "Templates:"}</span>
                 <button
                   type="button"
                   onClick={() => handleApplyRoleTemplate("super_admin")}
-                  className="px-2.5 py-1 bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 border border-purple-500/30 rounded-lg text-[11px] font-bold cursor-pointer"
+                  className="px-2.5 py-1 bg-[var(--brand-subtle)] hover:bg-[var(--brand-hover)] text-[var(--brand)] border border-[var(--border-strong)] rounded-lg text-[11px] font-bold cursor-pointer"
                 >
                   {isAr ? "مدير عام" : "Admin"}
                 </button>
                 <button
                   type="button"
                   onClick={() => handleApplyRoleTemplate("accountant")}
-                  className="px-2.5 py-1 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 rounded-lg text-[11px] font-bold cursor-pointer"
+                  className="px-2.5 py-1 bg-[var(--positive-subtle)] hover:bg-[var(--brand-hover)] text-[var(--positive)] border border-[var(--border-strong)] rounded-lg text-[11px] font-bold cursor-pointer"
                 >
                   {isAr ? "محاسب" : "Accountant"}
                 </button>
                 <button
                   type="button"
                   onClick={() => handleApplyRoleTemplate("inventory_manager")}
-                  className="px-2.5 py-1 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 rounded-lg text-[11px] font-bold cursor-pointer"
+                  className="px-2.5 py-1 bg-[var(--warning-subtle)] hover:opacity-90 text-[var(--warning)] border border-[var(--warning)] rounded-lg text-[11px] font-bold cursor-pointer"
                 >
                   {isAr ? "مستودعات" : "Inventory"}
                 </button>
                 <button
                   type="button"
                   onClick={() => handleApplyRoleTemplate("sales_rep")}
-                  className="px-2.5 py-1 bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 rounded-lg text-[11px] font-bold cursor-pointer"
+                  className="px-2.5 py-1 bg-[var(--brand-subtle)] hover:bg-[var(--brand-hover)] text-[var(--brand)] border border-[var(--border-strong)] rounded-lg text-[11px] font-bold cursor-pointer"
                 >
                   {isAr ? "مبيعات" : "Sales"}
                 </button>
                 <button
                   type="button"
                   onClick={() => handleApplyRoleTemplate("cashier")}
-                  className="px-2.5 py-1 bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 rounded-lg text-[11px] font-bold cursor-pointer"
+                  className="px-2.5 py-1 bg-[var(--brand-subtle)] hover:bg-[var(--brand-hover)] text-[var(--brand)] border border-[var(--border-strong)] rounded-lg text-[11px] font-bold cursor-pointer"
                 >
                   {isAr ? "كاشير" : "Cashier"}
                 </button>
                 <button
                   type="button"
                   onClick={() => setSelectedPerms(new Set())}
-                  className="px-2.5 py-1 bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 rounded-lg text-[11px] font-bold cursor-pointer"
+                  className="px-2.5 py-1 bg-[var(--negative-subtle)] hover:opacity-90 text-[var(--negative)] border border-[var(--negative)] rounded-lg text-[11px] font-bold cursor-pointer"
                 >
                   {isAr ? "تفريغ الكل" : "Clear All"}
                 </button>
@@ -955,12 +955,12 @@ export default function UserManagementSection({ isAr }: { isAr: boolean }) {
                 const isAllSelected = moduleKeys.length > 0 && selectedCount === moduleKeys.length;
 
                 return (
-                  <div key={mod.id} className="bg-slate-950/80 border border-slate-800 rounded-2xl overflow-hidden">
+                  <div key={mod.id} className="bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-md)] overflow-hidden">
                     {/* Module Header with Toggle All */}
-                    <div className="bg-slate-900/90 px-4 py-3 border-b border-slate-800/80 flex items-center justify-between">
+                    <div className="bg-[var(--bg-surface)] px-4 py-3 border-b border-[var(--border)] flex items-center justify-between">
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-white text-xs">{isAr ? mod.nameAr : mod.nameEn}</span>
-                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">
+                        <span className="font-bold text-[var(--text-primary)] text-xs">{isAr ? mod.nameAr : mod.nameEn}</span>
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--bg-subtle)] text-[var(--text-primary)]">
                           {selectedCount} / {moduleKeys.length}
                         </span>
                       </div>
@@ -968,7 +968,7 @@ export default function UserManagementSection({ isAr }: { isAr: boolean }) {
                       <button
                         type="button"
                         onClick={() => handleToggleModuleAll(mod.id)}
-                        className="flex items-center gap-1.5 text-[11px] text-sky-400 hover:text-sky-300 font-bold cursor-pointer"
+                        className="flex items-center gap-1.5 text-[11px] text-[var(--brand)] hover:text-[var(--brand)] font-bold cursor-pointer"
                       >
                         {isAllSelected ? (
                           <>
@@ -988,7 +988,7 @@ export default function UserManagementSection({ isAr }: { isAr: boolean }) {
                     <div className="p-3 overflow-x-auto">
                       <table className="w-full text-start text-[11px]">
                         <thead>
-                          <tr className="text-slate-400 border-b border-slate-800/60">
+                          <tr className="text-[var(--text-secondary)] border-b border-[var(--border)]">
                             <th className="py-2 px-3 text-start">{isAr ? "الشاشة / الوظيفة" : "Submodule"}</th>
                             {PERMISSION_ACTIONS.map(act => (
                               <th key={act.id} className="py-2 px-2 text-center font-normal">
@@ -997,17 +997,17 @@ export default function UserManagementSection({ isAr }: { isAr: boolean }) {
                             ))}
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-800/40">
+                        <tbody className="divide-y divide-[var(--border)]">
                           {mod.submodules.map(sub => (
-                            <tr key={sub.id} className="hover:bg-slate-900/50">
-                              <td className="py-2 px-3 font-semibold text-slate-200">
+                            <tr key={sub.id} className="hover:bg-[var(--bg-subtle)]">
+                              <td className="py-2 px-3 font-semibold text-[var(--text-primary)]">
                                 {isAr ? sub.nameAr : sub.nameEn}
                               </td>
                               {PERMISSION_ACTIONS.map(act => {
                                 const isSupported = sub.actions.includes(act.id);
                                 if (!isSupported) {
                                   return (
-                                    <td key={act.id} className="py-2 px-2 text-center text-slate-700">
+                                    <td key={act.id} className="py-2 px-2 text-center text-[var(--text-secondary)]">
                                       —
                                     </td>
                                   );
@@ -1021,7 +1021,7 @@ export default function UserManagementSection({ isAr }: { isAr: boolean }) {
                                       type="checkbox"
                                       checked={isChecked}
                                       onChange={() => handleTogglePerm(permKey)}
-                                      className="w-4 h-4 rounded border-slate-700 bg-slate-900 text-sky-500 focus:ring-0 cursor-pointer"
+                                      className="w-4 h-4 rounded border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--brand)] focus:ring-0 cursor-pointer"
                                     />
                                   </td>
                                 );
@@ -1037,10 +1037,10 @@ export default function UserManagementSection({ isAr }: { isAr: boolean }) {
             </div>
 
             {/* Bottom Actions */}
-            <div className="flex items-center justify-between pt-4 border-t border-slate-800 sticky bottom-0 bg-slate-900 py-3 -mb-2">
-              <div className="text-xs text-slate-400">
+            <div className="flex items-center justify-between pt-4 border-t border-[var(--border)] sticky bottom-0 bg-[var(--bg-surface)] py-3 -mb-2">
+              <div className="text-xs text-[var(--text-secondary)]">
                 <span>{isAr ? "إجمالي الصلاحيات المختارة:" : "Total Selected Permissions:"} </span>
-                <span className="font-bold text-sky-400">{selectedPerms.size}</span>
+                <span className="font-bold text-[var(--brand)]">{selectedPerms.size}</span>
                 <span> / {getAllPermissionKeys().length}</span>
               </div>
 
@@ -1049,7 +1049,7 @@ export default function UserManagementSection({ isAr }: { isAr: boolean }) {
                   type="button"
                   disabled={isSavingPerms}
                   onClick={() => setIsPermModalOpen(false)}
-                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl cursor-pointer disabled:opacity-50"
+                  className="px-4 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] font-bold rounded-[var(--radius-sm)] cursor-pointer disabled:opacity-50"
                 >
                   {isAr ? "إلغاء" : "Cancel"}
                 </button>
@@ -1057,7 +1057,7 @@ export default function UserManagementSection({ isAr }: { isAr: boolean }) {
                   type="button"
                   disabled={isSavingPerms}
                   onClick={handleSavePermissions}
-                  className="flex items-center gap-2 px-6 py-2 bg-sky-600 hover:bg-sky-500 text-white font-bold rounded-xl shadow-lg shadow-sky-950/40 transition-colors cursor-pointer disabled:opacity-50"
+                  className="flex items-center gap-2 px-6 py-2 bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-[var(--brand-on)] font-bold rounded-[var(--radius-sm)] transition-colors cursor-pointer disabled:opacity-50"
                 >
                   {isSavingPerms ? (
                     <>

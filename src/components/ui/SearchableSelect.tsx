@@ -4,6 +4,7 @@ import React, { useState, useRef, useEffect, useMemo, useCallback } from "react"
 import { createPortal } from "react-dom";
 import { MagnifyingGlass, CaretDown, X, Check } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
+import { BdiCode } from "./primitives/Numeric";
 
 export interface SearchableOption {
   value: string;
@@ -214,30 +215,28 @@ export default function SearchableSelect({
         onClick={() => !disabled && setIsOpen((o) => !o)}
         onKeyDown={handleKeyDown}
         className={cn(
-          "w-full flex items-center justify-between gap-2 bg-[var(--bg-input)] border rounded-[var(--radius-sm)] text-[13px] transition-colors duration-[120ms] select-none",
+          "w-full flex items-center justify-between gap-2 bg-[var(--bg-surface)] border rounded-[var(--radius-sm)] text-[13px] transition-colors duration-[120ms] select-none",
           compact ? "h-7 px-2" : "h-8 px-2.5",
           isOpen
-            ? "border-[var(--border-focus)]"
-            : "border-[var(--border-strong)] hover:border-[var(--fg-muted)]",
-          disabled
-            ? "opacity-55 cursor-not-allowed bg-[var(--bg-subtle)]"
-            : "cursor-pointer"
+            ? "border-[var(--brand)]"
+            : "border-[var(--border-strong)] hover:border-[var(--text-muted)]",
+          disabled ? "opacity-55 cursor-not-allowed bg-[var(--bg-subtle)]" : "cursor-pointer"
         )}
       >
         <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
           {selectedOption ? (
             <>
               {selectedOption.code && (
-                <span className="font-mono tabular-nums text-[11px] px-1.5 py-0.25 rounded-[3px] bg-[var(--bg-subtle)] text-[var(--fg-secondary)] border border-[var(--border-hairline)] shrink-0">
+                <BdiCode className="text-[11px] px-1.5 py-0.25 rounded-[var(--radius-sm)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] border border-[var(--border)] shrink-0">
                   {selectedOption.code}
-                </span>
+                </BdiCode>
               )}
-              <span className="text-[var(--fg-primary)] font-medium truncate">
+              <span className="text-[var(--text-primary)] font-medium truncate">
                 {selectedOption.label}
               </span>
             </>
           ) : (
-            <span className="text-[var(--fg-muted)] truncate">
+            <span className="text-[var(--text-muted)] truncate">
               {placeholder || defaultPlaceholder}
             </span>
           )}
@@ -253,7 +252,7 @@ export default function SearchableSelect({
                 setSearchQuery("");
               }}
               aria-label={isAr ? "مسح الاختيار" : "Clear"}
-              className="p-0.5 text-[var(--fg-muted)] hover:text-[var(--fg-primary)] rounded-[3px] cursor-pointer"
+              className="p-0.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] rounded-[var(--radius-sm)] cursor-pointer"
             >
               <X size={13} weight="regular" />
             </button>
@@ -262,8 +261,8 @@ export default function SearchableSelect({
             size={14}
             weight="regular"
             className={cn(
-              "text-[var(--fg-muted)] transition-transform duration-[120ms]",
-              isOpen && "rotate-180 text-[var(--accent)]"
+              "text-[var(--text-secondary)] transition-transform duration-[120ms]",
+              isOpen && "rotate-180 text-[var(--brand)]"
             )}
           />
         </div>
@@ -276,14 +275,14 @@ export default function SearchableSelect({
             ref={dropdownRef}
             style={dropdownStyle}
             dir={isAr ? "rtl" : "ltr"}
-            className="bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-lg)] shadow-[var(--shadow-popover)] overflow-hidden"
+            className="bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-lg)] shadow-[var(--shadow-pop)] overflow-hidden"
           >
-            <div className="p-2 border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)]">
+            <div className="p-2 border-b border-[var(--border)] bg-[var(--bg-subtle)]">
               <div className="relative flex items-center">
                 <MagnifyingGlass
                   size={14}
                   weight="regular"
-                  className="absolute start-2.5 text-[var(--fg-muted)] pointer-events-none"
+                  className="absolute start-2.5 text-[var(--text-secondary)] pointer-events-none"
                 />
                 <input
                   ref={inputRef}
@@ -295,7 +294,7 @@ export default function SearchableSelect({
                   }}
                   onKeyDown={handleKeyDown}
                   placeholder={searchPlaceholder || defaultSearchPlaceholder}
-                  className="w-full h-7 ps-8 pe-2 bg-[var(--bg-input)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] text-[12px] text-[var(--fg-primary)] placeholder:text-[var(--fg-muted)] focus:outline-none focus:border-[var(--border-focus)]"
+                  className="w-full h-7 ps-8 pe-2 bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--brand)]"
                 />
               </div>
             </div>
@@ -303,10 +302,10 @@ export default function SearchableSelect({
             <ul
               ref={listRef}
               role="listbox"
-              className="max-h-60 overflow-y-auto py-1 divide-y divide-[var(--border-hairline)]/60 custom-scrollbar"
+              className="max-h-60 overflow-y-auto py-1 divide-y divide-[var(--border)] custom-scrollbar"
             >
               {filteredOptions.length === 0 ? (
-                <li className="px-3 py-5 text-center text-[12px] text-[var(--fg-muted)]">
+                <li className="px-3 py-5 text-center text-[12px] text-[var(--text-secondary)]">
                   {isAr ? "لا توجد نتائج مطابقة" : "No matching options"}
                 </li>
               ) : (
@@ -322,14 +321,12 @@ export default function SearchableSelect({
                       onClick={() => handleSelect(opt)}
                       className={cn(
                         "px-3 py-2 flex items-center justify-between gap-2 text-[13px] transition-colors duration-[100ms]",
-                        opt.disabled
-                          ? "opacity-45 cursor-not-allowed"
-                          : "cursor-pointer",
+                        opt.disabled ? "opacity-45 cursor-not-allowed" : "cursor-pointer",
                         isSelected
-                          ? "bg-[var(--accent-tint)] text-[var(--accent)]"
+                          ? "bg-[var(--brand-subtle)] text-[var(--brand)]"
                           : isHighlighted
-                          ? "bg-[var(--bg-hover)] text-[var(--fg-primary)]"
-                          : "text-[var(--fg-primary)]"
+                          ? "bg-[var(--bg-subtle)] text-[var(--text-primary)]"
+                          : "text-[var(--text-primary)]"
                       )}
                     >
                       {renderOption ? (
@@ -339,26 +336,26 @@ export default function SearchableSelect({
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1.5">
                               {opt.code && (
-                                <span className="font-mono tabular-nums text-[11px] px-1.5 py-0.25 rounded-[3px] bg-[var(--bg-subtle)] text-[var(--fg-secondary)] border border-[var(--border-hairline)] shrink-0">
+                                <BdiCode className="text-[11px] px-1.5 py-0.25 rounded-[var(--radius-sm)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] border border-[var(--border)] shrink-0">
                                   {opt.code}
-                                </span>
+                                </BdiCode>
                               )}
                               <span className="font-medium truncate">{opt.label}</span>
                             </div>
                             {opt.subtitle && (
-                              <div className="text-[11px] text-[var(--fg-muted)] mt-0.5 truncate font-mono tabular-nums">
-                                {opt.subtitle}
+                              <div className="text-[11px] text-[var(--text-secondary)] mt-0.5 truncate">
+                                <BdiCode>{opt.subtitle}</BdiCode>
                               </div>
                             )}
                           </div>
                           <div className="flex items-center gap-1.5 shrink-0">
                             {opt.badge && (
-                              <span className="text-[11px] font-mono tabular-nums px-1.5 py-0.5 rounded-[var(--radius-sm)] bg-[var(--bg-subtle)] text-[var(--fg-secondary)] border border-[var(--border-hairline)]">
+                              <BdiCode className="text-[11px] px-1.5 py-0.5 rounded-[var(--radius-sm)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] border border-[var(--border)]">
                                 {opt.badge}
-                              </span>
+                              </BdiCode>
                             )}
                             {isSelected && (
-                              <Check size={14} weight="bold" className="text-[var(--accent)]" />
+                              <Check size={14} weight="bold" className="text-[var(--brand)]" />
                             )}
                           </div>
                         </>

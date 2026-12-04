@@ -21,7 +21,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     pathname === "/welcome" || pathname?.startsWith("/welcome/");
   const isStandalonePage = isAuthPage || isMarketingPage;
 
-  // Global Ctrl+K / Cmd+K command palette shortcut
   useEffect(() => {
     if (isStandalonePage) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -34,7 +33,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isStandalonePage]);
 
-  // Preserve initial session landing on Dashboard without hijacking public/auth/subscription/super-admin
   useEffect(() => {
     if (isStandalonePage) return;
     try {
@@ -45,7 +43,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           pathname !== "/" &&
           !pathname?.startsWith("/super-admin") &&
           !pathname?.startsWith("/subscription") &&
-          !pathname?.startsWith("/sales")
+          !pathname?.startsWith("/sales") &&
+          !pathname?.startsWith("/reports")
         ) {
           router.replace("/");
         }
@@ -59,21 +58,21 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <ERPProvider>
       {isMarketingPage ? (
-        <div className="min-h-screen w-full bg-[var(--bg-canvas)] text-[var(--fg-primary)]">
+        <div className="min-h-screen w-full bg-[var(--bg-app)] text-[var(--text-primary)]">
           {children}
         </div>
       ) : isAuthPage ? (
-        <div className="min-h-screen w-full bg-[var(--bg-canvas)] text-[var(--fg-primary)] flex items-center justify-center p-4 py-10">
+        <div className="min-h-screen w-full bg-[var(--bg-app)] text-[var(--text-primary)] flex items-center justify-center p-4 py-10">
           {children}
         </div>
       ) : (
-        <div className="flex h-screen w-screen overflow-hidden bg-[var(--bg-canvas)] text-[var(--fg-primary)]">
+        <div className="flex h-screen w-screen overflow-hidden bg-[var(--bg-app)] text-[var(--text-primary)]">
           <Sidebar />
 
           <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
             <Header onOpenSearch={() => setIsSearchOpen(true)} />
-            <main className="flex-1 overflow-y-auto px-5 py-4 bg-[var(--bg-canvas)] custom-scrollbar">
-              <div className="w-full space-y-4">{children}</div>
+            <main className="flex-1 overflow-y-auto px-6 py-5 bg-[var(--bg-app)] custom-scrollbar">
+              <div className="w-full space-y-5">{children}</div>
             </main>
           </div>
 

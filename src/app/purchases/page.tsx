@@ -57,7 +57,7 @@ export default function PurchasesPage() {
       code: s.code || (s.taxNumber ? `ضريبة: ${s.taxNumber}` : undefined),
       subtitle: s.mobile || s.email || undefined,
       badge: isAr ? "مورد" : "Supplier",
-      badgeColor: "bg-purple-500/10 text-purple-400 border border-purple-500/20",
+      badgeColor: "bg-[var(--brand-subtle)] text-[var(--brand)] border border-[var(--border-strong)]",
     }));
   }, [suppliers, isAr]);
 
@@ -68,7 +68,7 @@ export default function PurchasesPage() {
       code: w.code,
       subtitle: isAr ? (w.isDefault ? "المستودع الافتراضي" : "مستودع فرعي") : (w.isDefault ? "Default" : "Secondary"),
       badge: w.isDefault ? (isAr ? "افتراضي" : "Default") : undefined,
-      badgeColor: "bg-sky-500/10 text-sky-400 border border-sky-500/20",
+      badgeColor: "bg-[var(--brand-subtle)] text-[var(--brand)] border border-[var(--border-strong)]",
     }));
   }, [warehouses, isAr]);
 
@@ -79,7 +79,7 @@ export default function PurchasesPage() {
       code: p.sku,
       subtitle: `${p.costPrice} ${organization.currency}`,
       badge: `${p.costPrice} ج.م`,
-      badgeColor: "bg-sky-500/10 text-sky-400 border border-sky-500/20",
+      badgeColor: "bg-[var(--brand-subtle)] text-[var(--brand)] border border-[var(--border-strong)]",
     }));
   }, [products, organization.currency, isAr]);
 
@@ -388,13 +388,13 @@ export default function PurchasesPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-slate-900 p-6 rounded-3xl border border-slate-800 shadow-sm">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-[var(--bg-surface)] p-6 rounded-[var(--radius-md)] border border-[var(--border)]">
         <div>
-          <h1 className="text-xl font-bold text-white flex items-center gap-2.5">
-            <ShoppingBag className="w-6 h-6 text-sky-400" />
+          <h1 className="text-xl font-bold text-[var(--text-primary)] flex items-center gap-2.5">
+            <ShoppingBag className="w-6 h-6 text-[var(--brand)]" />
             <span>{isAr ? "فواتير المشتريات والتوريد" : "Purchase Invoices"}</span>
           </h1>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-[var(--text-secondary)] mt-1">
             {isAr ? "تسجيل وإدارة فواتير المشتريات وتوريد المخزون التلقائي وحسابات الموردين" : "Manage vendor purchase invoices with automatic stock increment and AP entries"}
           </p>
         </div>
@@ -402,7 +402,7 @@ export default function PurchasesPage() {
         <div className="flex items-center gap-3">
           <button
             onClick={handleOpenAddModal}
-            className="flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-sky-600 to-blue-500 hover:opacity-95 text-white text-xs font-bold rounded-xl shadow-lg shadow-sky-950/60 transition-all cursor-pointer"
+            className="flex items-center gap-2 px-4 py-2.5 bg-[var(--brand)] hover:opacity-95 text-[var(--brand-on)] text-xs font-bold rounded-[var(--radius-sm)] transition-all cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>{isAr ? "تسجيل فاتورة مشتريات جديدة" : "New Purchase Invoice"}</span>
@@ -412,55 +412,55 @@ export default function PurchasesPage() {
 
       {/* Metrics Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-slate-900/80 p-4 rounded-2xl border border-slate-800">
-          <div className="text-xs text-slate-400 font-bold mb-1">{isAr ? "إجمالي الفواتير المسجلة" : "Total Invoices"}</div>
-          <div className="text-xl font-extrabold text-white font-mono">{metrics.count}</div>
+        <div className="bg-[var(--bg-surface)] p-4 rounded-[var(--radius-md)] border border-[var(--border)]">
+          <div className="text-xs text-[var(--text-secondary)] font-bold mb-1">{isAr ? "إجمالي الفواتير المسجلة" : "Total Invoices"}</div>
+          <div className="text-xl font-extrabold text-[var(--text-primary)] font-mono">{metrics.count}</div>
         </div>
-        <div className="bg-slate-900/80 p-4 rounded-2xl border border-slate-800">
-          <div className="text-xs text-slate-400 font-bold mb-1">{isAr ? "إجمالي المشتريات" : "Total Purchases"}</div>
-          <div className="text-xl font-extrabold text-sky-400 font-mono">{formatCurrency(metrics.totalPurchases, organization.currency, locale)}</div>
+        <div className="bg-[var(--bg-surface)] p-4 rounded-[var(--radius-md)] border border-[var(--border)]">
+          <div className="text-xs text-[var(--text-secondary)] font-bold mb-1">{isAr ? "إجمالي المشتريات" : "Total Purchases"}</div>
+          <div className="text-xl font-extrabold text-[var(--brand)] font-mono">{formatCurrency(metrics.totalPurchases, organization.currency, locale)}</div>
         </div>
-        <div className="bg-slate-900/80 p-4 rounded-2xl border border-slate-800">
-          <div className="text-xs text-slate-400 font-bold mb-1">{isAr ? "المبالغ المسددة للموردين" : "Total Paid"}</div>
-          <div className="text-xl font-extrabold text-emerald-400 font-mono">{formatCurrency(metrics.totalPaid, organization.currency, locale)}</div>
+        <div className="bg-[var(--bg-surface)] p-4 rounded-[var(--radius-md)] border border-[var(--border)]">
+          <div className="text-xs text-[var(--text-secondary)] font-bold mb-1">{isAr ? "المبالغ المسددة للموردين" : "Total Paid"}</div>
+          <div className="text-xl font-extrabold text-[var(--positive)] font-mono">{formatCurrency(metrics.totalPaid, organization.currency, locale)}</div>
         </div>
-        <div className="bg-slate-900/80 p-4 rounded-2xl border border-slate-800">
-          <div className="text-xs text-slate-400 font-bold mb-1">{isAr ? "المبالغ المستحقة (المتبقية)" : "Total Due"}</div>
-          <div className="text-xl font-extrabold text-amber-400 font-mono">{formatCurrency(metrics.totalDue, organization.currency, locale)}</div>
+        <div className="bg-[var(--bg-surface)] p-4 rounded-[var(--radius-md)] border border-[var(--border)]">
+          <div className="text-xs text-[var(--text-secondary)] font-bold mb-1">{isAr ? "المبالغ المستحقة (المتبقية)" : "Total Due"}</div>
+          <div className="text-xl font-extrabold text-[var(--warning)] font-mono">{formatCurrency(metrics.totalDue, organization.currency, locale)}</div>
         </div>
       </div>
 
       {/* Filters & Search */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-slate-900/60 p-4 rounded-2xl border border-slate-800">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-[var(--bg-surface)] p-4 rounded-[var(--radius-md)] border border-[var(--border)]">
         <div className="flex items-center gap-2 flex-wrap">
           <button
             onClick={() => setStatusFilter("all")}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-              statusFilter === "all" ? "bg-sky-600 text-white" : "bg-slate-800 text-slate-400 hover:text-white"
+            className={`px-3 py-1.5 rounded-[var(--radius-sm)] text-xs font-bold transition-colors cursor-pointer ${
+              statusFilter === "all" ? "bg-[var(--brand)] text-[var(--brand-on)]" : "bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             }`}
           >
             {isAr ? "الكل" : "All"} ({invoicesList.length})
           </button>
           <button
             onClick={() => setStatusFilter("paid")}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-              statusFilter === "paid" ? "bg-sky-600 text-white" : "bg-slate-800 text-slate-400 hover:text-white"
+            className={`px-3 py-1.5 rounded-[var(--radius-sm)] text-xs font-bold transition-colors cursor-pointer ${
+              statusFilter === "paid" ? "bg-[var(--brand)] text-[var(--brand-on)]" : "bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             }`}
           >
             {isAr ? "مسددة" : "Paid"} ({invoicesList.filter(i => i.status === "paid").length})
           </button>
           <button
             onClick={() => setStatusFilter("unpaid")}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-              statusFilter === "unpaid" ? "bg-sky-600 text-white" : "bg-slate-800 text-slate-400 hover:text-white"
+            className={`px-3 py-1.5 rounded-[var(--radius-sm)] text-xs font-bold transition-colors cursor-pointer ${
+              statusFilter === "unpaid" ? "bg-[var(--brand)] text-[var(--brand-on)]" : "bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             }`}
           >
             {isAr ? "غير مسددة (آجلة)" : "Unpaid"} ({invoicesList.filter(i => i.status === "unpaid").length})
           </button>
           <button
             onClick={() => setStatusFilter("partially_paid")}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-              statusFilter === "partially_paid" ? "bg-sky-600 text-white" : "bg-slate-800 text-slate-400 hover:text-white"
+            className={`px-3 py-1.5 rounded-[var(--radius-sm)] text-xs font-bold transition-colors cursor-pointer ${
+              statusFilter === "partially_paid" ? "bg-[var(--brand)] text-[var(--brand-on)]" : "bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             }`}
           >
             {isAr ? "مسددة جزئياً" : "Partially Paid"} ({invoicesList.filter(i => i.status === "partially_paid").length})
@@ -468,23 +468,23 @@ export default function PurchasesPage() {
         </div>
 
         <div className="relative min-w-[260px]">
-          <Search className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
+          <Search className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-secondary)]" />
           <input
             type="text"
             placeholder={isAr ? "بحث برقم الفاتورة أو اسم المورد..." : "Search invoice number or supplier..."}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-3 pr-9 py-2 bg-slate-800/80 border border-slate-700/80 rounded-xl text-xs text-white placeholder-slate-400 focus:outline-none focus:border-sky-500"
+            className="w-full pl-3 pr-9 py-2 bg-[var(--bg-subtle)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--brand)]"
           />
         </div>
       </div>
 
       {/* Invoices Table */}
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-sm">
+      <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-right border-collapse">
             <thead>
-              <tr className="bg-slate-800/80 text-slate-400 font-bold border-b border-slate-700">
+              <tr className="bg-[var(--bg-subtle)] text-[var(--text-secondary)] font-bold border-b border-[var(--border-strong)]">
                 <th className="p-3.5 rounded-r-lg">#</th>
                 <th className="p-3.5">{isAr ? "رقم الفاتورة" : "Invoice No"}</th>
                 <th className="p-3.5">{isAr ? "المورد" : "Supplier"}</th>
@@ -497,45 +497,45 @@ export default function PurchasesPage() {
                 <th className="p-3.5 rounded-l-lg text-center">{isAr ? "الإجراءات" : "Actions"}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/60">
+            <tbody className="divide-y divide-[var(--border)]">
               {filteredInvoices.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="p-12 text-center text-slate-500 font-bold">
+                  <td colSpan={10} className="p-12 text-center text-[var(--text-secondary)] font-bold">
                     {isAr ? "لا توجد فواتير مشتريات مسجلة." : "No purchase invoices found."}
                   </td>
                 </tr>
               ) : (
                 filteredInvoices.map((inv, idx) => (
-                  <tr key={inv.id} className="hover:bg-slate-800/40 transition-colors">
-                    <td className="p-3.5 text-slate-500 font-mono">{idx + 1}</td>
-                    <td className="p-3.5 font-bold text-white font-mono flex items-center gap-1.5">
-                      <ShoppingBag className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                  <tr key={inv.id} className="hover:bg-[var(--bg-subtle)] transition-colors">
+                    <td className="p-3.5 text-[var(--text-secondary)] font-mono">{idx + 1}</td>
+                    <td className="p-3.5 font-bold text-[var(--text-primary)] font-mono flex items-center gap-1.5">
+                      <ShoppingBag className="w-3.5 h-3.5 text-[var(--brand)] shrink-0" />
                       <span>{inv.invoiceNumber}</span>
                     </td>
-                    <td className="p-3.5 text-slate-200">
+                    <td className="p-3.5 text-[var(--text-primary)]">
                       <div className="font-bold">{inv.supplierName}</div>
                       {inv.supplierTaxNumber && (
-                        <div className="text-[10px] text-slate-500 font-mono">{inv.supplierTaxNumber}</div>
+                        <div className="text-[10px] text-[var(--text-secondary)] font-mono">{inv.supplierTaxNumber}</div>
                       )}
                     </td>
-                    <td className="p-3.5 text-slate-400 font-mono">{inv.supplierInvoiceRef || "—"}</td>
-                    <td className="p-3.5 text-slate-400 font-mono">{formatDate(inv.date, locale)}</td>
-                    <td className="p-3.5 text-center font-mono text-slate-300">
+                    <td className="p-3.5 text-[var(--text-secondary)] font-mono">{inv.supplierInvoiceRef || "—"}</td>
+                    <td className="p-3.5 text-[var(--text-secondary)] font-mono">{formatDate(inv.date, locale)}</td>
+                    <td className="p-3.5 text-center font-mono text-[var(--text-primary)]">
                       {formatCurrency(inv.subtotal - (inv.discountTotal || 0), organization.currency, locale)}
                     </td>
-                    <td className="p-3.5 text-center font-mono text-slate-400">
+                    <td className="p-3.5 text-center font-mono text-[var(--text-secondary)]">
                       {formatCurrency(inv.taxTotal, organization.currency, locale)}
                     </td>
-                    <td className="p-3.5 text-center font-mono font-bold text-sky-400">
+                    <td className="p-3.5 text-center font-mono font-bold text-[var(--brand)]">
                       {formatCurrency(inv.grandTotal, organization.currency, locale)}
                     </td>
                     <td className="p-3.5 text-center">
-                      <span className={`px-2.5 py-1 rounded-xl font-bold border text-[11px] ${
+                      <span className={`px-2.5 py-1 rounded-[var(--radius-sm)] font-bold border text-[11px] ${
                         inv.status === "paid"
-                          ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
+                          ? "bg-[var(--positive-subtle)] text-[var(--positive)] border-[var(--border-strong)]"
                           : inv.status === "partially_paid"
-                          ? "bg-amber-500/10 text-amber-400 border-amber-500/20"
-                          : "bg-rose-500/10 text-rose-400 border-rose-500/20"
+                          ? "bg-[var(--warning-subtle)] text-[var(--warning)] border-[var(--warning)]"
+                          : "bg-[var(--negative-subtle)] text-[var(--negative)] border-[var(--negative)]"
                       }`}>
                         {inv.status === "paid" ? (isAr ? "مسددة" : "Paid") : inv.status === "partially_paid" ? (isAr ? "جزئي" : "Partial") : (isAr ? "آجلة / غير مسددة" : "Unpaid")}
                       </span>
@@ -545,28 +545,28 @@ export default function PurchasesPage() {
                         <button
                           onClick={() => setSelectedInvoice(inv)}
                           title={isAr ? "معاينة الفاتورة" : "View Details"}
-                          className="p-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg transition-colors cursor-pointer"
+                          className="p-1.5 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] rounded-lg transition-colors cursor-pointer"
                         >
                           <Eye className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => setPrintInvoice(inv)}
                           title={isAr ? "طباعة الفاتورة" : "Print"}
-                          className="p-1.5 bg-slate-800 hover:bg-sky-950/60 text-sky-400 rounded-lg transition-colors cursor-pointer"
+                          className="p-1.5 bg-[var(--bg-subtle)] hover:bg-[var(--brand-subtle)] text-[var(--brand)] rounded-lg transition-colors cursor-pointer"
                         >
                           <Printer className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => handleOpenEditModal(inv)}
                           title={isAr ? "تعديل الفاتورة" : "Edit"}
-                          className="p-1.5 bg-slate-800 hover:bg-blue-950/60 text-blue-400 rounded-lg transition-colors cursor-pointer"
+                          className="p-1.5 bg-[var(--bg-subtle)] hover:bg-[var(--brand-subtle)] text-[var(--brand)] rounded-lg transition-colors cursor-pointer"
                         >
                           <Edit className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => setDeletingInvoice(inv)}
                           title={isAr ? "حذف الفاتورة" : "Delete"}
-                          className="p-1.5 bg-slate-800 hover:bg-rose-950/60 text-rose-400 rounded-lg transition-colors cursor-pointer"
+                          className="p-1.5 bg-[var(--bg-subtle)] hover:bg-[var(--negative-subtle)] text-[var(--negative)] rounded-lg transition-colors cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -593,7 +593,7 @@ export default function PurchasesPage() {
       >
         <form onSubmit={handleSubmitInvoice} className="space-y-4">
           {formError && (
-            <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-rose-400 text-xs font-bold flex items-center gap-2">
+            <div className="p-3 bg-[var(--negative-subtle)] border border-[var(--negative)] rounded-[var(--radius-sm)] text-[var(--negative)] text-xs font-bold flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{formError}</span>
             </div>
@@ -601,7 +601,7 @@ export default function PurchasesPage() {
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1.5">
+              <label className="block text-xs font-bold text-[var(--text-primary)] mb-1.5">
                 {isAr ? "المورد *" : "Supplier *"}
               </label>
               <SearchableSelect
@@ -617,7 +617,7 @@ export default function PurchasesPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1.5">
+              <label className="block text-xs font-bold text-[var(--text-primary)] mb-1.5">
                 {isAr ? "مستودع الاستلام *" : "Warehouse *"}
               </label>
               <SearchableSelect
@@ -633,7 +633,7 @@ export default function PurchasesPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1.5">
+              <label className="block text-xs font-bold text-[var(--text-primary)] mb-1.5">
                 {isAr ? "رقم فاتورة المورد (اختياري)" : "Supplier Invoice Ref"}
               </label>
               <input
@@ -641,14 +641,14 @@ export default function PurchasesPage() {
                 placeholder={isAr ? "مثال: INV-SUP-901" : "e.g. INV-SUP-901"}
                 value={supplierInvoiceRef}
                 onChange={(e) => setSupplierInvoiceRef(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-sky-500 font-mono"
+                className="w-full px-3 py-2 bg-[var(--bg-subtle)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)] font-mono"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1.5">
+              <label className="block text-xs font-bold text-[var(--text-primary)] mb-1.5">
                 {isAr ? "تاريخ الفاتورة" : "Invoice Date"}
               </label>
               <input
@@ -656,12 +656,12 @@ export default function PurchasesPage() {
                 required
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-sky-500 font-mono"
+                className="w-full px-3 py-2 bg-[var(--bg-subtle)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)] font-mono"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1.5">
+              <label className="block text-xs font-bold text-[var(--text-primary)] mb-1.5">
                 {isAr ? "تاريخ الاستحقاق" : "Due Date"}
               </label>
               <input
@@ -669,18 +669,18 @@ export default function PurchasesPage() {
                 required
                 value={dueDate}
                 onChange={(e) => setDueDate(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-sky-500 font-mono"
+                className="w-full px-3 py-2 bg-[var(--bg-subtle)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)] font-mono"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1.5">
+              <label className="block text-xs font-bold text-[var(--text-primary)] mb-1.5">
                 {isAr ? "حالة السداد" : "Payment Status"}
               </label>
               <select
                 value={status}
                 onChange={(e) => setStatus(e.target.value as any)}
-                className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-sky-500"
+                className="w-full px-3 py-2 bg-[var(--bg-subtle)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
               >
                 <option value="unpaid">{isAr ? "غير مسددة (آجلة)" : "Unpaid"}</option>
                 <option value="paid">{isAr ? "مسددة بالكامل (نقداً)" : "Paid in Full"}</option>
@@ -692,29 +692,29 @@ export default function PurchasesPage() {
           {/* Line Items */}
           <div className="space-y-3 pt-2">
             <div className="flex items-center justify-between">
-              <h3 className="text-xs font-bold text-slate-200 flex items-center gap-2">
-                <ShoppingBag className="w-4 h-4 text-sky-400" />
+              <h3 className="text-xs font-bold text-[var(--text-primary)] flex items-center gap-2">
+                <ShoppingBag className="w-4 h-4 text-[var(--brand)]" />
                 <span>{isAr ? "أصناف وبنود التوريد" : "Purchase Items"}</span>
               </h3>
               <button
                 type="button"
                 onClick={handleAddItem}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-sky-600/20 text-sky-400 hover:bg-sky-600/30 rounded-xl text-xs font-bold transition-colors cursor-pointer"
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-[var(--brand-subtle)] text-[var(--brand)] hover:bg-[var(--brand-hover)] rounded-[var(--radius-sm)] text-xs font-bold transition-colors cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>{isAr ? "إضافة صنف" : "Add Item"}</span>
               </button>
             </div>
 
-            <div className="border border-slate-800 rounded-2xl overflow-visible bg-slate-950/60">
+            <div className="border border-[var(--border)] rounded-[var(--radius-md)] overflow-visible bg-[var(--bg-subtle)]">
               {items.length === 0 ? (
-                <div className="p-6 text-center text-slate-500 text-xs font-bold">
+                <div className="p-6 text-center text-[var(--text-secondary)] text-xs font-bold">
                   {isAr ? "لم يتم إضافة أصناف بعد. اضغط على 'إضافة صنف' لإدراج صنف في الفاتورة." : "No items added yet."}
                 </div>
               ) : (
                 <table className="w-full text-xs text-right">
                   <thead>
-                    <tr className="bg-slate-800 text-slate-300 font-bold border-b border-slate-700">
+                    <tr className="bg-[var(--bg-subtle)] text-[var(--text-primary)] font-bold border-b border-[var(--border-strong)]">
                       <th className="p-3 w-[44%] min-w-[300px]">{isAr ? "الصنف (ابحث بالاسم أو الكود)" : "Product"}</th>
                       <th className="p-3 text-center w-24">{isAr ? "الكمية" : "Qty"}</th>
                       <th className="p-3 text-center w-32">{isAr ? "سعر الشراء" : "Unit Cost"}</th>
@@ -723,9 +723,9 @@ export default function PurchasesPage() {
                       <th className="p-3 text-center w-12"></th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-800">
+                  <tbody className="divide-y divide-[var(--border)]">
                     {items.map((item, idx) => (
-                      <tr key={idx} className="hover:bg-slate-900/60">
+                      <tr key={idx} className="hover:bg-[var(--bg-subtle)]">
                         <td className="p-2.5">
                           <SearchableSelect
                             options={productOptions}
@@ -746,7 +746,7 @@ export default function PurchasesPage() {
                             placeholder={isAr ? "الكمية" : "Qty"}
                             value={item.quantity}
                             onChange={(e) => handleUpdateItem(idx, "quantity", e.target.value)}
-                            className="w-full px-2.5 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white font-mono text-center focus:outline-none focus:border-sky-500"
+                            className="w-full px-2.5 py-2 bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] text-xs text-[var(--text-primary)] font-mono text-center focus:outline-none focus:border-[var(--brand)]"
                           />
                         </td>
 
@@ -758,7 +758,7 @@ export default function PurchasesPage() {
                             placeholder={isAr ? "سعر الشراء" : "Cost"}
                             value={item.unitCost}
                             onChange={(e) => handleUpdateItem(idx, "unitCost", e.target.value)}
-                            className="w-full px-2.5 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white font-mono text-center focus:outline-none focus:border-sky-500"
+                            className="w-full px-2.5 py-2 bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] text-xs text-[var(--text-primary)] font-mono text-center focus:outline-none focus:border-[var(--brand)]"
                           />
                         </td>
 
@@ -766,7 +766,7 @@ export default function PurchasesPage() {
                           <select
                             value={item.taxRate}
                             onChange={(e) => handleUpdateItem(idx, "taxRate", Number(e.target.value))}
-                            className="w-full px-2.5 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white font-mono focus:outline-none focus:border-sky-500"
+                            className="w-full px-2.5 py-2 bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] text-xs text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--brand)]"
                           >
                             <option value={0}>{isAr ? "0% بدون ضريبة" : "0% No Tax"}</option>
                             <option value={14}>14% (مصر)</option>
@@ -775,7 +775,7 @@ export default function PurchasesPage() {
                           </select>
                         </td>
 
-                        <td className="p-2.5 text-center font-mono font-bold text-sky-400 text-xs whitespace-nowrap">
+                        <td className="p-2.5 text-center font-mono font-bold text-[var(--brand)] text-xs whitespace-nowrap">
                           {formatCurrency(item.total, organization.currency, locale)}
                         </td>
 
@@ -783,7 +783,7 @@ export default function PurchasesPage() {
                           <button
                             type="button"
                             onClick={() => handleRemoveItem(idx)}
-                            className="p-1.5 text-rose-400 hover:bg-rose-950/40 rounded-lg transition-colors cursor-pointer"
+                            className="p-1.5 text-[var(--negative)] hover:bg-[var(--negative-subtle)] rounded-lg transition-colors cursor-pointer"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -797,19 +797,19 @@ export default function PurchasesPage() {
           </div>
 
           {/* Discount & Breakdown */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-slate-950/40 p-4 rounded-2xl border border-slate-800">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-[var(--bg-subtle)] p-4 rounded-[var(--radius-md)] border border-[var(--border)]">
             <div className="space-y-3">
               <div className="flex items-center gap-3">
                 <div className="flex-1">
-                  <label className="block text-xs font-bold text-slate-300 mb-1">
+                  <label className="block text-xs font-bold text-[var(--text-primary)] mb-1">
                     {isAr ? "نوع الخصم المكتسب" : "Discount Type"}
                   </label>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => setDiscountType("percentage")}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                        discountType === "percentage" ? "bg-sky-600 text-white" : "bg-slate-800 text-slate-400"
+                      className={`px-3 py-1.5 rounded-[var(--radius-sm)] text-xs font-bold transition-all cursor-pointer ${
+                        discountType === "percentage" ? "bg-[var(--brand)] text-[var(--brand-on)]" : "bg-[var(--bg-subtle)] text-[var(--text-secondary)]"
                       }`}
                     >
                       % نسبة
@@ -817,8 +817,8 @@ export default function PurchasesPage() {
                     <button
                       type="button"
                       onClick={() => setDiscountType("fixed")}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                        discountType === "fixed" ? "bg-sky-600 text-white" : "bg-slate-800 text-slate-400"
+                      className={`px-3 py-1.5 rounded-[var(--radius-sm)] text-xs font-bold transition-all cursor-pointer ${
+                        discountType === "fixed" ? "bg-[var(--brand)] text-[var(--brand-on)]" : "bg-[var(--bg-subtle)] text-[var(--text-secondary)]"
                       }`}
                     >
                       مبلغ ثابت
@@ -827,7 +827,7 @@ export default function PurchasesPage() {
                 </div>
 
                 <div className="w-32">
-                  <label className="block text-xs font-bold text-slate-300 mb-1">
+                  <label className="block text-xs font-bold text-[var(--text-primary)] mb-1">
                     {isAr ? "قيمة الخصم" : "Discount"}
                   </label>
                   <input
@@ -836,13 +836,13 @@ export default function PurchasesPage() {
                     step="any"
                     value={discountValue}
                     onChange={(e) => setDiscountValue(parseFloat(e.target.value) || 0)}
-                    className="w-full px-3 py-1.5 bg-slate-800 border border-slate-700 rounded-xl text-xs text-white font-mono text-center focus:outline-none focus:border-sky-500"
+                    className="w-full px-3 py-1.5 bg-[var(--bg-subtle)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] text-xs text-[var(--text-primary)] font-mono text-center focus:outline-none focus:border-[var(--brand)]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-300 mb-1">
+                <label className="block text-xs font-bold text-[var(--text-primary)] mb-1">
                   {isAr ? "ملاحظات الفاتورة" : "Notes"}
                 </label>
                 <input
@@ -850,29 +850,29 @@ export default function PurchasesPage() {
                   placeholder={isAr ? "تفاصيل إضافية عن التوريد..." : "Remarks..."}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  className="w-full px-3 py-1.5 bg-slate-800 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-sky-500"
+                  className="w-full px-3 py-1.5 bg-[var(--bg-subtle)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
                 />
               </div>
             </div>
 
-            <div className="space-y-2 text-xs divide-y divide-slate-800/80">
-              <div className="flex justify-between py-1 text-slate-400">
+            <div className="space-y-2 text-xs divide-y divide-[var(--border)]">
+              <div className="flex justify-between py-1 text-[var(--text-secondary)]">
                 <span>{isAr ? "إجمالي البنود:" : "Items Subtotal:"}</span>
-                <span className="font-mono text-white">{formatCurrency(itemsSubtotal, organization.currency, locale)}</span>
+                <span className="font-mono text-[var(--text-primary)]">{formatCurrency(itemsSubtotal, organization.currency, locale)}</span>
               </div>
-              <div className="flex justify-between py-1 text-rose-400">
+              <div className="flex justify-between py-1 text-[var(--negative)]">
                 <span>{isAr ? "قيمة الخصم المكتسب:" : "Discount Amount:"}</span>
                 <span className="font-mono">-{formatCurrency(calculatedDiscountTotal, organization.currency, locale)}</span>
               </div>
-              <div className="flex justify-between py-1 text-slate-400">
+              <div className="flex justify-between py-1 text-[var(--text-secondary)]">
                 <span>
                   {isAr
                     ? `ضريبة القيمة المضافة (${calculatedTaxTotal <= 0 ? 0 : (items[0]?.taxRate ?? organization.defaultVatRate)}%):`
                     : `VAT (${calculatedTaxTotal <= 0 ? 0 : (items[0]?.taxRate ?? organization.defaultVatRate)}%):`}
                 </span>
-                <span className="font-mono text-white">+{formatCurrency(calculatedTaxTotal, organization.currency, locale)}</span>
+                <span className="font-mono text-[var(--text-primary)]">+{formatCurrency(calculatedTaxTotal, organization.currency, locale)}</span>
               </div>
-              <div className="flex justify-between py-2 font-bold text-sm text-sky-400">
+              <div className="flex justify-between py-2 font-bold text-sm text-[var(--brand)]">
                 <span>{isAr ? "الصافي الإجمالي المستحق:" : "Grand Total:"}</span>
                 <span className="font-mono">{formatCurrency(grandTotal, organization.currency, locale)}</span>
               </div>
@@ -885,14 +885,14 @@ export default function PurchasesPage() {
               type="button"
               disabled={isSubmitting}
               onClick={() => setIsAddModalOpen(false)}
-              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-bold transition-colors cursor-pointer"
+              className="px-4 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] rounded-[var(--radius-sm)] text-xs font-bold transition-colors cursor-pointer"
             >
               {isAr ? "إلغاء" : "Cancel"}
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="flex items-center gap-2 px-6 py-2 bg-gradient-to-r from-sky-600 to-blue-500 hover:opacity-95 text-white rounded-xl text-xs font-bold shadow-lg shadow-sky-950/60 transition-all cursor-pointer"
+              className="flex items-center gap-2 px-6 py-2 bg-[var(--brand)] hover:opacity-95 text-[var(--brand-on)] rounded-[var(--radius-sm)] text-xs font-bold transition-all cursor-pointer"
             >
               {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
               <span>{editingInvoice ? (isAr ? "تحديث الفاتورة" : "Update Invoice") : (isAr ? "تسجيل وتوريد الفاتورة" : "Register Invoice")}</span>
@@ -909,7 +909,7 @@ export default function PurchasesPage() {
         size="md"
       >
         <div className="space-y-4">
-          <div className="flex items-center gap-3 p-4 bg-rose-500/10 border border-rose-500/20 rounded-2xl text-rose-400">
+          <div className="flex items-center gap-3 p-4 bg-[var(--negative-subtle)] border border-[var(--negative)] rounded-[var(--radius-md)] text-[var(--negative)]">
             <AlertTriangle className="w-8 h-8 shrink-0" />
             <div className="text-xs">
               <p className="font-bold text-sm mb-0.5">{isAr ? "تحذير: حذف فاتورة مشتريات" : "Warning: Irreversible action"}</p>
@@ -922,7 +922,7 @@ export default function PurchasesPage() {
               type="button"
               disabled={isSubmitting}
               onClick={() => setDeletingInvoice(null)}
-              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-bold transition-colors cursor-pointer"
+              className="px-4 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] rounded-[var(--radius-sm)] text-xs font-bold transition-colors cursor-pointer"
             >
               {isAr ? "تراجع" : "Cancel"}
             </button>
@@ -930,7 +930,7 @@ export default function PurchasesPage() {
               type="button"
               disabled={isSubmitting}
               onClick={handleConfirmDelete}
-              className="flex items-center gap-2 px-5 py-2 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-rose-950/60 transition-all cursor-pointer"
+              className="flex items-center gap-2 px-5 py-2 bg-[var(--negative)] hover:opacity-90 text-[var(--brand-on)] rounded-[var(--radius-sm)] text-xs font-bold transition-all cursor-pointer"
             >
               {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
               <span>{isAr ? "نعم، حذف الفاتورة" : "Yes, Delete"}</span>

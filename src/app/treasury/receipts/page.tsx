@@ -264,16 +264,16 @@ export default function CashReceiptsPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-slate-900/60 p-5 rounded-2xl border border-slate-800">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-[var(--bg-surface)] p-5 rounded-[var(--radius-md)] border border-[var(--border)]">
         <div className="flex items-center gap-3">
-          <div className="p-3 bg-emerald-500/10 text-emerald-400 rounded-xl border border-emerald-500/20">
+          <div className="p-3 bg-[var(--positive-subtle)] text-[var(--positive)] rounded-[var(--radius-sm)] border border-[var(--border-strong)]">
             <ArrowDownLeft className="w-6 h-6" />
           </div>
           <div>
-            <h1 className="text-xl font-bold text-white tracking-tight">
+            <h1 className="text-xl font-bold text-[var(--text-primary)] tracking-tight">
               {isAr ? "سندات القبض النقدي" : "Cash Receipt Vouchers"}
             </h1>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <p className="text-xs text-[var(--text-secondary)] mt-0.5">
               {isAr ? "تسجيل وقيد المقبوضات النقدية مع التوجيه المحاسبي ومراكز التكلفة والطباعة" : "Record and post cash inflows with automatic GL journaling and cost center allocation"}
             </p>
           </div>
@@ -282,7 +282,7 @@ export default function CashReceiptsPage() {
         {canManage && (
           <button
             onClick={handleOpenCreateModal}
-            className="flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-sm font-medium shadow-lg shadow-emerald-900/30 transition-all"
+            className="flex items-center gap-2 px-4 py-2.5 bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-[var(--brand-on)] rounded-[var(--radius-sm)] text-sm font-medium transition-all"
           >
             <Plus className="w-4 h-4" />
             <span>{isAr ? "إنشاء سند قبض جديد" : "New Cash Receipt"}</span>
@@ -292,60 +292,60 @@ export default function CashReceiptsPage() {
 
       {/* Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-slate-900/80 p-4 rounded-xl border border-slate-800 flex items-center justify-between">
+        <div className="bg-[var(--bg-surface)] p-4 rounded-[var(--radius-sm)] border border-[var(--border)] flex items-center justify-between">
           <div>
-            <span className="text-xs text-slate-400 block">{isAr ? "إجمالي المقبوضات المعروضة" : "Total Receipts Amount"}</span>
-            <div className="text-xl font-bold font-mono text-emerald-400 mt-1">
+            <span className="text-xs text-[var(--text-secondary)] block">{isAr ? "إجمالي المقبوضات المعروضة" : "Total Receipts Amount"}</span>
+            <div className="text-xl font-bold font-mono text-[var(--positive)] mt-1">
               {formatCurrency(totalReceiptsAmount, organization.currency, locale)}
             </div>
           </div>
-          <div className="p-2.5 bg-emerald-500/10 text-emerald-400 rounded-lg">
+          <div className="p-2.5 bg-[var(--positive-subtle)] text-[var(--positive)] rounded-lg">
             <ArrowDownLeft className="w-5 h-5" />
           </div>
         </div>
 
-        <div className="bg-slate-900/80 p-4 rounded-xl border border-slate-800 flex items-center justify-between">
+        <div className="bg-[var(--bg-surface)] p-4 rounded-[var(--radius-sm)] border border-[var(--border)] flex items-center justify-between">
           <div>
-            <span className="text-xs text-slate-400 block">{isAr ? "عدد السندات المسجلة" : "Vouchers Count"}</span>
-            <div className="text-xl font-bold font-mono text-white mt-1">
+            <span className="text-xs text-[var(--text-secondary)] block">{isAr ? "عدد السندات المسجلة" : "Vouchers Count"}</span>
+            <div className="text-xl font-bold font-mono text-[var(--text-primary)] mt-1">
               {filteredReceipts.length}
             </div>
           </div>
-          <div className="p-2.5 bg-slate-800 text-slate-400 rounded-lg">
+          <div className="p-2.5 bg-[var(--bg-subtle)] text-[var(--text-secondary)] rounded-lg">
             <FileText className="w-5 h-5" />
           </div>
         </div>
 
-        <div className="bg-slate-900/80 p-4 rounded-xl border border-slate-800 flex items-center justify-between">
+        <div className="bg-[var(--bg-surface)] p-4 rounded-[var(--radius-sm)] border border-[var(--border)] flex items-center justify-between">
           <div>
-            <span className="text-xs text-slate-400 block">{isAr ? "الخزائن النشطة" : "Active Treasuries"}</span>
-            <div className="text-xl font-bold font-mono text-white mt-1">
+            <span className="text-xs text-[var(--text-secondary)] block">{isAr ? "الخزائن النشطة" : "Active Treasuries"}</span>
+            <div className="text-xl font-bold font-mono text-[var(--text-primary)] mt-1">
               {treasuryAccounts.length}
             </div>
           </div>
-          <div className="p-2.5 bg-blue-500/10 text-blue-400 rounded-lg">
+          <div className="p-2.5 bg-[var(--brand-subtle)] text-[var(--brand)] rounded-lg">
             <Wallet className="w-5 h-5" />
           </div>
         </div>
       </div>
 
       {/* Filters Bar */}
-      <div className="bg-slate-900/80 p-4 rounded-xl border border-slate-800 flex flex-wrap items-center gap-3">
+      <div className="bg-[var(--bg-surface)] p-4 rounded-[var(--radius-sm)] border border-[var(--border)] flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-[220px]">
-          <Search className="w-4 h-4 absolute right-3 top-3 text-slate-500" />
+          <Search className="w-4 h-4 absolute right-3 top-3 text-[var(--text-secondary)]" />
           <input
             type="text"
             placeholder={isAr ? "بحث برقم السند، المستلم منه، أو البيان..." : "Search by voucher #, payer, notes..."}
             value={searchTerm}
             onChange={e => setSearchTerm(e.target.value)}
-            className="w-full bg-slate-950 border border-slate-800 rounded-lg pr-9 pl-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+            className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-lg pr-9 pl-3 py-2 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--brand)]"
           />
         </div>
 
         <select
           value={selectedTreasuryFilter}
           onChange={e => setSelectedTreasuryFilter(e.target.value)}
-          className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-emerald-500"
+          className="bg-[var(--bg-subtle)] border border-[var(--border)] rounded-lg px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
         >
           <option value="all">{isAr ? "جميع الخزائن" : "All Treasuries"}</option>
           {treasuryAccounts.map(t => (
@@ -359,13 +359,13 @@ export default function CashReceiptsPage() {
           type="date"
           value={startDate}
           onChange={e => setStartDate(e.target.value)}
-          className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-emerald-500"
+          className="bg-[var(--bg-subtle)] border border-[var(--border)] rounded-lg px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
         />
         <input
           type="date"
           value={endDate}
           onChange={e => setEndDate(e.target.value)}
-          className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-emerald-500"
+          className="bg-[var(--bg-subtle)] border border-[var(--border)] rounded-lg px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
         />
 
         {(searchTerm || selectedTreasuryFilter !== "all" || startDate || endDate) && (
@@ -376,7 +376,7 @@ export default function CashReceiptsPage() {
               setStartDate("");
               setEndDate("");
             }}
-            className="text-xs text-slate-400 hover:text-white px-2 py-1 bg-slate-800 rounded-lg"
+            className="text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] px-2 py-1 bg-[var(--bg-subtle)] rounded-lg"
           >
             {isAr ? "إعادة ضبط" : "Reset"}
           </button>
@@ -384,14 +384,14 @@ export default function CashReceiptsPage() {
       </div>
 
       {/* Receipts Table */}
-      <div className="bg-slate-900/80 rounded-2xl border border-slate-800 overflow-hidden">
+      <div className="bg-[var(--bg-surface)] rounded-[var(--radius-md)] border border-[var(--border)] overflow-hidden">
         {isLoadingData ? (
           <div className="p-6">
             <TableSkeleton rows={5} columns={7} />
           </div>
         ) : filteredReceipts.length === 0 ? (
-          <div className="p-12 text-center text-slate-500 space-y-3">
-            <ArrowDownLeft className="w-10 h-10 mx-auto text-slate-600" />
+          <div className="p-12 text-center text-[var(--text-secondary)] space-y-3">
+            <ArrowDownLeft className="w-10 h-10 mx-auto text-[var(--text-secondary)]" />
             <p className="text-sm font-medium">
               {isAr ? "لا توجد سندات قبض مسجلة مطابقة للبحث" : "No cash receipt vouchers found"}
             </p>
@@ -399,7 +399,7 @@ export default function CashReceiptsPage() {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-right text-xs">
-              <thead className="bg-slate-950/80 text-slate-400 border-b border-slate-800 font-semibold">
+              <thead className="bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-b border-[var(--border)] font-semibold">
                 <tr>
                   <th className="p-3.5">{isAr ? "رقم السند" : "Voucher #"}</th>
                   <th className="p-3.5">{isAr ? "التاريخ" : "Date"}</th>
@@ -411,41 +411,41 @@ export default function CashReceiptsPage() {
                   <th className="p-3.5 text-center">{isAr ? "الإجراءات" : "Actions"}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60">
+              <tbody className="divide-y divide-[var(--border)]">
                 {filteredReceipts.map(rcp => {
                   const tr = treasuryAccounts.find(t => t.id === rcp.treasuryAccountId);
                   const acc = accounts.find(a => a.id === rcp.creditAccountId);
                   const cc = costCenters.find(c => c.id === rcp.costCenterId);
 
                   return (
-                    <tr key={rcp.id} className="hover:bg-slate-800/40 transition-colors">
-                      <td className="p-3.5 font-mono font-bold text-white">
+                    <tr key={rcp.id} className="hover:bg-[var(--bg-subtle)] transition-colors">
+                      <td className="p-3.5 font-mono font-bold text-[var(--text-primary)]">
                         {rcp.receiptNumber}
                       </td>
-                      <td className="p-3.5 text-slate-300">
+                      <td className="p-3.5 text-[var(--text-primary)]">
                         {formatDate(rcp.date, locale)}
                       </td>
-                      <td className="p-3.5 font-medium text-slate-200">
+                      <td className="p-3.5 font-medium text-[var(--text-primary)]">
                         {rcp.receivedFrom}
                       </td>
-                      <td className="p-3.5 text-slate-300">
-                        <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700/50">
+                      <td className="p-3.5 text-[var(--text-primary)]">
+                        <span className="px-2 py-0.5 rounded bg-[var(--bg-subtle)] text-[var(--text-primary)] border border-[var(--border-strong)]">
                           {isAr ? tr?.nameAr : tr?.nameEn || "---"}
                         </span>
                       </td>
-                      <td className="p-3.5 text-slate-300">
+                      <td className="p-3.5 text-[var(--text-primary)]">
                         {isAr ? acc?.nameAr : acc?.nameEn || (isAr ? "حساب العملاء (1102001)" : "AR Account")}
                       </td>
                       <td className="p-3.5">
                         {cc ? (
-                          <span className="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[11px]">
+                          <span className="px-2 py-0.5 rounded bg-[var(--positive-subtle)] text-[var(--positive)] border border-[var(--border-strong)] text-[11px]">
                             {isAr ? cc.nameAr : cc.nameEn}
                           </span>
                         ) : (
-                          <span className="text-slate-600">---</span>
+                          <span className="text-[var(--text-secondary)]">---</span>
                         )}
                       </td>
-                      <td className="p-3.5 text-left font-mono font-bold text-emerald-400 text-sm">
+                      <td className="p-3.5 text-left font-mono font-bold text-[var(--positive)] text-sm">
                         {formatCurrency(rcp.amount, rcp.currency || organization.currency, locale)}
                       </td>
                       <td className="p-3.5">
@@ -453,7 +453,7 @@ export default function CashReceiptsPage() {
                           <button
                             onClick={() => handlePrint(rcp)}
                             title={isAr ? "طباعة السند" : "Print Voucher"}
-                            className="p-1.5 text-slate-400 hover:text-emerald-400 hover:bg-slate-800 rounded-lg transition-colors"
+                            className="p-1.5 text-[var(--text-secondary)] hover:text-[var(--positive)] hover:bg-[var(--bg-subtle)] rounded-lg transition-colors"
                           >
                             <Printer className="w-4 h-4" />
                           </button>
@@ -462,14 +462,14 @@ export default function CashReceiptsPage() {
                               <button
                                 onClick={() => handleOpenEditModal(rcp)}
                                 title={isAr ? "تعديل السند" : "Edit Voucher"}
-                                className="p-1.5 text-slate-400 hover:text-blue-400 hover:bg-slate-800 rounded-lg transition-colors"
+                                className="p-1.5 text-[var(--text-secondary)] hover:text-[var(--brand)] hover:bg-[var(--bg-subtle)] rounded-lg transition-colors"
                               >
                                 <Edit2 className="w-4 h-4" />
                               </button>
                               <button
                                 onClick={() => handleDelete(rcp.id)}
                                 title={isAr ? "حذف السند" : "Delete Voucher"}
-                                className="p-1.5 text-slate-400 hover:text-rose-400 hover:bg-slate-800 rounded-lg transition-colors"
+                                className="p-1.5 text-[var(--text-secondary)] hover:text-[var(--negative)] hover:bg-[var(--bg-subtle)] rounded-lg transition-colors"
                               >
                                 <Trash2 className="w-4 h-4" />
                               </button>
@@ -495,29 +495,29 @@ export default function CashReceiptsPage() {
       >
         <form onSubmit={handleSubmit} className="space-y-4 text-xs">
           {formError && (
-            <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 rounded-lg">
+            <div className="p-3 bg-[var(--negative-subtle)] border border-[var(--negative)] text-[var(--negative)] rounded-lg">
               {formError}
             </div>
           )}
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-slate-400 mb-1">{isAr ? "رقم السند:" : "Voucher #:"}</label>
+              <label className="block text-[var(--text-secondary)] mb-1">{isAr ? "رقم السند:" : "Voucher #:"}</label>
               <input
                 type="text"
                 value={formData.receiptNumber}
                 onChange={e => setFormData({ ...formData, receiptNumber: e.target.value })}
-                className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white font-mono focus:outline-none focus:border-emerald-500"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-lg px-3 py-2 text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--brand)]"
                 required
               />
             </div>
             <div>
-              <label className="block text-slate-400 mb-1">{isAr ? "التاريخ:" : "Date:"}</label>
+              <label className="block text-[var(--text-secondary)] mb-1">{isAr ? "التاريخ:" : "Date:"}</label>
               <input
                 type="date"
                 value={formData.date}
                 onChange={e => setFormData({ ...formData, date: e.target.value })}
-                className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-emerald-500"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-lg px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
                 required
               />
             </div>
@@ -525,7 +525,7 @@ export default function CashReceiptsPage() {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-slate-400 mb-1">{isAr ? "الخزينة المستلمة:" : "Target Treasury:"}</label>
+              <label className="block text-[var(--text-secondary)] mb-1">{isAr ? "الخزينة المستلمة:" : "Target Treasury:"}</label>
               <SearchableSelect
                 options={treasuryOptions}
                 value={formData.treasuryAccountId}
@@ -538,14 +538,14 @@ export default function CashReceiptsPage() {
               />
             </div>
             <div>
-              <label className="block text-slate-400 mb-1">{isAr ? "المبلغ المقبوض:" : "Amount:"}</label>
+              <label className="block text-[var(--text-secondary)] mb-1">{isAr ? "المبلغ المقبوض:" : "Amount:"}</label>
               <input
                 type="number"
                 step="0.01"
                 min="0.01"
                 value={formData.amount || ""}
                 onChange={e => setFormData({ ...formData, amount: parseFloat(e.target.value) || 0 })}
-                className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white font-mono font-bold text-sm focus:outline-none focus:border-emerald-500"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-lg px-3 py-2 text-[var(--text-primary)] font-mono font-bold text-sm focus:outline-none focus:border-[var(--brand)]"
                 placeholder="0.00"
                 required
               />
@@ -553,10 +553,10 @@ export default function CashReceiptsPage() {
           </div>
 
           {/* Requirement 11: Party & Account Type Selector */}
-          <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-3">
+          <div className="bg-[var(--bg-subtle)] p-3 rounded-[var(--radius-sm)] border border-[var(--border)] space-y-3">
             <div className="flex items-center justify-between">
-              <label className="text-slate-300 font-semibold">{isAr ? "نوع الطرف المسدد / الحساب الدائن:" : "Payer Type / Account:"}</label>
-              <div className="flex rounded-lg bg-slate-900 p-0.5 border border-slate-800 text-[11px]">
+              <label className="text-[var(--text-primary)] font-semibold">{isAr ? "نوع الطرف المسدد / الحساب الدائن:" : "Payer Type / Account:"}</label>
+              <div className="flex rounded-lg bg-[var(--bg-surface)] p-0.5 border border-[var(--border)] text-[11px]">
                 <button
                   type="button"
                   onClick={() => {
@@ -564,7 +564,7 @@ export default function CashReceiptsPage() {
                     const arAcc = accounts.find(a => a.code === "1102001" || a.code === "1120")?.id || accounts[0]?.id || "";
                     setFormData(prev => ({ ...prev, creditAccountId: arAcc }));
                   }}
-                  className={`px-2.5 py-1 rounded-md transition-all font-medium ${partyType === "customer" ? "bg-emerald-600 text-white shadow" : "text-slate-400 hover:text-white"}`}
+                  className={`px-2.5 py-1 rounded-md transition-all font-medium ${partyType === "customer" ? "bg-[var(--brand)] text-[var(--brand-on)] shadow" : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"}`}
                 >
                   {isAr ? "عميل" : "Customer"}
                 </button>
@@ -575,7 +575,7 @@ export default function CashReceiptsPage() {
                     const apAcc = accounts.find(a => a.code === "2101001" || a.code === "2110")?.id || accounts[0]?.id || "";
                     setFormData(prev => ({ ...prev, customerId: "", creditAccountId: apAcc }));
                   }}
-                  className={`px-2.5 py-1 rounded-md transition-all font-medium ${partyType === "supplier" ? "bg-emerald-600 text-white shadow" : "text-slate-400 hover:text-white"}`}
+                  className={`px-2.5 py-1 rounded-md transition-all font-medium ${partyType === "supplier" ? "bg-[var(--brand)] text-[var(--brand-on)] shadow" : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"}`}
                 >
                   {isAr ? "مورد (مستردات)" : "Supplier"}
                 </button>
@@ -585,7 +585,7 @@ export default function CashReceiptsPage() {
                     setPartyType("account");
                     setFormData(prev => ({ ...prev, customerId: "" }));
                   }}
-                  className={`px-2.5 py-1 rounded-md transition-all font-medium ${partyType === "account" ? "bg-emerald-600 text-white shadow" : "text-slate-400 hover:text-white"}`}
+                  className={`px-2.5 py-1 rounded-md transition-all font-medium ${partyType === "account" ? "bg-[var(--brand)] text-[var(--brand-on)] shadow" : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"}`}
                 >
                   {isAr ? "شجرة الحسابات العامة" : "All COA"}
                 </button>
@@ -595,7 +595,7 @@ export default function CashReceiptsPage() {
             <div className="grid grid-cols-2 gap-3">
               {partyType === "customer" && (
                 <div>
-                  <label className="block text-slate-400 mb-1">{isAr ? "اختيار العميل من الدليل:" : "Select Customer:"}</label>
+                  <label className="block text-[var(--text-secondary)] mb-1">{isAr ? "اختيار العميل من الدليل:" : "Select Customer:"}</label>
                   <SearchableSelect
                     options={customerOptions}
                     value={formData.customerId}
@@ -617,7 +617,7 @@ export default function CashReceiptsPage() {
 
               {partyType === "supplier" && (
                 <div>
-                  <label className="block text-slate-400 mb-1">{isAr ? "اختيار المورد (مستردات نقدية):" : "Select Supplier:"}</label>
+                  <label className="block text-[var(--text-secondary)] mb-1">{isAr ? "اختيار المورد (مستردات نقدية):" : "Select Supplier:"}</label>
                   <SearchableSelect
                     options={supplierOptions}
                     value={formData.customerId}
@@ -638,13 +638,13 @@ export default function CashReceiptsPage() {
               )}
 
               <div className={partyType === "account" ? "col-span-2" : ""}>
-                <label className="block text-slate-400 mb-1">{isAr ? "المستلم منه (الاسم / الجهة المستلم منها):" : "Received From (Party Name):"}</label>
+                <label className="block text-[var(--text-secondary)] mb-1">{isAr ? "المستلم منه (الاسم / الجهة المستلم منها):" : "Received From (Party Name):"}</label>
                 <input
                   type="text"
                   value={formData.receivedFrom}
                   onChange={e => setFormData({ ...formData, receivedFrom: e.target.value })}
                   placeholder={isAr ? "اسم العميل أو الجهة المستلم منها النقدية..." : "Payer name..."}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-emerald-500"
+                  className="w-full bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-lg px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
                   required
                 />
               </div>
@@ -652,9 +652,9 @@ export default function CashReceiptsPage() {
           </div>
 
           {/* Full Chart of Accounts Selection with Search & Type Filter */}
-          <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-2">
+          <div className="bg-[var(--bg-subtle)] p-3 rounded-[var(--radius-sm)] border border-[var(--border)] space-y-2">
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
-              <label className="text-slate-300 font-semibold">{isAr ? "الحساب الدائن (المقابل في كامل دليل الحسابات):" : "Credit Account (Full COA):"}</label>
+              <label className="text-[var(--text-primary)] font-semibold">{isAr ? "الحساب الدائن (المقابل في كامل دليل الحسابات):" : "Credit Account (Full COA):"}</label>
               
               {/* Account Type Tabs */}
               <div className="flex flex-wrap gap-1 text-[10px]">
@@ -670,7 +670,7 @@ export default function CashReceiptsPage() {
                     key={tab.id}
                     type="button"
                     onClick={() => setAccTypeFilter(tab.id)}
-                    className={`px-2 py-0.5 rounded transition-all ${accTypeFilter === tab.id ? "bg-emerald-600 text-white font-bold" : "bg-slate-900 text-slate-400 hover:text-white"}`}
+                    className={`px-2 py-0.5 rounded transition-all ${accTypeFilter === tab.id ? "bg-[var(--brand)] text-[var(--brand-on)] font-bold" : "bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"}`}
                   >
                     {tab.name}
                   </button>
@@ -679,13 +679,13 @@ export default function CashReceiptsPage() {
             </div>
 
             <div className="relative">
-              <Search className="w-3.5 h-3.5 absolute right-2.5 top-2.5 text-slate-500" />
+              <Search className="w-3.5 h-3.5 absolute right-2.5 top-2.5 text-[var(--text-secondary)]" />
               <input
                 type="text"
                 value={accSearchQuery}
                 onChange={e => setAccSearchQuery(e.target.value)}
                 placeholder={isAr ? "بحث بالاسم أو الكود في شجرة الحسابات..." : "Search accounts by code or name..."}
-                className="w-full bg-slate-900 border border-slate-700 rounded-lg pr-8 pl-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                className="w-full bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-lg pr-8 pl-3 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--brand)]"
               />
             </div>
 
@@ -703,7 +703,7 @@ export default function CashReceiptsPage() {
 
           <div className="grid grid-cols-1 gap-3">
             <div>
-              <label className="block text-slate-400 mb-1">{isAr ? "مركز التكلفة / المشروع (اختياري):" : "Cost Center (Optional):"}</label>
+              <label className="block text-[var(--text-secondary)] mb-1">{isAr ? "مركز التكلفة / المشروع (اختياري):" : "Cost Center (Optional):"}</label>
               <SearchableSelect
                 options={costCenterOptions}
                 value={formData.costCenterId}
@@ -717,28 +717,28 @@ export default function CashReceiptsPage() {
           </div>
 
           <div>
-            <label className="block text-slate-400 mb-1">{isAr ? "البيان / ملاحظات السند:" : "Notes / Statement:"}</label>
+            <label className="block text-[var(--text-secondary)] mb-1">{isAr ? "البيان / ملاحظات السند:" : "Notes / Statement:"}</label>
             <textarea
               value={formData.notes}
               onChange={e => setFormData({ ...formData, notes: e.target.value })}
               rows={2}
               placeholder={isAr ? "أدخل تفاصيل وبيان القبض..." : "Enter receipt notes..."}
-              className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-emerald-500"
+              className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-lg px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
             />
           </div>
 
-          <div className="flex justify-end gap-2 pt-4 border-t border-slate-800">
+          <div className="flex justify-end gap-2 pt-4 border-t border-[var(--border)]">
             <button
               type="button"
               onClick={() => setIsModalOpen(false)}
-              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg transition-colors"
+              className="px-4 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] rounded-lg transition-colors"
             >
               {isAr ? "إلغاء" : "Cancel"}
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="flex items-center gap-2 px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-medium rounded-lg shadow-lg shadow-emerald-900/30 transition-all disabled:opacity-50"
+              className="flex items-center gap-2 px-5 py-2 bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-[var(--brand-on)] font-medium rounded-lg transition-all disabled:opacity-50"
             >
               {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
               <span>{editingReceipt ? (isAr ? "حفظ التعديلات" : "Save Changes") : (isAr ? "حفظ وترحيل السند" : "Save & Post")}</span>

@@ -257,21 +257,21 @@ export default function ChartOfAccountsPage() {
 
   const getAccountTypeBadge = (t: AccountType) => {
     switch (t) {
-      case "assets": return <span className="px-2 py-0.5 bg-emerald-500/10 text-emerald-400 rounded-lg text-[10px] font-bold border border-emerald-500/20">{isAr ? "1- أصول (Assets)" : "Assets"}</span>;
-      case "liabilities": return <span className="px-2 py-0.5 bg-rose-500/10 text-rose-400 rounded-lg text-[10px] font-bold border border-rose-500/20">{isAr ? "2- خصوم (Liabilities)" : "Liabilities"}</span>;
-      case "equity": return <span className="px-2 py-0.5 bg-purple-500/10 text-purple-400 rounded-lg text-[10px] font-bold border border-purple-500/20">{isAr ? "3- ملكية (Equity)" : "Equity"}</span>;
-      case "revenue": return <span className="px-2 py-0.5 bg-sky-500/10 text-sky-400 rounded-lg text-[10px] font-bold border border-sky-500/20">{isAr ? "4- إيرادات (Revenue)" : "Revenue"}</span>;
-      case "expense": return <span className="px-2 py-0.5 bg-amber-500/10 text-amber-400 rounded-lg text-[10px] font-bold border border-amber-500/20">{isAr ? "5- مصروفات (Expenses)" : "Expenses"}</span>;
+      case "assets": return <span className="px-2 py-0.5 bg-[var(--positive-subtle)] text-[var(--positive)] rounded-lg text-[10px] font-bold border border-[var(--border-strong)]">{isAr ? "1- أصول (Assets)" : "Assets"}</span>;
+      case "liabilities": return <span className="px-2 py-0.5 bg-[var(--negative-subtle)] text-[var(--negative)] rounded-lg text-[10px] font-bold border border-[var(--negative)]">{isAr ? "2- خصوم (Liabilities)" : "Liabilities"}</span>;
+      case "equity": return <span className="px-2 py-0.5 bg-[var(--brand-subtle)] text-[var(--brand)] rounded-lg text-[10px] font-bold border border-[var(--border-strong)]">{isAr ? "3- ملكية (Equity)" : "Equity"}</span>;
+      case "revenue": return <span className="px-2 py-0.5 bg-[var(--brand-subtle)] text-[var(--brand)] rounded-lg text-[10px] font-bold border border-[var(--border-strong)]">{isAr ? "4- إيرادات (Revenue)" : "Revenue"}</span>;
+      case "expense": return <span className="px-2 py-0.5 bg-[var(--warning-subtle)] text-[var(--warning)] rounded-lg text-[10px] font-bold border border-[var(--warning)]">{isAr ? "5- مصروفات (Expenses)" : "Expenses"}</span>;
     }
   };
 
   const getLevelBadge = (lvl: number) => {
     switch (lvl) {
-      case 1: return <span className="px-1.5 py-0.5 bg-indigo-500/20 text-indigo-300 font-mono font-bold rounded text-[10px]">L1 رئيسي</span>;
-      case 2: return <span className="px-1.5 py-0.5 bg-blue-500/20 text-blue-300 font-mono font-bold rounded text-[10px]">L2 عام</span>;
-      case 3: return <span className="px-1.5 py-0.5 bg-teal-500/20 text-teal-300 font-mono font-bold rounded text-[10px]">L3 مساعد</span>;
-      case 4: return <span className="px-1.5 py-0.5 bg-emerald-500/20 text-emerald-300 font-mono font-bold rounded text-[10px]">L4 فرعي</span>;
-      default: return <span className="px-1.5 py-0.5 bg-purple-500/20 text-purple-300 font-mono font-bold rounded text-[10px]">L{lvl} تحليلي</span>;
+      case 1: return <span className="px-1.5 py-0.5 bg-[var(--brand-subtle)] text-[var(--brand)] font-mono font-bold rounded text-[10px]">L1 رئيسي</span>;
+      case 2: return <span className="px-1.5 py-0.5 bg-[var(--brand-subtle)] text-[var(--brand)] font-mono font-bold rounded text-[10px]">L2 عام</span>;
+      case 3: return <span className="px-1.5 py-0.5 bg-[var(--positive-subtle)] text-[var(--positive)] font-mono font-bold rounded text-[10px]">L3 مساعد</span>;
+      case 4: return <span className="px-1.5 py-0.5 bg-[var(--positive-subtle)] text-[var(--positive)] font-mono font-bold rounded text-[10px]">L4 فرعي</span>;
+      default: return <span className="px-1.5 py-0.5 bg-[var(--brand-subtle)] text-[var(--brand)] font-mono font-bold rounded text-[10px]">L{lvl} تحليلي</span>;
     }
   };
 
@@ -291,13 +291,13 @@ export default function ChartOfAccountsPage() {
   return (
     <div className="space-y-6">
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-slate-900 p-6 rounded-3xl border border-slate-800 shadow-sm">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-[var(--bg-surface)] p-6 rounded-[var(--radius-md)] border border-[var(--border)]">
         <div>
-          <h1 className="text-xl font-bold text-white flex items-center gap-2.5">
-            <BookOpen className="w-6 h-6 text-emerald-400" />
+          <h1 className="text-xl font-bold text-[var(--text-primary)] flex items-center gap-2.5">
+            <BookOpen className="w-6 h-6 text-[var(--positive)]" />
             <span>{isAr ? "دليل شجرة الحسابات العامة (Chart of Accounts)" : "Standard Chart of Accounts"}</span>
           </h1>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-[var(--text-secondary)] mt-1">
             {isAr
               ? "دليل الحسابات الشجري الهرمي المعتمد وفق المعيار المحاسبي الدولي Report #6 بـ 4 مستويات وتحديث فوري"
               : "Standard 4-tier Chart of Accounts hierarchy compliant with international accounting principles"}
@@ -307,7 +307,7 @@ export default function ChartOfAccountsPage() {
         {canManage && (
           <button
             onClick={() => handleOpenAddModal()}
-            className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-500 hover:opacity-95 text-white text-xs font-bold rounded-xl shadow-lg shadow-emerald-950/60 transition-all cursor-pointer"
+            className="flex items-center gap-2 px-5 py-2.5 bg-[var(--brand)] hover:opacity-95 text-[var(--brand-on)] text-xs font-bold rounded-[var(--radius-sm)] transition-all cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>{isAr ? "إضافة حساب مالي جديد" : "Add New Account"}</span>
@@ -317,46 +317,46 @@ export default function ChartOfAccountsPage() {
 
       {/* KPI Stats */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-        <div className="bg-slate-900 p-4 rounded-2xl border border-slate-800 flex items-center justify-between">
+        <div className="bg-[var(--bg-surface)] p-4 rounded-[var(--radius-md)] border border-[var(--border)] flex items-center justify-between">
           <div>
-            <span className="text-slate-400 block text-[11px] font-medium">{isAr ? "إجمالي الحسابات:" : "Total Accounts:"}</span>
-            <span className="text-xl font-black font-mono text-white mt-1 block">{stats.total}</span>
+            <span className="text-[var(--text-secondary)] block text-[11px] font-medium">{isAr ? "إجمالي الحسابات:" : "Total Accounts:"}</span>
+            <span className="text-xl font-black font-mono text-[var(--text-primary)] mt-1 block">{stats.total}</span>
           </div>
-          <FolderTree className="w-8 h-8 text-emerald-400/30" />
+          <FolderTree className="w-8 h-8 text-[var(--positive)]/30" />
         </div>
-        <div className="bg-slate-900 p-4 rounded-2xl border border-slate-800 flex items-center justify-between">
+        <div className="bg-[var(--bg-surface)] p-4 rounded-[var(--radius-md)] border border-[var(--border)] flex items-center justify-between">
           <div>
-            <span className="text-slate-400 block text-[11px] font-medium">{isAr ? "التصنيفات الرئيسية (L1):" : "Main Classes (L1):"}</span>
-            <span className="text-xl font-black font-mono text-indigo-400 mt-1 block">{stats.lvl1}</span>
+            <span className="text-[var(--text-secondary)] block text-[11px] font-medium">{isAr ? "التصنيفات الرئيسية (L1):" : "Main Classes (L1):"}</span>
+            <span className="text-xl font-black font-mono text-[var(--brand)] mt-1 block">{stats.lvl1}</span>
           </div>
-          <Layers className="w-8 h-8 text-indigo-400/30" />
+          <Layers className="w-8 h-8 text-[var(--brand)]/30" />
         </div>
-        <div className="bg-slate-900 p-4 rounded-2xl border border-slate-800 flex items-center justify-between">
+        <div className="bg-[var(--bg-surface)] p-4 rounded-[var(--radius-md)] border border-[var(--border)] flex items-center justify-between">
           <div>
-            <span className="text-slate-400 block text-[11px] font-medium">{isAr ? "الحسابات التحليلية (L4):" : "Posting Accounts (L4):"}</span>
-            <span className="text-xl font-black font-mono text-teal-400 mt-1 block">{stats.lvl4}</span>
+            <span className="text-[var(--text-secondary)] block text-[11px] font-medium">{isAr ? "الحسابات التحليلية (L4):" : "Posting Accounts (L4):"}</span>
+            <span className="text-xl font-black font-mono text-[var(--positive)] mt-1 block">{stats.lvl4}</span>
           </div>
-          <Sparkles className="w-8 h-8 text-teal-400/30" />
+          <Sparkles className="w-8 h-8 text-[var(--positive)]/30" />
         </div>
-        <div className="bg-slate-900 p-4 rounded-2xl border border-slate-800 flex items-center justify-between">
+        <div className="bg-[var(--bg-surface)] p-4 rounded-[var(--radius-md)] border border-[var(--border)] flex items-center justify-between">
           <div>
-            <span className="text-slate-400 block text-[11px] font-medium">{isAr ? "الحسابات النشطة:" : "Active Accounts:"}</span>
-            <span className="text-xl font-black font-mono text-emerald-400 mt-1 block">{stats.active}</span>
+            <span className="text-[var(--text-secondary)] block text-[11px] font-medium">{isAr ? "الحسابات النشطة:" : "Active Accounts:"}</span>
+            <span className="text-xl font-black font-mono text-[var(--positive)] mt-1 block">{stats.active}</span>
           </div>
-          <CheckCircle2 className="w-8 h-8 text-emerald-400/30" />
+          <CheckCircle2 className="w-8 h-8 text-[var(--positive)]/30" />
         </div>
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="flex flex-col md:flex-row items-center justify-between gap-3 bg-slate-900/80 p-4 rounded-2xl border border-slate-800">
+      <div className="flex flex-col md:flex-row items-center justify-between gap-3 bg-[var(--bg-surface)] p-4 rounded-[var(--radius-md)] border border-[var(--border)]">
         <div className="relative w-full md:w-80">
-          <Search className="w-4 h-4 text-slate-500 absolute right-3.5 top-3" />
+          <Search className="w-4 h-4 text-[var(--text-secondary)] absolute right-3.5 top-3" />
           <input
             type="text"
             placeholder={isAr ? "بحث برقم أو اسم الحساب..." : "Search account code or name..."}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-slate-950 border border-slate-800 rounded-xl pr-10 pl-4 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+            className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] pr-10 pl-4 py-2 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:outline-none focus:border-[var(--brand)]"
           />
         </div>
 
@@ -372,20 +372,20 @@ export default function ChartOfAccountsPage() {
             <button
               key={btn.id}
               onClick={() => setSelectedType(btn.id)}
-              className={"px-3 py-1.5 rounded-xl transition-all cursor-pointer " + (
-                selectedType === btn.id ? "bg-emerald-600 text-white shadow-md font-bold" : "bg-slate-950 text-slate-400 hover:text-white"
+              className={"px-3 py-1.5 rounded-[var(--radius-sm)] transition-all cursor-pointer " + (
+                selectedType === btn.id ? "bg-[var(--brand)] text-[var(--brand-on)]  font-bold" : "bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               )}
             >
               {isAr ? btn.labelAr : btn.labelEn}
             </button>
           ))}
 
-          <div className="h-4 w-px bg-slate-800 mx-1 hidden sm:block" />
+          <div className="h-4 w-px bg-[var(--bg-subtle)] mx-1 hidden sm:block" />
 
           <select
             value={selectedLevel}
             onChange={(e) => setSelectedLevel(e.target.value)}
-            className="bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-slate-300 focus:outline-none focus:border-emerald-500"
+            className="bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
           >
             <option value="all">{isAr ? "كل المستويات" : "All Levels"}</option>
             <option value="1">{isAr ? "المستوى 1 (رئيسي)" : "Level 1 (Class)"}</option>
@@ -399,11 +399,11 @@ export default function ChartOfAccountsPage() {
       </div>
 
       {/* Main Accounts Table */}
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-sm">
+      <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-right border-collapse">
             <thead>
-              <tr className="bg-slate-800/80 text-slate-400 font-bold border-b border-slate-700">
+              <tr className="bg-[var(--bg-subtle)] text-[var(--text-secondary)] font-bold border-b border-[var(--border-strong)]">
                 <th className="p-3.5 rounded-r-lg font-mono w-32">{isAr ? "كود الحساب" : "Account Code"}</th>
                 <th className="p-3.5">{isAr ? "اسم الحساب الدفتري" : "Account Name"}</th>
                 <th className="p-3.5">{isAr ? "التصنيف الرئيسي" : "Type"}</th>
@@ -413,10 +413,10 @@ export default function ChartOfAccountsPage() {
                 <th className="p-3.5 rounded-l-lg text-center">{isAr ? "الإجراءات والعمليات" : "Actions"}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/60">
+            <tbody className="divide-y divide-[var(--border)]">
               {filteredAccounts.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="p-8 text-center text-slate-500 font-bold">
+                  <td colSpan={7} className="p-8 text-center text-[var(--text-secondary)] font-bold">
                     {isAr ? "لا توجد حسابات مطابقة للبحث أو التصفية" : "No accounts match your filter"}
                   </td>
                 </tr>
@@ -428,18 +428,18 @@ export default function ChartOfAccountsPage() {
                   return (
                     <tr
                       key={acc.id}
-                      className={"hover:bg-slate-800/40 transition-colors " + (
-                        acc.level === 1 ? "bg-slate-950/40 font-bold text-white" :
-                        acc.level === 2 ? "bg-slate-950/20 text-slate-200" :
-                        "text-slate-300"
+                      className={"hover:bg-[var(--bg-subtle)] transition-colors " + (
+                        acc.level === 1 ? "bg-[var(--bg-subtle)] font-bold text-[var(--text-primary)]" :
+                        acc.level === 2 ? "bg-[var(--bg-subtle)] text-[var(--text-primary)]" :
+                        "text-[var(--text-primary)]"
                       )}
                     >
-                      <td className="p-3.5 font-mono font-bold text-white whitespace-nowrap">
+                      <td className="p-3.5 font-mono font-bold text-[var(--text-primary)] whitespace-nowrap">
                         <span className={"inline-block px-2 py-0.5 rounded-md border " + (
-                          acc.level === 1 ? "bg-indigo-950/60 border-indigo-500/40 text-indigo-300" :
-                          acc.level === 2 ? "bg-blue-950/60 border-blue-500/40 text-blue-300" :
-                          acc.level === 3 ? "bg-teal-950/60 border-teal-500/40 text-teal-300" :
-                          "bg-slate-950 border-slate-800 text-slate-300"
+                          acc.level === 1 ? "bg-[var(--brand-subtle)] border-[var(--border-strong)] text-[var(--brand)]" :
+                          acc.level === 2 ? "bg-[var(--brand-subtle)] border-[var(--border-strong)] text-[var(--brand)]" :
+                          acc.level === 3 ? "bg-[var(--positive-subtle)] border-[var(--border-strong)] text-[var(--positive)]" :
+                          "bg-[var(--bg-subtle)] border-[var(--border)] text-[var(--text-primary)]"
                         )}>
                           {acc.code}
                         </span>
@@ -453,28 +453,28 @@ export default function ChartOfAccountsPage() {
                           }}
                         >
                           {isIndented && (
-                            <span className="text-slate-600 font-mono text-sm select-none">
+                            <span className="text-[var(--text-secondary)] font-mono text-sm select-none">
                               {acc.level >= 4 ? "↳" : "├─"}
                             </span>
                           )}
                           <div className="flex flex-col">
-                            <span className={"font-bold " + (acc.level === 1 ? "text-white text-[13px]" : acc.level === 2 ? "text-slate-100" : "text-slate-300")}>
+                            <span className={"font-bold " + (acc.level === 1 ? "text-[var(--text-primary)] text-[13px]" : acc.level === 2 ? "text-[var(--text-primary)]" : "text-[var(--text-primary)]")}>
                               {acc.nameAr}
                             </span>
                             {acc.nameEn && acc.nameEn !== acc.nameAr && (
-                              <span className="text-[10px] text-slate-500 font-sans">{acc.nameEn}</span>
+                              <span className="text-[10px] text-[var(--text-secondary)] font-sans">{acc.nameEn}</span>
                             )}
                           </div>
                         </div>
                       </td>
                       <td className="p-3.5 whitespace-nowrap">{getAccountTypeBadge(acc.type)}</td>
                       <td className="p-3.5 text-center font-bold whitespace-nowrap">
-                        <span className={acc.nature === "debit" ? "text-emerald-400 font-mono" : "text-sky-400 font-mono"}>
+                        <span className={acc.nature === "debit" ? "text-[var(--positive)] font-mono" : "text-[var(--brand)] font-mono"}>
                           {acc.nature === "debit" ? (isAr ? "مدين (Dr)" : "Debit") : (isAr ? "دائن (Cr)" : "Credit")}
                         </span>
                       </td>
                       <td className="p-3.5 text-center whitespace-nowrap">{getLevelBadge(acc.level)}</td>
-                      <td className="p-3.5 text-center font-mono font-black text-white whitespace-nowrap">
+                      <td className="p-3.5 text-center font-mono font-black text-[var(--text-primary)] whitespace-nowrap">
                         {formatCurrency(acc.balance, organization.currency, locale)}
                       </td>
                       <td className="p-3.5 text-center whitespace-nowrap">
@@ -483,14 +483,14 @@ export default function ChartOfAccountsPage() {
                             <button
                               onClick={() => handleOpenAddModal(acc.id)}
                               title={isAr ? "إضافة حساب فرعي تحت هذا الحساب" : "Add subaccount"}
-                              className="p-1.5 text-emerald-400 hover:text-white hover:bg-emerald-600 rounded-lg transition-colors cursor-pointer"
+                              className="p-1.5 text-[var(--positive)] hover:text-[var(--text-primary)] hover:bg-[var(--brand-hover)] rounded-lg transition-colors cursor-pointer"
                             >
                               <Plus className="w-3.5 h-3.5" />
                             </button>
                             <button
                               onClick={() => handleOpenEditModal(acc)}
                               title={isAr ? "تعديل الحساب ونقله بالدليل" : "Edit or move account"}
-                              className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                              className="p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] rounded-lg transition-colors cursor-pointer"
                             >
                               <Edit2 className="w-3.5 h-3.5" />
                             </button>
@@ -498,7 +498,7 @@ export default function ChartOfAccountsPage() {
                               <button
                                 onClick={() => handleDeleteAccount(acc)}
                                 title={isAr ? "حذف الحساب" : "Delete account"}
-                                className="p-1.5 text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors cursor-pointer"
+                                className="p-1.5 text-[var(--text-secondary)] hover:text-[var(--negative)] hover:opacity-90 rounded-lg transition-colors cursor-pointer"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -524,14 +524,14 @@ export default function ChartOfAccountsPage() {
       >
         <form onSubmit={handleCreateAccount} className="space-y-4 text-xs">
           {formError && (
-            <div className="p-3 bg-rose-500/20 border border-rose-500/40 rounded-xl text-rose-300 flex items-center gap-2">
+            <div className="p-3 bg-[var(--negative-subtle)] border border-[var(--negative)] rounded-[var(--radius-sm)] text-[var(--negative)] flex items-center gap-2">
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
               <span>{formError}</span>
             </div>
           )}
 
           <div>
-            <label className="block text-slate-400 font-semibold mb-1">
+            <label className="block text-[var(--text-secondary)] font-semibold mb-1">
               {isAr ? "الحساب الرئيسي الأب (Parent Account)" : "Parent Account"}
             </label>
             <select
@@ -554,7 +554,7 @@ export default function ChartOfAccountsPage() {
                   }
                 }
               }}
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-medium focus:outline-none focus:border-emerald-500"
+              className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-medium focus:outline-none focus:border-[var(--brand)]"
             >
               <option value="">{isAr ? "--- حساب رئيسي من المستوى الأول (Root Class) ---" : "Top Level (Root Class)"}</option>
               {orderedAccountsForSelect.map(a => (
@@ -567,24 +567,24 @@ export default function ChartOfAccountsPage() {
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-slate-400 font-semibold mb-1">{isAr ? "كود الحساب الفريد *" : "Unique Code *"}</label>
+              <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "كود الحساب الفريد *" : "Unique Code *"}</label>
               <input
                 type="text"
                 required
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
                 placeholder="1101003..."
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono font-bold focus:outline-none focus:border-emerald-500"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono font-bold focus:outline-none focus:border-[var(--brand)]"
               />
             </div>
 
             <div>
-              <label className="block text-slate-400 font-semibold mb-1">{isAr ? "التصنيف الرئيسي *" : "Account Type *"}</label>
+              <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "التصنيف الرئيسي *" : "Account Type *"}</label>
               <select
                 disabled={Boolean(parentId)}
                 value={type}
                 onChange={(e) => setType(e.target.value as AccountType)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white disabled:opacity-60 focus:outline-none focus:border-emerald-500"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] disabled:opacity-60 focus:outline-none focus:border-[var(--brand)]"
               >
                 <option value="assets">{isAr ? "1- الأصول (Assets)" : "Assets"}</option>
                 <option value="liabilities">{isAr ? "2- الخصوم (Liabilities)" : "Liabilities"}</option>
@@ -597,55 +597,55 @@ export default function ChartOfAccountsPage() {
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-slate-400 font-semibold mb-1">{isAr ? "اسم الحساب (عربي) *" : "Name (Arabic) *"}</label>
+              <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "اسم الحساب (عربي) *" : "Name (Arabic) *"}</label>
               <input
                 type="text"
                 required
                 value={nameAr}
                 onChange={(e) => setNameAr(e.target.value)}
                 placeholder={isAr ? "مثال: حساب بنك مصر الجاري..." : "e.g. Bank Account..."}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
               />
             </div>
 
             <div>
-              <label className="block text-slate-400 font-semibold mb-1">{isAr ? "اسم الحساب (إنجليزي)" : "Name (English)"}</label>
+              <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "اسم الحساب (إنجليزي)" : "Name (English)"}</label>
               <input
                 type="text"
                 value={nameEn}
                 onChange={(e) => setNameEn(e.target.value)}
                 placeholder="e.g. Current Bank Account..."
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-slate-400 font-semibold mb-1">{isAr ? "طبيعة الحساب المحاسبية *" : "Accounting Nature *"}</label>
+            <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "طبيعة الحساب المحاسبية *" : "Accounting Nature *"}</label>
             <select
               disabled={Boolean(parentId)}
               value={nature}
               onChange={(e) => setNature(e.target.value as any)}
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white disabled:opacity-60 focus:outline-none focus:border-emerald-500"
+              className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] disabled:opacity-60 focus:outline-none focus:border-[var(--brand)]"
             >
               <option value="debit">{isAr ? "مدين (Debit) - للأصول والمصروفات" : "Debit - Assets & Expenses"}</option>
               <option value="credit">{isAr ? "دائن (Credit) - للخصوم وحقوق الملكية والإيرادات" : "Credit - Liabilities, Equity & Revenue"}</option>
             </select>
           </div>
 
-          <div className="flex justify-end gap-3 pt-3 border-t border-slate-800">
+          <div className="flex justify-end gap-3 pt-3 border-t border-[var(--border)]">
             <button
               type="button"
               disabled={isSubmitting}
               onClick={() => setIsAddModalOpen(false)}
-              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold rounded-xl transition-colors disabled:opacity-50 cursor-pointer"
+              className="px-4 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] text-xs font-bold rounded-[var(--radius-sm)] transition-colors disabled:opacity-50 cursor-pointer"
             >
               {isAr ? "إلغاء" : "Cancel"}
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="flex items-center gap-2 px-6 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl shadow-lg transition-colors disabled:opacity-50 cursor-pointer"
+              className="flex items-center gap-2 px-6 py-2.5 bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-[var(--brand-on)] text-xs font-bold rounded-[var(--radius-sm)] transition-colors disabled:opacity-50 cursor-pointer"
             >
               {isSubmitting ? (
                 <>
@@ -669,16 +669,16 @@ export default function ChartOfAccountsPage() {
       >
         <form onSubmit={handleUpdateAccount} className="space-y-4 text-xs">
           {formError && (
-            <div className="p-3 bg-rose-500/20 border border-rose-500/40 rounded-xl text-rose-300 flex items-center gap-2">
+            <div className="p-3 bg-[var(--negative-subtle)] border border-[var(--negative)] rounded-[var(--radius-sm)] text-[var(--negative)] flex items-center gap-2">
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
               <span>{formError}</span>
             </div>
           )}
 
           <div>
-            <label className="block text-slate-400 font-semibold mb-1">
+            <label className="block text-[var(--text-secondary)] font-semibold mb-1">
               <span className="flex items-center gap-1.5">
-                <ArrowRightLeft className="w-3.5 h-3.5 text-teal-400" />
+                <ArrowRightLeft className="w-3.5 h-3.5 text-[var(--positive)]" />
                 <span>{isAr ? "نقل الحساب تحت حساب رئيسي جديد (Move within Hierarchy)" : "Parent Account (Move)"}</span>
               </span>
             </label>
@@ -692,7 +692,7 @@ export default function ChartOfAccountsPage() {
                   if (p) setType(p.type);
                 }
               }}
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-medium focus:outline-none focus:border-emerald-500"
+              className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-medium focus:outline-none focus:border-[var(--brand)]"
             >
               <option value="">{isAr ? "--- حساب رئيسي أعلى (Top Level) ---" : "Top Level"}</option>
               {orderedAccountsForSelect
@@ -707,22 +707,22 @@ export default function ChartOfAccountsPage() {
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-slate-400 font-semibold mb-1">{isAr ? "كود الحساب *" : "Code *"}</label>
+              <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "كود الحساب *" : "Code *"}</label>
               <input
                 type="text"
                 required
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono font-bold focus:outline-none focus:border-emerald-500"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono font-bold focus:outline-none focus:border-[var(--brand)]"
               />
             </div>
 
             <div>
-              <label className="block text-slate-400 font-semibold mb-1">{isAr ? "التصنيف الرئيسي *" : "Account Type *"}</label>
+              <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "التصنيف الرئيسي *" : "Account Type *"}</label>
               <select
                 value={type}
                 onChange={(e) => setType(e.target.value as AccountType)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
               >
                 <option value="assets">{isAr ? "1- الأصول (Assets)" : "Assets"}</option>
                 <option value="liabilities">{isAr ? "2- الخصوم (Liabilities)" : "Liabilities"}</option>
@@ -735,34 +735,34 @@ export default function ChartOfAccountsPage() {
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-slate-400 font-semibold mb-1">{isAr ? "اسم الحساب (عربي) *" : "Name (AR) *"}</label>
+              <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "اسم الحساب (عربي) *" : "Name (AR) *"}</label>
               <input
                 type="text"
                 required
                 value={nameAr}
                 onChange={(e) => setNameAr(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
               />
             </div>
 
             <div>
-              <label className="block text-slate-400 font-semibold mb-1">{isAr ? "اسم الحساب (إنجليزي)" : "Name (EN)"}</label>
+              <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "اسم الحساب (إنجليزي)" : "Name (EN)"}</label>
               <input
                 type="text"
                 value={nameEn}
                 onChange={(e) => setNameEn(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-slate-400 font-semibold mb-1">{isAr ? "طبيعة الحساب" : "Nature"}</label>
+              <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "طبيعة الحساب" : "Nature"}</label>
               <select
                 value={nature}
                 onChange={(e) => setNature(e.target.value as any)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
               >
                 <option value="debit">{isAr ? "مدين (Debit)" : "Debit"}</option>
                 <option value="credit">{isAr ? "دائن (Credit)" : "Credit"}</option>
@@ -770,11 +770,11 @@ export default function ChartOfAccountsPage() {
             </div>
 
             <div>
-              <label className="block text-slate-400 font-semibold mb-1">{isAr ? "حالة الحساب" : "Status"}</label>
+              <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "حالة الحساب" : "Status"}</label>
               <select
                 value={isActive ? "active" : "inactive"}
                 onChange={(e) => setIsActive(e.target.value === "active")}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
               >
                 <option value="active">{isAr ? "نشط ومفعل" : "Active"}</option>
                 <option value="inactive">{isAr ? "معطل ومجمد" : "Inactive"}</option>
@@ -782,19 +782,19 @@ export default function ChartOfAccountsPage() {
             </div>
           </div>
 
-          <div className="flex justify-end gap-3 pt-3 border-t border-slate-800">
+          <div className="flex justify-end gap-3 pt-3 border-t border-[var(--border)]">
             <button
               type="button"
               disabled={isSubmitting}
               onClick={() => setIsEditModalOpen(false)}
-              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold rounded-xl transition-colors disabled:opacity-50 cursor-pointer"
+              className="px-4 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] text-xs font-bold rounded-[var(--radius-sm)] transition-colors disabled:opacity-50 cursor-pointer"
             >
               {isAr ? "إلغاء" : "Cancel"}
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="flex items-center gap-2 px-6 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl shadow-lg transition-colors disabled:opacity-50 cursor-pointer"
+              className="flex items-center gap-2 px-6 py-2.5 bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-[var(--brand-on)] text-xs font-bold rounded-[var(--radius-sm)] transition-colors disabled:opacity-50 cursor-pointer"
             >
               {isSubmitting ? (
                 <>

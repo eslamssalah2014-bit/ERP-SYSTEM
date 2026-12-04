@@ -55,7 +55,7 @@ export default function JournalPage() {
       code: a.code,
       subtitle: `${isAr ? "طبيعة الحساب: " : "Nature: "}${a.nature === "debit" ? (isAr ? "مدين" : "Debit") : (isAr ? "دائن" : "Credit")}`,
       badge: isAr ? (a.nature === "debit" ? "مدين" : "دائن") : a.nature,
-      badgeColor: a.nature === "debit" ? "bg-emerald-500/10 text-emerald-400" : "bg-sky-500/10 text-sky-400"
+      badgeColor: a.nature === "debit" ? "bg-[var(--positive-subtle)] text-[var(--positive)]" : "bg-[var(--brand-subtle)] text-[var(--brand)]"
     }));
   }, [accounts, isAr]);
 
@@ -76,7 +76,7 @@ export default function JournalPage() {
         code: c.code || "CUST",
         subtitle: isAr ? `حساب عميل فرعي (${c.mobile || c.taxNumber || ""})` : "Customer Subsidiary Ledger",
         badge: isAr ? "عميل" : "Customer",
-        badgeColor: "bg-blue-500/10 text-blue-400 border border-blue-500/20",
+        badgeColor: "bg-[var(--brand-subtle)] text-[var(--brand)] border border-[var(--border-strong)]",
       }));
     }
 
@@ -88,7 +88,7 @@ export default function JournalPage() {
         code: s.code || "SUPP",
         subtitle: isAr ? `حساب مورد فرعي (${s.mobile || ""})` : "Supplier Subsidiary Ledger",
         badge: isAr ? "مورد" : "Supplier",
-        badgeColor: "bg-purple-500/10 text-purple-400 border border-purple-500/20",
+        badgeColor: "bg-[var(--brand-subtle)] text-[var(--brand)] border border-[var(--border-strong)]",
       }));
     }
 
@@ -102,7 +102,7 @@ export default function JournalPage() {
           code: t.code,
           subtitle: isAr ? "خزينة نقدية فرعية" : "Cashbox Treasury",
           badge: isAr ? "خزينة" : "Cashbox",
-          badgeColor: "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20",
+          badgeColor: "bg-[var(--positive-subtle)] text-[var(--positive)] border border-[var(--border-strong)]",
         }));
     }
 
@@ -116,7 +116,7 @@ export default function JournalPage() {
           code: t.code,
           subtitle: isAr ? "حساب بنكي فرعي" : "Bank Account",
           badge: isAr ? "بنك" : "Bank",
-          badgeColor: "bg-cyan-500/10 text-cyan-400 border border-cyan-500/20",
+          badgeColor: "bg-[var(--brand-subtle)] text-[var(--brand)] border border-[var(--border-strong)]",
         }));
     }
 
@@ -128,7 +128,7 @@ export default function JournalPage() {
         code: fa.code,
         subtitle: isAr ? `أصل ثابت فرعي` : "Fixed Asset",
         badge: isAr ? "أصل" : "Asset",
-        badgeColor: "bg-teal-500/10 text-teal-400 border border-teal-500/20",
+        badgeColor: "bg-[var(--positive-subtle)] text-[var(--positive)] border border-[var(--border-strong)]",
       }));
     }
 
@@ -141,7 +141,7 @@ export default function JournalPage() {
         code: ca.code,
         subtitle: isAr ? "حساب فرعي من دليل الحسابات" : "Child Account",
         badge: isAr ? "فرعي" : "Sub",
-        badgeColor: "bg-slate-500/10 text-slate-400 border border-slate-500/20",
+        badgeColor: "bg-slate-500/10 text-[var(--text-secondary)] border border-[var(--border-strong)]",
       }));
     }
 
@@ -153,7 +153,7 @@ export default function JournalPage() {
         code: cc.code,
         subtitle: isAr ? "مركز تكلفة تحليلي" : "Cost Center",
         badge: isAr ? "مركز تكلفة" : "CC",
-        badgeColor: "bg-amber-500/10 text-amber-400 border border-amber-500/20",
+        badgeColor: "bg-[var(--warning-subtle)] text-[var(--warning)] border border-[var(--warning)]",
       }));
     }
 
@@ -281,20 +281,20 @@ export default function JournalPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-slate-900 p-6 rounded-3xl border border-slate-800 shadow-sm">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-[var(--bg-surface)] p-6 rounded-[var(--radius-md)] border border-[var(--border)]">
         <div>
-          <h1 className="text-xl font-bold text-white flex items-center gap-2.5">
-            <FileText className="w-6 h-6 text-emerald-400" />
+          <h1 className="text-xl font-bold text-[var(--text-primary)] flex items-center gap-2.5">
+            <FileText className="w-6 h-6 text-[var(--positive)]" />
             <span>{isAr ? "دفتر القيود اليومية المحاسبية (Journal Entries)" : "General Journal Entries"}</span>
           </h1>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-[var(--text-secondary)] mt-1">
             {isAr ? "سجل القيود التلقائية الصادرة عن المبيعات والمشتريات والرواتب بالإضافة للقيود اليدوية والتسويات" : "Automated & manual double-entry journal logs"}
           </p>
         </div>
 
         <button
           onClick={() => setIsAddModalOpen(true)}
-          className="flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-500 hover:opacity-95 text-white text-xs font-bold rounded-xl shadow-lg shadow-emerald-950/60 transition-all"
+          className="flex items-center gap-2 px-4 py-2.5 bg-[var(--brand)] hover:opacity-95 text-[var(--brand-on)] text-xs font-bold rounded-[var(--radius-sm)] transition-all"
         >
           <Plus className="w-4 h-4" />
           <span>{isAr ? "تسجيل قيد يومية يدوي" : "Add Manual Journal"}</span>
@@ -304,25 +304,25 @@ export default function JournalPage() {
       {/* Entries List */}
       <div className="space-y-4">
         {journalEntries.map(entry => (
-          <div key={entry.id} className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-sm space-y-3">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 pb-3 border-b border-slate-800">
+          <div key={entry.id} className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] p-5 space-y-3">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 pb-3 border-b border-[var(--border)]">
               <div className="flex items-center gap-3">
                 <div className="flex items-center gap-1.5">
                   <span
-                    className="font-mono font-bold text-emerald-400 text-xs bg-emerald-500/10 px-2.5 py-1 rounded-xl border border-emerald-500/20 shadow-sm"
+                    className="font-mono font-bold text-[var(--positive)] text-xs bg-[var(--positive-subtle)] px-2.5 py-1 rounded-[var(--radius-sm)] border border-[var(--border-strong)]"
                     title={isAr ? "رقم القيد الشهري (الشهر/المسلسل)" : "Monthly Journal Number (Month/Seq)"}
                   >
                     {isAr ? "قيد " : "JV "} {monthlyNumbers[entry.id] || "-"}
                   </span>
                   <span
-                    className="font-mono font-bold text-slate-400 text-xs bg-slate-950 px-2 py-1 rounded-xl border border-slate-800"
+                    className="font-mono font-bold text-[var(--text-secondary)] text-xs bg-[var(--bg-subtle)] px-2 py-1 rounded-[var(--radius-sm)] border border-[var(--border)]"
                     title={isAr ? "الرقم الدفتري المرجعي" : "System Entry Number"}
                   >
                     {entry.entryNumber}
                   </span>
                 </div>
-                <span className="text-xs text-slate-400">{formatDate(entry.date, locale)}</span>
-                <span className="text-xs font-semibold text-slate-300">{entry.description}</span>
+                <span className="text-xs text-[var(--text-secondary)]">{formatDate(entry.date, locale)}</span>
+                <span className="text-xs font-semibold text-[var(--text-primary)]">{entry.description}</span>
               </div>
               <div className="flex items-center gap-2">
                 <button
@@ -330,13 +330,13 @@ export default function JournalPage() {
                     setSelectedPrintEntry(entry);
                     setIsPrintModalOpen(true);
                   }}
-                  className="flex items-center gap-1.5 px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-xl border border-slate-700 transition-colors cursor-pointer shadow-sm"
+                  className="flex items-center gap-1.5 px-3 py-1 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] text-xs font-bold rounded-[var(--radius-sm)] border border-[var(--border-strong)] transition-colors cursor-pointer"
                   title={isAr ? "طباعة سند القيد المحاسبي" : "Print Journal Voucher"}
                 >
-                  <Printer className="w-3.5 h-3.5 text-emerald-400" />
+                  <Printer className="w-3.5 h-3.5 text-[var(--positive)]" />
                   <span>{isAr ? "طباعة سند القيد" : "Print Voucher"}</span>
                 </button>
-                <span className="px-2.5 py-1 bg-emerald-500/10 text-emerald-400 rounded-xl text-[10px] font-bold border border-emerald-500/20 flex items-center gap-1">
+                <span className="px-2.5 py-1 bg-[var(--positive-subtle)] text-[var(--positive)] rounded-[var(--radius-sm)] text-[10px] font-bold border border-[var(--border-strong)] flex items-center gap-1">
                   <CheckCircle2 className="w-3 h-3" />
                   <span>{isAr ? "قيد مرحل ومتزن" : "Posted & Balanced"}</span>
                 </span>
@@ -346,24 +346,24 @@ export default function JournalPage() {
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-right border-collapse">
                 <thead>
-                  <tr className="bg-slate-950/60 text-slate-400 font-semibold">
+                  <tr className="bg-[var(--bg-subtle)] text-[var(--text-secondary)] font-semibold">
                     <th className="p-2 rounded-r-lg font-mono w-28">{isAr ? "كود الحساب" : "Code"}</th>
                     <th className="p-2">{isAr ? "اسم الحساب الدفتري" : "Account Name"}</th>
                     <th className="p-2">{isAr ? "البيان / الشرح" : "Note"}</th>
-                    <th className="p-2 text-center font-mono w-32 text-emerald-400">{isAr ? "مدين (Debit)" : "Debit"}</th>
-                    <th className="p-2 rounded-l-lg text-center font-mono w-32 text-sky-400">{isAr ? "دائن (Credit)" : "Credit"}</th>
+                    <th className="p-2 text-center font-mono w-32 text-[var(--positive)]">{isAr ? "مدين (Debit)" : "Debit"}</th>
+                    <th className="p-2 rounded-l-lg text-center font-mono w-32 text-[var(--brand)]">{isAr ? "دائن (Credit)" : "Credit"}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/40 font-mono">
+                <tbody className="divide-y divide-[var(--border)] font-mono">
                   {entry.lines.map((line, idx) => (
-                    <tr key={idx} className="hover:bg-slate-800/20">
-                      <td className="p-2 text-slate-400 font-bold">{line.accountCode}</td>
-                      <td className="p-2 text-white font-sans font-semibold">{line.accountName}</td>
-                      <td className="p-2 text-slate-500 font-sans text-[11px]">{line.description || "---"}</td>
-                      <td className="p-2 text-center font-bold text-emerald-400">
+                    <tr key={idx} className="hover:bg-[var(--bg-subtle)]">
+                      <td className="p-2 text-[var(--text-secondary)] font-bold">{line.accountCode}</td>
+                      <td className="p-2 text-[var(--text-primary)] font-sans font-semibold">{line.accountName}</td>
+                      <td className="p-2 text-[var(--text-secondary)] font-sans text-[11px]">{line.description || "---"}</td>
+                      <td className="p-2 text-center font-bold text-[var(--positive)]">
                         {line.debit > 0 ? formatCurrency(line.debit, organization.currency, locale) : "-"}
                       </td>
-                      <td className="p-2 text-center font-bold text-sky-400">
+                      <td className="p-2 text-center font-bold text-[var(--brand)]">
                         {line.credit > 0 ? formatCurrency(line.credit, organization.currency, locale) : "-"}
                       </td>
                     </tr>
@@ -374,12 +374,12 @@ export default function JournalPage() {
 
             {/* Audit Trail Stamp (Item 6) */}
             {entry.description?.includes("[تم التعديل") && (
-              <div className="p-2.5 bg-amber-500/10 border border-amber-500/20 rounded-xl text-amber-300 text-[11px] font-sans flex items-center justify-between">
+              <div className="p-2.5 bg-[var(--warning-subtle)] border border-[var(--warning)] rounded-[var(--radius-sm)] text-[var(--warning)] text-[11px] font-sans flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <Clock className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
+                  <Clock className="w-3.5 h-3.5 text-[var(--warning)] flex-shrink-0" />
                   <span className="font-semibold">{entry.description.slice(entry.description.indexOf("[تم التعديل"))}</span>
                 </div>
-                <span className="text-[10px] text-amber-400/80 bg-amber-500/10 px-2 py-0.5 rounded-md border border-amber-500/20">
+                <span className="text-[10px] text-[var(--warning)]/80 bg-[var(--warning-subtle)] px-2 py-0.5 rounded-md border border-[var(--warning)]">
                   {isAr ? "أثر محاسبي معدل" : "Modified Audit Trail"}
                 </span>
               </div>
@@ -397,49 +397,49 @@ export default function JournalPage() {
       >
         <form onSubmit={handleCreateJournal} className="space-y-4 text-xs">
           {formError && (
-            <div className="p-3 bg-rose-500/20 border border-rose-500/40 rounded-xl text-rose-300 flex items-center gap-2">
+            <div className="p-3 bg-[var(--negative-subtle)] border border-[var(--negative)] rounded-[var(--radius-sm)] text-[var(--negative)] flex items-center gap-2">
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
               <span>{formError}</span>
             </div>
           )}
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 bg-slate-950 p-4 rounded-2xl border border-slate-800">
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 bg-[var(--bg-subtle)] p-4 rounded-[var(--radius-md)] border border-[var(--border)]">
             <div className="sm:col-span-3">
-              <label className="block text-slate-400 font-semibold mb-1">{isAr ? "تاريخ القيد *" : "Date *"}</label>
+              <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "تاريخ القيد *" : "Date *"}</label>
               <input
                 type="date"
                 required
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2.5 text-white font-mono"
+                className="w-full bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2.5 text-[var(--text-primary)] font-mono"
               />
             </div>
             <div className="sm:col-span-9">
-              <label className="block text-slate-400 font-semibold mb-1">{isAr ? "شرح / بيان القيد العام *" : "General Description *"}</label>
+              <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "شرح / بيان القيد العام *" : "General Description *"}</label>
               <input
                 type="text"
                 required
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder={isAr ? "إثبات مصروفات نثرية / تسوية جردية / قيد يومية..." : "Reason for entry..."}
-                className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2.5 text-white text-sm"
+                className="w-full bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2.5 text-[var(--text-primary)] text-sm"
               />
             </div>
           </div>
 
           {/* Lines Table - Report 18 Item 9: Wide Account, Subaccount & Description columns */}
-          <div className="border border-slate-800 rounded-2xl overflow-visible">
+          <div className="border border-[var(--border)] rounded-[var(--radius-md)] overflow-visible">
             <table className="w-full text-xs text-right">
               <thead>
-                <tr className="bg-slate-800 text-slate-400 font-bold">
+                <tr className="bg-[var(--bg-subtle)] text-[var(--text-secondary)] font-bold">
                   <th className="p-3 w-[25%] min-w-[230px]">{isAr ? "الحساب الرئيسي (Main Account)" : "Main Ledger Account"}</th>
                   <th className="p-3 w-[28%] min-w-[260px]">{isAr ? "الحساب التحليلي / الفرعي (Subaccount)" : "Subaccount"}</th>
                   <th className="p-3 w-[27%] min-w-[240px]">{isAr ? "البيان الفرعي (Line Description)" : "Line Note"}</th>
-                  <th className="p-3 text-center w-28 text-emerald-400">{isAr ? "مدين" : "Debit"}</th>
-                  <th className="p-3 text-center w-28 text-sky-400">{isAr ? "دائن" : "Credit"}</th>
+                  <th className="p-3 text-center w-28 text-[var(--positive)]">{isAr ? "مدين" : "Debit"}</th>
+                  <th className="p-3 text-center w-28 text-[var(--brand)]">{isAr ? "دائن" : "Credit"}</th>
                   <th className="p-3 text-center w-10"></th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800 bg-slate-950/60">
+              <tbody className="divide-y divide-[var(--border)] bg-[var(--bg-subtle)]">
                 {lines.map((line, idx) => {
                   const subOptions = getSubaccountOptionsForLine(line.accountId);
                   return (
@@ -477,7 +477,7 @@ export default function JournalPage() {
                           value={line.description}
                           onChange={(e) => handleUpdateLine(idx, "description", e.target.value)}
                           placeholder={isAr ? "اكتب البيان التفصيلي للطرف..." : "Line description..."}
-                          className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white text-xs h-[42px]"
+                          className="w-full bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] text-xs h-[42px]"
                         />
                       </td>
                       <td className="p-2.5">
@@ -487,7 +487,7 @@ export default function JournalPage() {
                           step="any"
                           value={line.debit}
                           onChange={(e) => handleUpdateLine(idx, "debit", e.target.value)}
-                          className="w-full bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-2 text-center text-emerald-400 font-mono font-bold h-[42px]"
+                          className="w-full bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-sm)] px-2.5 py-2 text-center text-[var(--positive)] font-mono font-bold h-[42px]"
                         />
                       </td>
                       <td className="p-2.5">
@@ -497,7 +497,7 @@ export default function JournalPage() {
                           step="any"
                           value={line.credit}
                           onChange={(e) => handleUpdateLine(idx, "credit", e.target.value)}
-                          className="w-full bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-2 text-center text-sky-400 font-mono font-bold h-[42px]"
+                          className="w-full bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-sm)] px-2.5 py-2 text-center text-[var(--brand)] font-mono font-bold h-[42px]"
                         />
                       </td>
                       <td className="p-2.5 text-center pt-4">
@@ -505,7 +505,7 @@ export default function JournalPage() {
                           <button
                             type="button"
                             onClick={() => handleRemoveLine(idx)}
-                            className="p-1 text-slate-500 hover:text-rose-400 transition-colors"
+                            className="p-1 text-[var(--text-secondary)] hover:text-[var(--negative)] transition-colors"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -516,11 +516,11 @@ export default function JournalPage() {
                 })}
               </tbody>
             </table>
-            <div className="p-2 bg-slate-950 flex justify-start">
+            <div className="p-2 bg-[var(--bg-subtle)] flex justify-start">
               <button
                 type="button"
                 onClick={handleAddLine}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-emerald-400 font-bold rounded-lg transition-colors"
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--positive)] font-bold rounded-lg transition-colors"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>{isAr ? "إضافة طرف للقيد" : "Add Line"}</span>
@@ -529,10 +529,10 @@ export default function JournalPage() {
           </div>
 
           {/* Balance Validator Box */}
-          <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 flex items-center justify-between">
+          <div className="bg-[var(--bg-subtle)] p-4 rounded-[var(--radius-md)] border border-[var(--border)] flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Scale className={"w-5 h-5 " + (isBalanced ? "text-emerald-400" : "text-rose-400")} />
-              <span className={"font-bold text-xs " + (isBalanced ? "text-emerald-400" : "text-rose-400")}>
+              <Scale className={"w-5 h-5 " + (isBalanced ? "text-[var(--positive)]" : "text-[var(--negative)]")} />
+              <span className={"font-bold text-xs " + (isBalanced ? "text-[var(--positive)]" : "text-[var(--negative)]")}>
                 {isBalanced
                   ? (isAr ? "✓ القيد متزن محاسبياً تماماً" : "✓ Perfectly Balanced")
                   : (isAr ? "⚠️ القيد غير متزن (الفرق: " + formatCurrency(Math.abs(totalDebit - totalCredit), organization.currency, locale) + ")" : "⚠️ Not Balanced")}
@@ -540,29 +540,29 @@ export default function JournalPage() {
             </div>
             <div className="flex items-center gap-4 text-xs font-mono font-bold">
               <div>
-                <span className="text-slate-500 ml-1">{isAr ? "إجمالي المدين:" : "Debit:"}</span>
-                <span className="text-emerald-400">{formatCurrency(totalDebit, organization.currency, locale)}</span>
+                <span className="text-[var(--text-secondary)] ml-1">{isAr ? "إجمالي المدين:" : "Debit:"}</span>
+                <span className="text-[var(--positive)]">{formatCurrency(totalDebit, organization.currency, locale)}</span>
               </div>
               <div>
-                <span className="text-slate-500 ml-1">{isAr ? "إجمالي الدائن:" : "Credit:"}</span>
-                <span className="text-sky-400">{formatCurrency(totalCredit, organization.currency, locale)}</span>
+                <span className="text-[var(--text-secondary)] ml-1">{isAr ? "إجمالي الدائن:" : "Credit:"}</span>
+                <span className="text-[var(--brand)]">{formatCurrency(totalCredit, organization.currency, locale)}</span>
               </div>
             </div>
           </div>
 
-          <div className="flex justify-end gap-3 pt-3 border-t border-slate-800">
+          <div className="flex justify-end gap-3 pt-3 border-t border-[var(--border)]">
             <button
               type="button"
               disabled={isSubmitting}
               onClick={() => setIsAddModalOpen(false)}
-              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold rounded-xl transition-colors disabled:opacity-50 cursor-pointer"
+              className="px-4 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] text-xs font-bold rounded-[var(--radius-sm)] transition-colors disabled:opacity-50 cursor-pointer"
             >
               {isAr ? "إلغاء" : "Cancel"}
             </button>
             <button
               type="submit"
               disabled={!isBalanced || isSubmitting}
-              className="flex items-center gap-2 px-6 py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold rounded-xl shadow-lg transition-colors cursor-pointer"
+              className="flex items-center gap-2 px-6 py-2.5 bg-[var(--brand)] hover:bg-[var(--brand-hover)] disabled:opacity-50 disabled:cursor-not-allowed text-[var(--brand-on)] text-xs font-bold rounded-[var(--radius-sm)] transition-colors cursor-pointer"
             >
               {isSubmitting ? (
                 <>

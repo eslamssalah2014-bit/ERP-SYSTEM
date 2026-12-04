@@ -123,7 +123,7 @@ export default function FixedAssetsRegisterPage() {
       code: acc.code,
       subtitle: `${isAr ? "المستوى" : "Level"} ${acc.level}`,
       badge: isAr ? "حساب أصل" : "Asset GL",
-      badgeColor: "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
+      badgeColor: "bg-[var(--positive-subtle)] text-[var(--positive)] border border-[var(--border-strong)]"
     }));
   }, [fixedAssetAccounts, isAr]);
 
@@ -136,7 +136,7 @@ export default function FixedAssetsRegisterPage() {
         code: cc.code,
         subtitle: isAsset ? (isAr ? "مركز تكلفة أصل ثابت" : "Fixed Asset CC") : (isAr ? "مركز تكلفة تشغيلي" : "Operational CC"),
         badge: isAsset ? (isAr ? "أصل" : "Asset") : undefined,
-        badgeColor: isAsset ? "bg-amber-500/10 text-amber-400 border border-amber-500/20" : undefined
+        badgeColor: isAsset ? "bg-[var(--warning-subtle)] text-[var(--warning)] border border-[var(--warning)]" : undefined
       };
     });
   }, [costCenters, assetCostCenters, isAr]);
@@ -144,12 +144,12 @@ export default function FixedAssetsRegisterPage() {
   // Asset type icons helper
   const getAssetIcon = (accCode?: string, name?: string) => {
     const text = (accCode || "") + " " + (name || "");
-    if (text.includes("سيار") || text.includes("1201003")) return <Truck className="w-4 h-4 text-amber-400" />;
-    if (text.includes("حاسب") || text.includes("كمبيوتر") || text.includes("1201005")) return <Monitor className="w-4 h-4 text-blue-400" />;
-    if (text.includes("مبان") || text.includes("عقار") || text.includes("1201002")) return <Building2 className="w-4 h-4 text-emerald-400" />;
-    if (text.includes("أثاث") || text.includes("فرش") || text.includes("1201006")) return <Armchair className="w-4 h-4 text-purple-400" />;
-    if (text.includes("آلات") || text.includes("معدات") || text.includes("1201004")) return <Wrench className="w-4 h-4 text-orange-400" />;
-    return <Landmark className="w-4 h-4 text-cyan-400" />;
+    if (text.includes("سيار") || text.includes("1201003")) return <Truck className="w-4 h-4 text-[var(--warning)]" />;
+    if (text.includes("حاسب") || text.includes("كمبيوتر") || text.includes("1201005")) return <Monitor className="w-4 h-4 text-[var(--brand)]" />;
+    if (text.includes("مبان") || text.includes("عقار") || text.includes("1201002")) return <Building2 className="w-4 h-4 text-[var(--positive)]" />;
+    if (text.includes("أثاث") || text.includes("فرش") || text.includes("1201006")) return <Armchair className="w-4 h-4 text-[var(--brand)]" />;
+    if (text.includes("آلات") || text.includes("معدات") || text.includes("1201004")) return <Wrench className="w-4 h-4 text-[var(--warning)]" />;
+    return <Landmark className="w-4 h-4 text-[var(--brand)]" />;
   };
 
   // Asset Master Data Calculations (Requirement 3: Natural sort by Asset Code ascending)
@@ -432,13 +432,13 @@ export default function FixedAssetsRegisterPage() {
       </div>
 
       {/* Main Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-slate-900 p-6 rounded-3xl border border-slate-800 shadow-sm print:hidden">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-[var(--bg-surface)] p-6 rounded-[var(--radius-md)] border border-[var(--border)] print:hidden">
         <div>
-          <h1 className="text-xl font-bold text-white flex items-center gap-2.5">
-            <Building2 className="w-6 h-6 text-emerald-400" />
+          <h1 className="text-xl font-bold text-[var(--text-primary)] flex items-center gap-2.5">
+            <Building2 className="w-6 h-6 text-[var(--positive)]" />
             <span>{isAr ? "سجل الأصول الثابتة (Fixed Assets Register)" : "Fixed Assets Register"}</span>
           </h1>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-[var(--text-secondary)] mt-1">
             {isAr
               ? "إدارة الأصول الثابتة، تكلفة الشراء، الإهلاك المتراكم، والقيمة الدفترية الحالية منفصلة تماماً عن مجمع الإهلاك"
               : "Comprehensive Fixed Asset Master Data with acquisition cost, accumulated depreciation, and book value"}
@@ -448,21 +448,21 @@ export default function FixedAssetsRegisterPage() {
         <div className="flex items-center gap-2">
           <button
             onClick={handleExportExcel}
-            className="flex items-center gap-2 px-3.5 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-xl border border-slate-700 transition-all shadow-sm"
+            className="flex items-center gap-2 px-3.5 py-2.5 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] text-xs font-bold rounded-[var(--radius-sm)] border border-[var(--border-strong)] transition-all"
           >
-            <Download className="w-4 h-4 text-emerald-400" />
+            <Download className="w-4 h-4 text-[var(--positive)]" />
             <span>{isAr ? "تصدير Excel" : "Excel"}</span>
           </button>
           <button
             onClick={handlePrint}
-            className="flex items-center gap-2 px-3.5 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-xl border border-slate-700 transition-all shadow-sm"
+            className="flex items-center gap-2 px-3.5 py-2.5 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] text-xs font-bold rounded-[var(--radius-sm)] border border-[var(--border-strong)] transition-all"
           >
-            <Printer className="w-4 h-4 text-sky-400" />
+            <Printer className="w-4 h-4 text-[var(--brand)]" />
             <span>{isAr ? "طباعة" : "Print"}</span>
           </button>
           <button
             onClick={handleOpenAddModal}
-            className="flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-500 hover:opacity-95 text-white text-xs font-bold rounded-xl shadow-lg shadow-emerald-950/60 transition-all"
+            className="flex items-center gap-2 px-4 py-2.5 bg-[var(--brand)] hover:opacity-95 text-[var(--brand-on)] text-xs font-bold rounded-[var(--radius-sm)] transition-all"
           >
             <Plus className="w-4 h-4" />
             <span>{isAr ? "إضافة أصل جديد" : "Add Asset"}</span>
@@ -471,13 +471,13 @@ export default function FixedAssetsRegisterPage() {
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-2 bg-slate-900/60 p-2 rounded-2xl border border-slate-800 print:hidden">
+      <div className="flex gap-2 bg-[var(--bg-surface)] p-2 rounded-[var(--radius-md)] border border-[var(--border)] print:hidden">
         <button
           onClick={() => setActiveTab("register")}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
+          className={`px-4 py-2.5 rounded-[var(--radius-sm)] text-xs font-bold flex items-center gap-2 transition-all ${
             activeTab === "register"
-              ? "bg-emerald-600 text-white shadow-md shadow-emerald-950/40"
-              : "bg-slate-800 text-slate-400 hover:text-white"
+              ? "bg-[var(--brand)] text-[var(--brand-on)]  "
+              : "bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
           }`}
         >
           <BookOpen className="w-4 h-4" />
@@ -485,10 +485,10 @@ export default function FixedAssetsRegisterPage() {
         </button>
         <button
           onClick={() => setActiveTab("balances_report")}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
+          className={`px-4 py-2.5 rounded-[var(--radius-sm)] text-xs font-bold flex items-center gap-2 transition-all ${
             activeTab === "balances_report"
-              ? "bg-emerald-600 text-white shadow-md shadow-emerald-950/40"
-              : "bg-slate-800 text-slate-400 hover:text-white"
+              ? "bg-[var(--brand)] text-[var(--brand-on)]  "
+              : "bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
           }`}
         >
           <FileSpreadsheet className="w-4 h-4" />
@@ -498,41 +498,41 @@ export default function FixedAssetsRegisterPage() {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 print:hidden">
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-sm">
-          <span className="text-[11px] text-slate-400 block">{isAr ? "عدد الأصول الثابتة" : "Total Assets"}</span>
-          <span className="text-xl font-bold font-mono text-white mt-1 block">{filteredMasterAssets.length}</span>
+        <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] p-4">
+          <span className="text-[11px] text-[var(--text-secondary)] block">{isAr ? "عدد الأصول الثابتة" : "Total Assets"}</span>
+          <span className="text-xl font-bold font-mono text-[var(--text-primary)] mt-1 block">{filteredMasterAssets.length}</span>
         </div>
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-sm">
-          <span className="text-[11px] text-slate-400 block">{isAr ? "إجمالي قيمة الشراء (التكلفة التاريخية)" : "Historical Cost"}</span>
-          <span className="text-xl font-bold font-mono text-emerald-400 mt-1 block">
+        <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] p-4">
+          <span className="text-[11px] text-[var(--text-secondary)] block">{isAr ? "إجمالي قيمة الشراء (التكلفة التاريخية)" : "Historical Cost"}</span>
+          <span className="text-xl font-bold font-mono text-[var(--positive)] mt-1 block">
             {formatCurrency(totalPurchaseValue, organization.currency, locale)}
           </span>
         </div>
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-sm">
-          <span className="text-[11px] text-slate-400 block">{isAr ? "إجمالي مجمع الإهلاك" : "Total Depreciation"}</span>
-          <span className="text-xl font-bold font-mono text-amber-400 mt-1 block">
+        <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] p-4">
+          <span className="text-[11px] text-[var(--text-secondary)] block">{isAr ? "إجمالي مجمع الإهلاك" : "Total Depreciation"}</span>
+          <span className="text-xl font-bold font-mono text-[var(--warning)] mt-1 block">
             {formatCurrency(totalAccumulatedDeprec, organization.currency, locale)}
           </span>
         </div>
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-sm">
-          <span className="text-[11px] text-slate-400 block">{isAr ? "صافي القيمة الدفترية الحالية" : "Net Book Value"}</span>
-          <span className="text-xl font-bold font-mono text-sky-400 mt-1 block">
+        <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] p-4">
+          <span className="text-[11px] text-[var(--text-secondary)] block">{isAr ? "صافي القيمة الدفترية الحالية" : "Net Book Value"}</span>
+          <span className="text-xl font-bold font-mono text-[var(--brand)] mt-1 block">
             {formatCurrency(totalCurrentBookValue, organization.currency, locale)}
           </span>
         </div>
       </div>
 
       {/* Filters Bar */}
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 bg-slate-900/60 p-4 rounded-2xl border border-slate-800 print:hidden">
+      <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 bg-[var(--bg-surface)] p-4 rounded-[var(--radius-md)] border border-[var(--border)] print:hidden">
         {/* Search */}
         <div className="relative sm:col-span-2">
-          <Search className="w-4 h-4 text-slate-500 absolute top-3 right-3" />
+          <Search className="w-4 h-4 text-[var(--text-secondary)] absolute top-3 right-3" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={isAr ? "بحث بكود الأصل، اسم الأصل، أو اسم الحساب..." : "Search by asset code, name, or account..."}
-            className="w-full bg-slate-950 border border-slate-800 text-xs text-slate-200 pr-9 pl-3 py-2.5 rounded-xl focus:outline-none focus:border-emerald-500"
+            className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] text-xs text-[var(--text-primary)] pr-9 pl-3 py-2.5 rounded-[var(--radius-sm)] focus:outline-none focus:border-[var(--brand)]"
           />
         </div>
 
@@ -541,7 +541,7 @@ export default function FixedAssetsRegisterPage() {
           <select
             value={accountFilter}
             onChange={(e) => setAccountFilter(e.target.value)}
-            className="w-full bg-slate-950 border border-slate-800 text-xs text-slate-300 rounded-xl px-3 py-2.5 focus:outline-none focus:border-emerald-500"
+            className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] text-xs text-[var(--text-primary)] rounded-[var(--radius-sm)] px-3 py-2.5 focus:outline-none focus:border-[var(--brand)]"
           >
             <option value="all">{isAr ? "جميع حسابات الأصول" : "All Asset Accounts"}</option>
             {fixedAssetAccounts.map(acc => (
@@ -558,7 +558,7 @@ export default function FixedAssetsRegisterPage() {
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as any)}
-              className="w-full bg-slate-950 border border-slate-800 text-xs text-slate-300 rounded-xl px-3 py-2.5 focus:outline-none focus:border-emerald-500"
+              className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] text-xs text-[var(--text-primary)] rounded-[var(--radius-sm)] px-3 py-2.5 focus:outline-none focus:border-[var(--brand)]"
             >
               <option value="all">{isAr ? "جميع الحالات" : "All Statuses"}</option>
               <option value="active">{isAr ? "نشط (قيد الاستخدام)" : "Active"}</option>
@@ -571,14 +571,14 @@ export default function FixedAssetsRegisterPage() {
               type="date"
               value={reportDateFrom}
               onChange={(e) => setReportDateFrom(e.target.value)}
-              className="w-1/2 bg-slate-950 border border-slate-800 text-xs text-slate-300 rounded-xl px-2 py-2 focus:outline-none focus:border-emerald-500"
+              className="w-1/2 bg-[var(--bg-subtle)] border border-[var(--border)] text-xs text-[var(--text-primary)] rounded-[var(--radius-sm)] px-2 py-2 focus:outline-none focus:border-[var(--brand)]"
               title={isAr ? "من تاريخ" : "From Date"}
             />
             <input
               type="date"
               value={reportDateTo}
               onChange={(e) => setReportDateTo(e.target.value)}
-              className="w-1/2 bg-slate-950 border border-slate-800 text-xs text-slate-300 rounded-xl px-2 py-2 focus:outline-none focus:border-emerald-500"
+              className="w-1/2 bg-[var(--bg-subtle)] border border-[var(--border)] text-xs text-[var(--text-primary)] rounded-[var(--radius-sm)] px-2 py-2 focus:outline-none focus:border-[var(--brand)]"
               title={isAr ? "إلى تاريخ" : "To Date"}
             />
           </div>
@@ -589,77 +589,77 @@ export default function FixedAssetsRegisterPage() {
       {/* TAB 1: MASTER ASSETS REGISTER TABLE (Requirement 2 & 11) */}
       {/* ------------------------------------------------------------- */}
       {activeTab === "register" && (
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-sm">
+        <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] overflow-hidden">
           <div className="overflow-x-auto">
             <table id="fixed-assets-master-table" className="w-full text-xs text-right border-collapse">
               <thead>
-                <tr className="bg-slate-800/80 text-slate-400 font-bold border-b border-slate-700">
+                <tr className="bg-[var(--bg-subtle)] text-[var(--text-secondary)] font-bold border-b border-[var(--border-strong)]">
                   <th className="p-3.5 rounded-r-lg">#</th>
                   <th className="p-3.5 font-mono">{isAr ? "كود الأصل" : "Asset Code"}</th>
                   <th className="p-3.5">{isAr ? "اسم الأصل الفرعي" : "Sub Asset Name"}</th>
                   <th className="p-3.5">{isAr ? "الحساب الرئيسي للأصل" : "Main Asset Account"}</th>
                   <th className="p-3.5">{isAr ? "تاريخ الشراء" : "Purchase Date"}</th>
                   <th className="p-3.5 text-center font-mono">{isAr ? "إجمالي التكلفة التاريخية" : "Historical Cost"}</th>
-                  <th className="p-3.5 text-center font-mono text-blue-400">{isAr ? "قيمة الأصل الافتتاحية" : "Opening Asset Value"}</th>
+                  <th className="p-3.5 text-center font-mono text-[var(--brand)]">{isAr ? "قيمة الأصل الافتتاحية" : "Opening Asset Value"}</th>
                   <th className="p-3.5 text-center font-mono">{isAr ? "إهلاك أول المدة" : "Opening Deprec"}</th>
                   <th className="p-3.5 text-center font-mono">{isAr ? "إهلاك الفترة" : "Period Deprec"}</th>
                   <th className="p-3.5 text-center font-mono">{isAr ? "مجمع الإهلاك" : "Accumulated"}</th>
-                  <th className="p-3.5 text-center font-mono text-emerald-400">{isAr ? "القيمة الدفترية" : "Book Value"}</th>
+                  <th className="p-3.5 text-center font-mono text-[var(--positive)]">{isAr ? "القيمة الدفترية" : "Book Value"}</th>
                   <th className="p-3.5 text-center">{isAr ? "الحالة" : "Status"}</th>
                   <th className="p-3.5">{isAr ? "ملاحظات" : "Notes"}</th>
                   <th className="p-3.5 rounded-l-lg text-center print:hidden">{isAr ? "الإجراءات" : "Actions"}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60">
+              <tbody className="divide-y divide-[var(--border)]">
                 {filteredMasterAssets.length === 0 ? (
                   <tr>
-                    <td colSpan={14} className="p-8 text-center text-slate-500 font-sans">
+                    <td colSpan={14} className="p-8 text-center text-[var(--text-secondary)] font-sans">
                       {isAr ? "لا توجد أصول ثابتة مسجلة مطابقة لمعايير البحث" : "No fixed assets match the criteria"}
                     </td>
                   </tr>
                 ) : (
                   filteredMasterAssets.map((asset, idx) => (
-                    <tr key={asset.id} className="hover:bg-slate-800/30 transition-colors">
-                      <td className="p-3.5 text-slate-500 font-mono">{idx + 1}</td>
-                      <td className="p-3.5 font-mono font-bold text-white">{asset.code}</td>
-                      <td className="p-3.5 font-bold text-slate-200">
+                    <tr key={asset.id} className="hover:bg-[var(--bg-subtle)] transition-colors">
+                      <td className="p-3.5 text-[var(--text-secondary)] font-mono">{idx + 1}</td>
+                      <td className="p-3.5 font-mono font-bold text-[var(--text-primary)]">{asset.code}</td>
+                      <td className="p-3.5 font-bold text-[var(--text-primary)]">
                         <div className="flex items-center gap-2">
                           {getAssetIcon(asset.accountCode, asset.name)}
                           <span>{asset.name}</span>
                         </div>
                       </td>
-                      <td className="p-3.5 text-slate-300 font-medium">
+                      <td className="p-3.5 text-[var(--text-primary)] font-medium">
                         {asset.accountCode} - {asset.accountNameAr || asset.accountNameEn}
                       </td>
-                      <td className="p-3.5 text-slate-400 font-sans">{formatDate(asset.purchaseDate, locale)}</td>
-                      <td className="p-3.5 text-center font-mono font-semibold text-slate-200">
+                      <td className="p-3.5 text-[var(--text-secondary)] font-sans">{formatDate(asset.purchaseDate, locale)}</td>
+                      <td className="p-3.5 text-center font-mono font-semibold text-[var(--text-primary)]">
                         {formatCurrency(asset.purchaseValue, organization.currency, locale)}
                       </td>
-                      <td className="p-3.5 text-center font-mono font-bold text-blue-300">
+                      <td className="p-3.5 text-center font-mono font-bold text-[var(--brand)]">
                         {formatCurrency(asset.openingAssetValue || 0, organization.currency, locale)}
                       </td>
-                      <td className="p-3.5 text-center font-mono text-slate-400">
+                      <td className="p-3.5 text-center font-mono text-[var(--text-secondary)]">
                         {formatCurrency(asset.beginningDepreciation || 0, organization.currency, locale)}
                       </td>
-                      <td className="p-3.5 text-center font-mono text-amber-400">
+                      <td className="p-3.5 text-center font-mono text-[var(--warning)]">
                         {formatCurrency(asset.currentDepreciation || 0, organization.currency, locale)}
                       </td>
-                      <td className="p-3.5 text-center font-mono text-rose-400 font-semibold">
+                      <td className="p-3.5 text-center font-mono text-[var(--negative)] font-semibold">
                         {formatCurrency(asset.accumulatedDepreciation || 0, organization.currency, locale)}
                       </td>
-                      <td className="p-3.5 text-center font-mono font-black text-emerald-400">
+                      <td className="p-3.5 text-center font-mono font-black text-[var(--positive)]">
                         {formatCurrency(asset.currentBookValue || 0, organization.currency, locale)}
                       </td>
                       <td className="p-3.5 text-center">
                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                           asset.status === "active"
-                            ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
-                            : "bg-slate-500/10 text-slate-400 border-slate-500/20"
+                            ? "bg-[var(--positive-subtle)] text-[var(--positive)] border-[var(--border-strong)]"
+                            : "bg-slate-500/10 text-[var(--text-secondary)] border-[var(--border-strong)]"
                         }`}>
                           {asset.status === "active" ? (isAr ? "نشط" : "Active") : (isAr ? "موقوف" : "Inactive")}
                         </span>
                       </td>
-                      <td className="p-3.5 text-slate-500 text-[11px] max-w-[150px] truncate">
+                      <td className="p-3.5 text-[var(--text-secondary)] text-[11px] max-w-[150px] truncate">
                         {asset.notes || "-"}
                       </td>
                       <td className="p-3.5 text-center print:hidden">
@@ -667,21 +667,21 @@ export default function FixedAssetsRegisterPage() {
                           <button
                             onClick={() => setViewingAsset(asset)}
                             title={isAr ? "عرض بطاقة الأصل" : "View"}
-                            className="p-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg transition-colors"
+                            className="p-1.5 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] rounded-lg transition-colors"
                           >
                             <Eye className="w-3.5 h-3.5" />
                           </button>
                           <button
                             onClick={() => handleOpenEditModal(asset)}
                             title={isAr ? "تعديل الأصل" : "Edit"}
-                            className="p-1.5 bg-slate-800 hover:bg-slate-700 text-sky-400 rounded-lg transition-colors"
+                            className="p-1.5 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--brand)] rounded-lg transition-colors"
                           >
                             <Edit2 className="w-3.5 h-3.5" />
                           </button>
                           <button
                             onClick={() => handleDelete(asset.id, asset.name)}
                             title={isAr ? "حذف الأصل" : "Delete"}
-                            className="p-1.5 bg-rose-500/10 hover:bg-rose-500 text-rose-400 hover:text-white rounded-lg transition-colors"
+                            className="p-1.5 bg-[var(--negative-subtle)] hover:opacity-90 text-[var(--negative)] hover:text-[var(--text-primary)] rounded-lg transition-colors"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -693,15 +693,15 @@ export default function FixedAssetsRegisterPage() {
               </tbody>
               {filteredMasterAssets.length > 0 && (
                 <tfoot>
-                  <tr className="bg-slate-950 font-bold text-white border-t-2 border-slate-700">
+                  <tr className="bg-[var(--bg-subtle)] font-bold text-[var(--text-primary)] border-t-2 border-[var(--border-strong)]">
                     <td colSpan={5} className="p-3.5 text-right">{isAr ? "الإجمالي الكلي للأصول:" : "Total Assets Summary:"}</td>
-                    <td className="p-3.5 text-center font-mono text-white">{formatCurrency(totalPurchaseValue, organization.currency, locale)}</td>
-                    <td className="p-3.5 text-center font-mono text-blue-300">{formatCurrency(totalOpeningAssetValue, organization.currency, locale)}</td>
-                    <td className="p-3.5 text-center font-mono text-slate-300">{formatCurrency(totalOpeningDeprec, organization.currency, locale)}</td>
-                    <td className="p-3.5 text-center font-mono text-amber-400">{formatCurrency(totalPeriodDeprec, organization.currency, locale)}</td>
-                    <td className="p-3.5 text-center font-mono text-rose-400">{formatCurrency(totalAccumulatedDeprec, organization.currency, locale)}</td>
-                    <td className="p-3.5 text-center font-mono text-emerald-400">{formatCurrency(totalCurrentBookValue, organization.currency, locale)}</td>
-                    <td colSpan={3} className="p-3.5 text-center font-mono text-slate-500">-</td>
+                    <td className="p-3.5 text-center font-mono text-[var(--text-primary)]">{formatCurrency(totalPurchaseValue, organization.currency, locale)}</td>
+                    <td className="p-3.5 text-center font-mono text-[var(--brand)]">{formatCurrency(totalOpeningAssetValue, organization.currency, locale)}</td>
+                    <td className="p-3.5 text-center font-mono text-[var(--text-primary)]">{formatCurrency(totalOpeningDeprec, organization.currency, locale)}</td>
+                    <td className="p-3.5 text-center font-mono text-[var(--warning)]">{formatCurrency(totalPeriodDeprec, organization.currency, locale)}</td>
+                    <td className="p-3.5 text-center font-mono text-[var(--negative)]">{formatCurrency(totalAccumulatedDeprec, organization.currency, locale)}</td>
+                    <td className="p-3.5 text-center font-mono text-[var(--positive)]">{formatCurrency(totalCurrentBookValue, organization.currency, locale)}</td>
+                    <td colSpan={3} className="p-3.5 text-center font-mono text-[var(--text-secondary)]">-</td>
                   </tr>
                 </tfoot>
               )}
@@ -714,55 +714,55 @@ export default function FixedAssetsRegisterPage() {
       {/* TAB 2: ASSET BALANCES REPORT (Requirement 2, 3, 11) */}
       {/* ------------------------------------------------------------- */}
       {activeTab === "balances_report" && (
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-sm">
+        <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] overflow-hidden">
           <div className="overflow-x-auto">
             <table id="fixed-assets-balances-table" className="w-full text-xs text-right border-collapse">
               <thead>
-                <tr className="bg-slate-800/80 text-slate-400 font-bold border-b border-slate-700">
+                <tr className="bg-[var(--bg-subtle)] text-[var(--text-secondary)] font-bold border-b border-[var(--border-strong)]">
                   <th className="p-3.5 rounded-r-lg">#</th>
                   <th className="p-3.5 font-mono">{isAr ? "كود الأصل" : "Asset Code"}</th>
                   <th className="p-3.5">{isAr ? "اسم الأصل الفرعي" : "Sub Asset Name"}</th>
                   <th className="p-3.5">{isAr ? "الحساب الرئيسي للأصل" : "Main Asset Account"}</th>
                   <th className="p-3.5">{isAr ? "تاريخ الشراء" : "Purchase Date"}</th>
                   <th className="p-3.5 text-center font-mono">{isAr ? "إجمالي التكلفة التاريخية" : "Historical Cost"}</th>
-                  <th className="p-3.5 text-center font-mono text-blue-400">{isAr ? "قيمة الأصل الافتتاحية" : "Opening Asset Value"}</th>
+                  <th className="p-3.5 text-center font-mono text-[var(--brand)]">{isAr ? "قيمة الأصل الافتتاحية" : "Opening Asset Value"}</th>
                   <th className="p-3.5 text-center font-mono">{isAr ? "إهلاك أول المدة" : "Opening Deprec"}</th>
-                  <th className="p-3.5 text-center font-mono text-amber-400">{isAr ? "إهلاك الفترة الحالية" : "Current Period Deprec"}</th>
-                  <th className="p-3.5 text-center font-mono text-rose-400">{isAr ? "مجمع الإهلاك" : "Accumulated Deprec"}</th>
-                  <th className="p-3.5 text-center font-mono text-emerald-400 font-black rounded-l-lg">{isAr ? "صافي القيمة الدفترية" : "Ending Book Value"}</th>
+                  <th className="p-3.5 text-center font-mono text-[var(--warning)]">{isAr ? "إهلاك الفترة الحالية" : "Current Period Deprec"}</th>
+                  <th className="p-3.5 text-center font-mono text-[var(--negative)]">{isAr ? "مجمع الإهلاك" : "Accumulated Deprec"}</th>
+                  <th className="p-3.5 text-center font-mono text-[var(--positive)] font-black rounded-l-lg">{isAr ? "صافي القيمة الدفترية" : "Ending Book Value"}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60">
+              <tbody className="divide-y divide-[var(--border)]">
                 {assetBalancesReportRows.length === 0 ? (
                   <tr>
-                    <td colSpan={11} className="p-8 text-center text-slate-500 font-sans">
+                    <td colSpan={11} className="p-8 text-center text-[var(--text-secondary)] font-sans">
                       {isAr ? "لا توجد بيانات متاحة للعرض في هذا التقرير" : "No asset data available for report"}
                     </td>
                   </tr>
                 ) : (
                   assetBalancesReportRows.map((row, idx) => (
-                    <tr key={row.id} className="hover:bg-slate-800/30 transition-colors">
-                      <td className="p-3.5 text-slate-500 font-mono">{idx + 1}</td>
-                      <td className="p-3.5 font-mono font-bold text-white">{row.assetCode}</td>
-                      <td className="p-3.5 font-bold text-slate-200">{row.assetName}</td>
-                      <td className="p-3.5 text-slate-400">{row.accountName}</td>
-                      <td className="p-3.5 text-slate-400 font-sans">{formatDate(row.purchaseDate, locale)}</td>
-                      <td className="p-3.5 text-center font-mono font-semibold text-slate-200">
+                    <tr key={row.id} className="hover:bg-[var(--bg-subtle)] transition-colors">
+                      <td className="p-3.5 text-[var(--text-secondary)] font-mono">{idx + 1}</td>
+                      <td className="p-3.5 font-mono font-bold text-[var(--text-primary)]">{row.assetCode}</td>
+                      <td className="p-3.5 font-bold text-[var(--text-primary)]">{row.assetName}</td>
+                      <td className="p-3.5 text-[var(--text-secondary)]">{row.accountName}</td>
+                      <td className="p-3.5 text-[var(--text-secondary)] font-sans">{formatDate(row.purchaseDate, locale)}</td>
+                      <td className="p-3.5 text-center font-mono font-semibold text-[var(--text-primary)]">
                         {formatCurrency(row.purchaseValue, organization.currency, locale)}
                       </td>
-                      <td className="p-3.5 text-center font-mono font-bold text-blue-300">
+                      <td className="p-3.5 text-center font-mono font-bold text-[var(--brand)]">
                         {formatCurrency(row.openingAssetValue, organization.currency, locale)}
                       </td>
-                      <td className="p-3.5 text-center font-mono text-slate-400">
+                      <td className="p-3.5 text-center font-mono text-[var(--text-secondary)]">
                         {formatCurrency(row.openingDepreciation, organization.currency, locale)}
                       </td>
-                      <td className="p-3.5 text-center font-mono font-bold text-amber-400">
+                      <td className="p-3.5 text-center font-mono font-bold text-[var(--warning)]">
                         {formatCurrency(row.currentPeriodDepreciation, organization.currency, locale)}
                       </td>
-                      <td className="p-3.5 text-center font-mono font-bold text-rose-400">
+                      <td className="p-3.5 text-center font-mono font-bold text-[var(--negative)]">
                         {formatCurrency(row.accumulatedDepreciation, organization.currency, locale)}
                       </td>
-                      <td className="p-3.5 text-center font-mono font-black text-emerald-400 text-sm">
+                      <td className="p-3.5 text-center font-mono font-black text-[var(--positive)] text-sm">
                         {formatCurrency(row.endingBookValue, organization.currency, locale)}
                       </td>
                     </tr>
@@ -771,14 +771,14 @@ export default function FixedAssetsRegisterPage() {
               </tbody>
               {assetBalancesReportRows.length > 0 && (
                 <tfoot>
-                  <tr className="bg-slate-950 font-bold text-white border-t-2 border-slate-700">
+                  <tr className="bg-[var(--bg-subtle)] font-bold text-[var(--text-primary)] border-t-2 border-[var(--border-strong)]">
                     <td colSpan={5} className="p-3.5 text-right">{isAr ? "الإجمالي الكلي:" : "Total Summary:"}</td>
-                    <td className="p-3.5 text-center font-mono text-white">{formatCurrency(reportTotals.purchaseValue, organization.currency, locale)}</td>
-                    <td className="p-3.5 text-center font-mono text-blue-300">{formatCurrency(reportTotals.openingAssetValue, organization.currency, locale)}</td>
-                    <td className="p-3.5 text-center font-mono text-slate-300">{formatCurrency(reportTotals.openingDepreciation, organization.currency, locale)}</td>
-                    <td className="p-3.5 text-center font-mono text-amber-400">{formatCurrency(reportTotals.currentPeriodDepreciation, organization.currency, locale)}</td>
-                    <td className="p-3.5 text-center font-mono text-rose-400">{formatCurrency(reportTotals.accumulatedDepreciation, organization.currency, locale)}</td>
-                    <td className="p-3.5 text-center font-mono text-emerald-400">{formatCurrency(reportTotals.endingBookValue, organization.currency, locale)}</td>
+                    <td className="p-3.5 text-center font-mono text-[var(--text-primary)]">{formatCurrency(reportTotals.purchaseValue, organization.currency, locale)}</td>
+                    <td className="p-3.5 text-center font-mono text-[var(--brand)]">{formatCurrency(reportTotals.openingAssetValue, organization.currency, locale)}</td>
+                    <td className="p-3.5 text-center font-mono text-[var(--text-primary)]">{formatCurrency(reportTotals.openingDepreciation, organization.currency, locale)}</td>
+                    <td className="p-3.5 text-center font-mono text-[var(--warning)]">{formatCurrency(reportTotals.currentPeriodDepreciation, organization.currency, locale)}</td>
+                    <td className="p-3.5 text-center font-mono text-[var(--negative)]">{formatCurrency(reportTotals.accumulatedDepreciation, organization.currency, locale)}</td>
+                    <td className="p-3.5 text-center font-mono text-[var(--positive)]">{formatCurrency(reportTotals.endingBookValue, organization.currency, locale)}</td>
                   </tr>
                 </tfoot>
               )}
@@ -799,18 +799,18 @@ export default function FixedAssetsRegisterPage() {
         >
           <form onSubmit={handleSaveAsset} className="space-y-4">
             {formError && (
-              <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs rounded-xl">
+              <div className="p-3 bg-[var(--negative-subtle)] border border-[var(--negative)] text-[var(--negative)] text-xs rounded-[var(--radius-sm)]">
                 {formError}
               </div>
             )}
             {/* Requirement 6 & 11: Auto-populate from Cost Centers using SearchableSelect */}
-            <div className="p-3 bg-slate-950/80 rounded-2xl border border-emerald-500/40">
-              <label className="text-xs text-emerald-400 block mb-1 font-bold flex items-center justify-between">
+            <div className="p-3 bg-[var(--bg-subtle)] rounded-[var(--radius-md)] border border-[var(--border-strong)]">
+              <label className="text-xs text-[var(--positive)] block mb-1 font-bold flex items-center justify-between">
                 <span className="flex items-center gap-1.5">
-                  <Building2 className="w-4 h-4 text-emerald-400" />
+                  <Building2 className="w-4 h-4 text-[var(--positive)]" />
                   {isAr ? "اختيار الأصل من مراكز التكلفة (Cost Centers)" : "Select Asset from Cost Centers"}
                 </span>
-                <span className="text-[10px] text-slate-400 font-normal">
+                <span className="text-[10px] text-[var(--text-secondary)] font-normal">
                   {isAr ? "تحميل اسم الأصل وكوده تلقائياً" : "Auto-populate Asset Name & Code"}
                 </span>
               </label>
@@ -828,7 +828,7 @@ export default function FixedAssetsRegisterPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {/* Asset Code */}
               <div>
-                <label className="text-xs text-slate-400 block mb-1 font-bold">
+                <label className="text-xs text-[var(--text-secondary)] block mb-1 font-bold">
                   {isAr ? "كود الأصل *" : "Asset Code *"}
                 </label>
                 <input
@@ -836,14 +836,14 @@ export default function FixedAssetsRegisterPage() {
                   required
                   value={formCode}
                   onChange={(e) => setFormCode(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 text-xs text-white px-3 py-2 rounded-xl focus:border-emerald-500 font-mono"
+                  className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] text-xs text-[var(--text-primary)] px-3 py-2 rounded-[var(--radius-sm)] focus:border-[var(--brand)] font-mono"
                   placeholder="AST-0001"
                 />
               </div>
 
               {/* Asset Name */}
               <div>
-                <label className="text-xs text-slate-400 block mb-1 font-bold">
+                <label className="text-xs text-[var(--text-secondary)] block mb-1 font-bold">
                   {isAr ? "اسم الأصل *" : "Asset Name *"}
                 </label>
                 <input
@@ -851,7 +851,7 @@ export default function FixedAssetsRegisterPage() {
                   required
                   value={formName}
                   onChange={(e) => setFormName(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 text-xs text-white px-3 py-2 rounded-xl focus:border-emerald-500"
+                  className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] text-xs text-[var(--text-primary)] px-3 py-2 rounded-[var(--radius-sm)] focus:border-[var(--brand)]"
                   placeholder={isAr ? "مثال: سيارة تويوتا كورولا 2024" : "e.g., Toyota Corolla 2024"}
                 />
               </div>
@@ -860,7 +860,7 @@ export default function FixedAssetsRegisterPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {/* Main Asset Account (Requirement 6) */}
               <div>
-                <label className="text-xs text-slate-400 block mb-1 font-bold">
+                <label className="text-xs text-[var(--text-secondary)] block mb-1 font-bold">
                   {isAr ? "الحساب الرئيسي للأصل *" : "Main Asset Account *"}
                 </label>
                 <SearchableSelect
@@ -877,7 +877,7 @@ export default function FixedAssetsRegisterPage() {
 
               {/* Purchase Date */}
               <div>
-                <label className="text-xs text-slate-400 block mb-1 font-bold">
+                <label className="text-xs text-[var(--text-secondary)] block mb-1 font-bold">
                   {isAr ? "تاريخ الشراء *" : "Purchase Date *"}
                 </label>
                 <input
@@ -885,7 +885,7 @@ export default function FixedAssetsRegisterPage() {
                   required
                   value={formPurchaseDate}
                   onChange={(e) => setFormPurchaseDate(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 text-xs text-white px-3 py-2 rounded-xl focus:border-emerald-500"
+                  className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] text-xs text-[var(--text-primary)] px-3 py-2 rounded-[var(--radius-sm)] focus:border-[var(--brand)]"
                 />
               </div>
             </div>
@@ -893,7 +893,7 @@ export default function FixedAssetsRegisterPage() {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               {/* Purchase Value */}
               <div>
-                <label className="text-xs text-slate-400 block mb-1 font-bold">
+                <label className="text-xs text-[var(--text-secondary)] block mb-1 font-bold">
                   {isAr ? "قيمة الشراء (التكلفة) *" : "Purchase Value *"}
                 </label>
                 <input
@@ -903,14 +903,14 @@ export default function FixedAssetsRegisterPage() {
                   required
                   value={formPurchaseValue}
                   onChange={(e) => setFormPurchaseValue(e.target.value === "" ? "" : Number(e.target.value))}
-                  className="w-full bg-slate-950 border border-slate-800 text-xs text-white px-3 py-2 rounded-xl focus:border-emerald-500 font-mono"
+                  className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] text-xs text-[var(--text-primary)] px-3 py-2 rounded-[var(--radius-sm)] focus:border-[var(--brand)] font-mono"
                   placeholder="0.00"
                 />
               </div>
 
               {/* Opening Accumulated Depreciation */}
               <div>
-                <label className="text-xs text-slate-400 block mb-1 font-bold">
+                <label className="text-xs text-[var(--text-secondary)] block mb-1 font-bold">
                   {isAr ? "مجمع إهلاك أول المدة" : "Opening Depreciation"}
                 </label>
                 <input
@@ -919,14 +919,14 @@ export default function FixedAssetsRegisterPage() {
                   step="0.01"
                   value={formBeginningDeprec}
                   onChange={(e) => setFormBeginningDeprec(e.target.value === "" ? "" : Number(e.target.value))}
-                  className="w-full bg-slate-950 border border-slate-800 text-xs text-white px-3 py-2 rounded-xl focus:border-emerald-500 font-mono"
+                  className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] text-xs text-[var(--text-primary)] px-3 py-2 rounded-[var(--radius-sm)] focus:border-[var(--brand)] font-mono"
                   placeholder="0.00"
                 />
               </div>
 
               {/* Annual Depreciation Rate % */}
               <div>
-                <label className="text-xs text-slate-400 block mb-1 font-bold">
+                <label className="text-xs text-[var(--text-secondary)] block mb-1 font-bold">
                   {isAr ? "نسبة الإهلاك السنوي (%)" : "Annual Deprec Rate %"}
                 </label>
                 <input
@@ -936,7 +936,7 @@ export default function FixedAssetsRegisterPage() {
                   step="0.01"
                   value={formDeprecRate}
                   onChange={(e) => setFormDeprecRate(e.target.value === "" ? "" : Number(e.target.value))}
-                  className="w-full bg-slate-950 border border-slate-800 text-xs text-white px-3 py-2 rounded-xl focus:border-emerald-500 font-mono"
+                  className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] text-xs text-[var(--text-primary)] px-3 py-2 rounded-[var(--radius-sm)] focus:border-[var(--brand)] font-mono"
                   placeholder="10.00"
                 />
               </div>
@@ -945,13 +945,13 @@ export default function FixedAssetsRegisterPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {/* Status */}
               <div>
-                <label className="text-xs text-slate-400 block mb-1 font-bold">
+                <label className="text-xs text-[var(--text-secondary)] block mb-1 font-bold">
                   {isAr ? "حالة الأصل" : "Status"}
                 </label>
                 <select
                   value={formStatus}
                   onChange={(e) => setFormStatus(e.target.value as any)}
-                  className="w-full bg-slate-950 border border-slate-800 text-xs text-white px-3 py-2 rounded-xl focus:border-emerald-500"
+                  className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] text-xs text-[var(--text-primary)] px-3 py-2 rounded-[var(--radius-sm)] focus:border-[var(--brand)]"
                 >
                   <option value="active">{isAr ? "نشط (قيد الاستخدام والإهلاك)" : "Active"}</option>
                   <option value="inactive">{isAr ? "موقوف (إيقاف احتساب الإهلاك)" : "Inactive"}</option>
@@ -960,13 +960,13 @@ export default function FixedAssetsRegisterPage() {
 
               {/* Cost Center */}
               <div>
-                <label className="text-xs text-slate-400 block mb-1 font-bold">
+                <label className="text-xs text-[var(--text-secondary)] block mb-1 font-bold">
                   {isAr ? "مركز التكلفة (اختياري)" : "Cost Center (Optional)"}
                 </label>
                 <select
                   value={formCostCenterId}
                   onChange={(e) => setFormCostCenterId(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 text-xs text-white px-3 py-2 rounded-xl focus:border-emerald-500"
+                  className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] text-xs text-[var(--text-primary)] px-3 py-2 rounded-[var(--radius-sm)] focus:border-[var(--brand)]"
                 >
                   <option value="">{isAr ? "-- بدون مركز تكلفة --" : "-- None --"}</option>
                   {costCenters.map(cc => (
@@ -980,31 +980,31 @@ export default function FixedAssetsRegisterPage() {
 
             {/* Notes */}
             <div>
-              <label className="text-xs text-slate-400 block mb-1 font-bold">
+              <label className="text-xs text-[var(--text-secondary)] block mb-1 font-bold">
                 {isAr ? "ملاحظات إضافية" : "Notes"}
               </label>
               <textarea
                 rows={2}
                 value={formNotes}
                 onChange={(e) => setFormNotes(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 text-xs text-white px-3 py-2 rounded-xl focus:border-emerald-500"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] text-xs text-[var(--text-primary)] px-3 py-2 rounded-[var(--radius-sm)] focus:border-[var(--brand)]"
                 placeholder={isAr ? "رقم الشاسيه، اللوحة، موقع الأصل، أو أي بيانات تعريفية..." : "Serial number, chassis, location..."}
               />
             </div>
 
             {/* Buttons */}
-            <div className="flex justify-end gap-2 pt-4 border-t border-slate-800">
+            <div className="flex justify-end gap-2 pt-4 border-t border-[var(--border)]">
               <button
                 type="button"
                 onClick={() => setIsFormModalOpen(false)}
-                className="px-4 py-2 bg-slate-800 text-slate-300 hover:text-white text-xs font-bold rounded-xl"
+                className="px-4 py-2 bg-[var(--bg-subtle)] text-[var(--text-primary)] hover:text-[var(--text-primary)] text-xs font-bold rounded-[var(--radius-sm)]"
               >
                 {isAr ? "إلغاء" : "Cancel"}
               </button>
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="px-6 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl transition-all shadow-md shadow-emerald-950/40 disabled:opacity-50"
+                className="px-6 py-2 bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-[var(--brand-on)] text-xs font-bold rounded-[var(--radius-sm)] transition-all disabled:opacity-50"
               >
                 {isSubmitting ? (isAr ? "جاري الحفظ..." : "Saving...") : (isAr ? "حفظ الأصل" : "Save Asset")}
               </button>
@@ -1024,44 +1024,44 @@ export default function FixedAssetsRegisterPage() {
           size="md"
         >
           <div className="space-y-4">
-            <div className="p-4 bg-slate-950/80 rounded-2xl border border-slate-800 space-y-3">
-              <div className="flex justify-between items-center pb-2 border-b border-slate-800">
-                <span className="text-xs text-slate-400">{isAr ? "كود الأصل:" : "Asset Code:"}</span>
-                <span className="font-mono font-bold text-white text-sm">{viewingAsset.code}</span>
+            <div className="p-4 bg-[var(--bg-subtle)] rounded-[var(--radius-md)] border border-[var(--border)] space-y-3">
+              <div className="flex justify-between items-center pb-2 border-b border-[var(--border)]">
+                <span className="text-xs text-[var(--text-secondary)]">{isAr ? "كود الأصل:" : "Asset Code:"}</span>
+                <span className="font-mono font-bold text-[var(--text-primary)] text-sm">{viewingAsset.code}</span>
               </div>
-              <div className="flex justify-between items-center pb-2 border-b border-slate-800">
-                <span className="text-xs text-slate-400">{isAr ? "اسم الأصل:" : "Asset Name:"}</span>
-                <span className="font-bold text-white text-sm">{viewingAsset.name}</span>
+              <div className="flex justify-between items-center pb-2 border-b border-[var(--border)]">
+                <span className="text-xs text-[var(--text-secondary)]">{isAr ? "اسم الأصل:" : "Asset Name:"}</span>
+                <span className="font-bold text-[var(--text-primary)] text-sm">{viewingAsset.name}</span>
               </div>
-              <div className="flex justify-between items-center pb-2 border-b border-slate-800">
-                <span className="text-xs text-slate-400">{isAr ? "الحساب الرئيسي:" : "Main Account:"}</span>
-                <span className="text-slate-300 text-xs">
+              <div className="flex justify-between items-center pb-2 border-b border-[var(--border)]">
+                <span className="text-xs text-[var(--text-secondary)]">{isAr ? "الحساب الرئيسي:" : "Main Account:"}</span>
+                <span className="text-[var(--text-primary)] text-xs">
                   {accounts.find(a => a.id === viewingAsset.accountId)?.nameAr || "-"}
                 </span>
               </div>
-              <div className="flex justify-between items-center pb-2 border-b border-slate-800">
-                <span className="text-xs text-slate-400">{isAr ? "تاريخ الشراء:" : "Purchase Date:"}</span>
-                <span className="text-slate-300 text-xs">{formatDate(viewingAsset.purchaseDate, locale)}</span>
+              <div className="flex justify-between items-center pb-2 border-b border-[var(--border)]">
+                <span className="text-xs text-[var(--text-secondary)]">{isAr ? "تاريخ الشراء:" : "Purchase Date:"}</span>
+                <span className="text-[var(--text-primary)] text-xs">{formatDate(viewingAsset.purchaseDate, locale)}</span>
               </div>
-              <div className="flex justify-between items-center pb-2 border-b border-slate-800">
-                <span className="text-xs text-slate-400">{isAr ? "قيمة الشراء التاريخية:" : "Purchase Value:"}</span>
-                <span className="font-mono font-bold text-slate-200">
+              <div className="flex justify-between items-center pb-2 border-b border-[var(--border)]">
+                <span className="text-xs text-[var(--text-secondary)]">{isAr ? "قيمة الشراء التاريخية:" : "Purchase Value:"}</span>
+                <span className="font-mono font-bold text-[var(--text-primary)]">
                   {formatCurrency(viewingAsset.purchaseValue, organization.currency, locale)}
                 </span>
               </div>
-              <div className="flex justify-between items-center pb-2 border-b border-slate-800">
-                <span className="text-xs text-slate-400">{isAr ? "مجمع إهلاك أول المدة:" : "Opening Deprec:"}</span>
-                <span className="font-mono font-bold text-slate-400">
+              <div className="flex justify-between items-center pb-2 border-b border-[var(--border)]">
+                <span className="text-xs text-[var(--text-secondary)]">{isAr ? "مجمع إهلاك أول المدة:" : "Opening Deprec:"}</span>
+                <span className="font-mono font-bold text-[var(--text-secondary)]">
                   {formatCurrency(viewingAsset.beginningDepreciation || 0, organization.currency, locale)}
                 </span>
               </div>
-              <div className="flex justify-between items-center pb-2 border-b border-slate-800">
-                <span className="text-xs text-slate-400">{isAr ? "معدل الإهلاك السنوي:" : "Annual Rate:"}</span>
-                <span className="font-mono font-bold text-amber-400">{viewingAsset.depreciationRate}%</span>
+              <div className="flex justify-between items-center pb-2 border-b border-[var(--border)]">
+                <span className="text-xs text-[var(--text-secondary)]">{isAr ? "معدل الإهلاك السنوي:" : "Annual Rate:"}</span>
+                <span className="font-mono font-bold text-[var(--warning)]">{viewingAsset.depreciationRate}%</span>
               </div>
               <div className="flex justify-between items-center">
-                <span className="text-xs text-slate-400">{isAr ? "الحالة:" : "Status:"}</span>
-                <span className="font-bold text-emerald-400">
+                <span className="text-xs text-[var(--text-secondary)]">{isAr ? "الحالة:" : "Status:"}</span>
+                <span className="font-bold text-[var(--positive)]">
                   {viewingAsset.status === "active" ? (isAr ? "نشط" : "Active") : (isAr ? "موقوف" : "Inactive")}
                 </span>
               </div>
@@ -1070,7 +1070,7 @@ export default function FixedAssetsRegisterPage() {
             <div className="flex justify-end pt-2">
               <button
                 onClick={() => setViewingAsset(null)}
-                className="px-4 py-2 bg-slate-800 text-slate-300 hover:text-white text-xs font-bold rounded-xl"
+                className="px-4 py-2 bg-[var(--bg-subtle)] text-[var(--text-primary)] hover:text-[var(--text-primary)] text-xs font-bold rounded-[var(--radius-sm)]"
               >
                 {isAr ? "إغلاق" : "Close"}
               </button>

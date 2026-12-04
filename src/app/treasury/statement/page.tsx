@@ -92,16 +92,16 @@ export default function TreasuryStatementPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-slate-900/60 p-5 rounded-2xl border border-slate-800 print:hidden">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-[var(--bg-surface)] p-5 rounded-[var(--radius-md)] border border-[var(--border)] print:hidden">
         <div className="flex items-center gap-3">
-          <div className="p-3 bg-emerald-500/10 text-emerald-400 rounded-xl border border-emerald-500/20">
+          <div className="p-3 bg-[var(--positive-subtle)] text-[var(--positive)] rounded-[var(--radius-sm)] border border-[var(--border-strong)]">
             <Wallet className="w-6 h-6" />
           </div>
           <div>
-            <h1 className="text-xl font-bold text-white tracking-tight">
+            <h1 className="text-xl font-bold text-[var(--text-primary)] tracking-tight">
               {isAr ? "كشف حساب الخزينة النقدية" : "Treasury Account Statement"}
             </h1>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <p className="text-xs text-[var(--text-secondary)] mt-0.5">
               {isAr ? "كشف حساب تفصيلي بحركات الوارد والصادر والرصيد الافتتاحي والتراكمي" : "Detailed ledger statement of inflows, outflows, opening balance, and running balance"}
             </p>
           </div>
@@ -110,14 +110,14 @@ export default function TreasuryStatementPage() {
         <div className="flex items-center gap-2">
           <button
             onClick={exportToExcel}
-            className="flex items-center gap-2 px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-medium border border-slate-700 transition-colors"
+            className="flex items-center gap-2 px-3.5 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] rounded-[var(--radius-sm)] text-xs font-medium border border-[var(--border-strong)] transition-colors"
           >
             <Download className="w-4 h-4" />
             <span>{isAr ? "تصدير إلى Excel" : "Export Excel"}</span>
           </button>
           <button
             onClick={() => window.print()}
-            className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-medium shadow-lg shadow-emerald-900/30 transition-colors"
+            className="flex items-center gap-2 px-4 py-2 bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-[var(--brand-on)] rounded-[var(--radius-sm)] text-xs font-medium transition-colors"
           >
             <Printer className="w-4 h-4" />
             <span>{isAr ? "طباعة الكشف" : "Print Statement"}</span>
@@ -126,13 +126,13 @@ export default function TreasuryStatementPage() {
       </div>
 
       {/* Filter Panel */}
-      <div className="bg-slate-900/80 p-4 rounded-xl border border-slate-800 flex flex-wrap items-center gap-3 print:hidden">
+      <div className="bg-[var(--bg-surface)] p-4 rounded-[var(--radius-sm)] border border-[var(--border)] flex flex-wrap items-center gap-3 print:hidden">
         <div className="flex items-center gap-2">
-          <span className="text-xs text-slate-400 font-medium">{isAr ? "الخزينة:" : "Treasury:"}</span>
+          <span className="text-xs text-[var(--text-secondary)] font-medium">{isAr ? "الخزينة:" : "Treasury:"}</span>
           <select
             value={selectedTreasuryId}
             onChange={e => setSelectedTreasuryId(e.target.value)}
-            className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+            className="bg-[var(--bg-subtle)] border border-[var(--border)] rounded-lg px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
           >
             <option value="all">{isAr ? "جميع الخزائن" : "All Treasuries"}</option>
             {treasuryAccounts.map(t => (
@@ -144,22 +144,22 @@ export default function TreasuryStatementPage() {
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="text-xs text-slate-400 font-medium">{isAr ? "من تاريخ:" : "From:"}</span>
+          <span className="text-xs text-[var(--text-secondary)] font-medium">{isAr ? "من تاريخ:" : "From:"}</span>
           <input
             type="date"
             value={startDate}
             onChange={e => setStartDate(e.target.value)}
-            className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-emerald-500"
+            className="bg-[var(--bg-subtle)] border border-[var(--border)] rounded-lg px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
           />
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="text-xs text-slate-400 font-medium">{isAr ? "إلى تاريخ:" : "To:"}</span>
+          <span className="text-xs text-[var(--text-secondary)] font-medium">{isAr ? "إلى تاريخ:" : "To:"}</span>
           <input
             type="date"
             value={endDate}
             onChange={e => setEndDate(e.target.value)}
-            className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-emerald-500"
+            className="bg-[var(--bg-subtle)] border border-[var(--border)] rounded-lg px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
           />
         </div>
 
@@ -170,7 +170,7 @@ export default function TreasuryStatementPage() {
               setStartDate("");
               setEndDate("");
             }}
-            className="text-xs text-slate-400 hover:text-white px-2.5 py-1.5 bg-slate-800 rounded-lg"
+            className="text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] px-2.5 py-1.5 bg-[var(--bg-subtle)] rounded-lg"
           >
             {isAr ? "إعادة ضبط" : "Reset"}
           </button>
@@ -179,30 +179,30 @@ export default function TreasuryStatementPage() {
 
       {/* KPI Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 print:hidden">
-        <div className="bg-slate-900/80 p-4 rounded-xl border border-slate-800">
-          <span className="text-xs text-slate-400 block">{isAr ? "الرصيد الافتتاحي" : "Opening Balance"}</span>
-          <div className="text-lg font-bold font-mono text-slate-200 mt-1">
+        <div className="bg-[var(--bg-surface)] p-4 rounded-[var(--radius-sm)] border border-[var(--border)]">
+          <span className="text-xs text-[var(--text-secondary)] block">{isAr ? "الرصيد الافتتاحي" : "Opening Balance"}</span>
+          <div className="text-lg font-bold font-mono text-[var(--text-primary)] mt-1">
             {formatCurrency(initialBalance, organization.currency, locale)}
           </div>
         </div>
 
-        <div className="bg-slate-900/80 p-4 rounded-xl border border-slate-800">
-          <span className="text-xs text-slate-400 block">{isAr ? "إجمالي المقبوضات (وارد)" : "Total Inflow"}</span>
-          <div className="text-lg font-bold font-mono text-emerald-400 mt-1">
+        <div className="bg-[var(--bg-surface)] p-4 rounded-[var(--radius-sm)] border border-[var(--border)]">
+          <span className="text-xs text-[var(--text-secondary)] block">{isAr ? "إجمالي المقبوضات (وارد)" : "Total Inflow"}</span>
+          <div className="text-lg font-bold font-mono text-[var(--positive)] mt-1">
             {formatCurrency(totalInflow, organization.currency, locale)}
           </div>
         </div>
 
-        <div className="bg-slate-900/80 p-4 rounded-xl border border-slate-800">
-          <span className="text-xs text-slate-400 block">{isAr ? "إجمالي المدفوعات (صادر)" : "Total Outflow"}</span>
-          <div className="text-lg font-bold font-mono text-amber-400 mt-1">
+        <div className="bg-[var(--bg-surface)] p-4 rounded-[var(--radius-sm)] border border-[var(--border)]">
+          <span className="text-xs text-[var(--text-secondary)] block">{isAr ? "إجمالي المدفوعات (صادر)" : "Total Outflow"}</span>
+          <div className="text-lg font-bold font-mono text-[var(--warning)] mt-1">
             {formatCurrency(totalOutflow, organization.currency, locale)}
           </div>
         </div>
 
-        <div className="bg-slate-900/80 p-4 rounded-xl border border-slate-800">
-          <span className="text-xs text-slate-400 block">{isAr ? "الرصيد الختامي الحالي" : "Closing Balance"}</span>
-          <div className={`text-lg font-bold font-mono mt-1 ${finalBalance >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
+        <div className="bg-[var(--bg-surface)] p-4 rounded-[var(--radius-sm)] border border-[var(--border)]">
+          <span className="text-xs text-[var(--text-secondary)] block">{isAr ? "الرصيد الختامي الحالي" : "Closing Balance"}</span>
+          <div className={`text-lg font-bold font-mono mt-1 ${finalBalance >= 0 ? "text-[var(--positive)]" : "text-[var(--negative)]"}`}>
             {formatCurrency(finalBalance, organization.currency, locale)}
           </div>
         </div>
@@ -221,7 +221,7 @@ export default function TreasuryStatementPage() {
             <p className="text-xs font-semibold">
               {selectedTreasuryId === "all" ? (isAr ? "جميع الخزائن" : "All Treasuries") : (isAr ? currentTreasuryObj?.nameAr : currentTreasuryObj?.nameEn)}
             </p>
-            <p className="text-[11px] text-gray-600 mt-1">
+            <p className="text-[11px] text-[var(--text-secondary)] mt-1">
               {startDate ? `${isAr ? "من" : "From"}: ${startDate}` : ""} {endDate ? `${isAr ? "إلى" : "To"}: ${endDate}` : ""}
             </p>
           </div>
@@ -229,14 +229,14 @@ export default function TreasuryStatementPage() {
       </div>
 
       {/* Statement Table */}
-      <div className="bg-slate-900/80 rounded-2xl border border-slate-800 overflow-hidden print:border-none print:bg-white print:text-black">
+      <div className="bg-[var(--bg-surface)] rounded-[var(--radius-md)] border border-[var(--border)] overflow-hidden print:border-none print:bg-[var(--bg-surface)] print:text-black">
         {isLoadingData ? (
           <div className="p-6">
             <TableSkeleton rows={6} columns={7} />
           </div>
         ) : rows.length === 0 ? (
-          <div className="p-12 text-center text-slate-500 space-y-3">
-            <Wallet className="w-10 h-10 mx-auto text-slate-600" />
+          <div className="p-12 text-center text-[var(--text-secondary)] space-y-3">
+            <Wallet className="w-10 h-10 mx-auto text-[var(--text-secondary)]" />
             <p className="text-sm font-medium">
               {isAr ? "لا توجد حركات مسجلة للخزينة في هذه الفترة" : "No transactions found"}
             </p>
@@ -244,7 +244,7 @@ export default function TreasuryStatementPage() {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-right text-xs">
-              <thead className="bg-slate-950/80 text-slate-400 border-b border-slate-800 font-semibold print:bg-gray-100 print:text-black">
+              <thead className="bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-b border-[var(--border)] font-semibold print:bg-[var(--bg-subtle)] print:text-black">
                 <tr>
                   <th className="p-3.5">{isAr ? "التاريخ" : "Date"}</th>
                   <th className="p-3.5">{isAr ? "رقم السند / المرجع" : "Ref #"}</th>
@@ -255,7 +255,7 @@ export default function TreasuryStatementPage() {
                   <th className="p-3.5 text-left">{isAr ? "الرصيد التراكمي" : "Running Balance"}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60 print:divide-gray-300">
+              <tbody className="divide-y divide-[var(--border)] print:divide-[var(--border)]">
                 {rows.map((r, idx) => {
                   const isOpening = r.type === "opening";
                   const inflowVal = Number(r.inflow ?? r.debit ?? 0);
@@ -267,28 +267,28 @@ export default function TreasuryStatementPage() {
                       key={idx}
                       className={
                         isOpening
-                          ? "bg-slate-950/90 font-semibold text-emerald-400 border-b border-slate-700/60"
-                          : "hover:bg-slate-800/40 transition-colors text-slate-200"
+                          ? "bg-[var(--bg-subtle)] font-semibold text-[var(--positive)] border-b border-[var(--border-strong)]"
+                          : "hover:bg-[var(--bg-subtle)] transition-colors text-[var(--text-primary)]"
                       }
                     >
-                      <td className="p-3.5 font-mono text-slate-300 print:text-black">
+                      <td className="p-3.5 font-mono text-[var(--text-primary)] print:text-black">
                         {r.date}
                       </td>
-                      <td className="p-3.5 font-mono font-bold text-white print:text-black">
+                      <td className="p-3.5 font-mono font-bold text-[var(--text-primary)] print:text-black">
                         {r.referenceNumber}
                       </td>
                       <td className="p-3.5">
                         {isOpening ? (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/10 text-blue-400 border border-blue-500/20">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--brand-subtle)] text-[var(--brand)] border border-[var(--border-strong)]">
                             {isAr ? "رصيد افتتاحي" : "Opening"}
                           </span>
                         ) : r.type === "receipt" ? (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 inline-flex items-center gap-1">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--positive-subtle)] text-[var(--positive)] border border-[var(--border-strong)] inline-flex items-center gap-1">
                             <ArrowDownLeft className="w-3 h-3" />
                             {isAr ? "قبض نقدي" : "Receipt"}
                           </span>
                         ) : (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20 inline-flex items-center gap-1">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--warning-subtle)] text-[var(--warning)] border border-[var(--warning)] inline-flex items-center gap-1">
                             <ArrowUpRight className="w-3 h-3" />
                             {isAr ? "صرف نقدي" : "Payment"}
                           </span>
@@ -297,31 +297,31 @@ export default function TreasuryStatementPage() {
                       <td className="p-3.5 font-medium max-w-xs truncate print:text-black">
                         {r.description}
                       </td>
-                      <td className="p-3.5 text-left font-mono font-bold text-emerald-400">
+                      <td className="p-3.5 text-left font-mono font-bold text-[var(--positive)]">
                         {inflowVal > 0 ? formatCurrency(inflowVal, organization.currency, locale) : "-"}
                       </td>
-                      <td className="p-3.5 text-left font-mono font-bold text-amber-400">
+                      <td className="p-3.5 text-left font-mono font-bold text-[var(--warning)]">
                         {outflowVal > 0 ? formatCurrency(outflowVal, organization.currency, locale) : "-"}
                       </td>
-                      <td className="p-3.5 text-left font-mono font-bold text-white text-sm print:text-black">
+                      <td className="p-3.5 text-left font-mono font-bold text-[var(--text-primary)] text-sm print:text-black">
                         {formatCurrency(balanceVal, organization.currency, locale)}
                       </td>
                     </tr>
                   );
                 })}
               </tbody>
-              <tfoot className="bg-slate-950 text-slate-300 font-bold border-t-2 border-slate-700 print:bg-gray-100 print:text-black">
+              <tfoot className="bg-[var(--bg-subtle)] text-[var(--text-primary)] font-bold border-t-2 border-[var(--border-strong)] print:bg-[var(--bg-subtle)] print:text-black">
                 <tr>
                   <td colSpan={4} className="p-3.5 text-right">
                     {isAr ? "الإجماليات والحركة الصافية:" : "Totals & Net Movement:"}
                   </td>
-                  <td className="p-3.5 text-left font-mono text-emerald-400">
+                  <td className="p-3.5 text-left font-mono text-[var(--positive)]">
                     {formatCurrency(totalInflow, organization.currency, locale)}
                   </td>
-                  <td className="p-3.5 text-left font-mono text-amber-400">
+                  <td className="p-3.5 text-left font-mono text-[var(--warning)]">
                     {formatCurrency(totalOutflow, organization.currency, locale)}
                   </td>
-                  <td className="p-3.5 text-left font-mono text-white text-sm print:text-black">
+                  <td className="p-3.5 text-left font-mono text-[var(--text-primary)] text-sm print:text-black">
                     {formatCurrency(finalBalance, organization.currency, locale)}
                   </td>
                 </tr>

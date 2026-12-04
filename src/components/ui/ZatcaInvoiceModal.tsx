@@ -14,6 +14,7 @@ import { generateZatcaQrDataUrl } from "@/lib/zatca-qr";
 import Modal from "./Modal";
 import { Button } from "./primitives/Button";
 import { Input, FieldLabel } from "./primitives/Input";
+import { BdiCode } from "./primitives/Numeric";
 import { Printer, EnvelopeSimple, PaperPlaneTilt, CheckCircle } from "@phosphor-icons/react";
 
 interface ZatcaInvoiceModalProps {
@@ -75,8 +76,7 @@ export default function ZatcaInvoiceModal({ invoice, isOpen, onClose }: ZatcaInv
   const useArPrintDigits = isAr && printArabicIndicDigits;
   const fmtMoney = (val: number) =>
     formatCurrencyForPrint(val, organization.currency, locale, useArPrintDigits);
-  const fmtQty = (val: number) =>
-    formatNumberForPrint(val, 0, useArPrintDigits, locale);
+  const fmtQty = (val: number) => formatNumberForPrint(val, 0, useArPrintDigits, locale);
   const fmtDt = (dt: string) => formatDateForPrint(dt, locale, useArPrintDigits);
   const fmtCode = (v: string) => (useArPrintDigits ? toArabicIndicDigits(v) : v);
 
@@ -104,7 +104,7 @@ export default function ZatcaInvoiceModal({ invoice, isOpen, onClose }: ZatcaInv
 
     const printEl = document.getElementById("printable-invoice");
     if (printEl) {
-      const htmlSnapshot = `<!DOCTYPE html><html dir="${isAr ? "rtl" : "ltr"}" lang="${isAr ? "ar" : "en"}"><head><meta charset="utf-8"/><title>${emailSubject}</title><style>body{font-family:"IBM Plex Sans Arabic",Tahoma,Arial,sans-serif;padding:24px;color:#1C1B18;background:#fff}table{width:100%;border-collapse:collapse;margin-top:16px}th,td{border:1px solid #CECBC0;padding:8px;font-size:13px}th{background:#F0EFEA;font-weight:600}</style></head><body>${printEl.innerHTML}</body></html>`;
+      const htmlSnapshot = `<!DOCTYPE html><html dir="${isAr ? "rtl" : "ltr"}" lang="${isAr ? "ar" : "en"}"><head><meta charset="utf-8"/><title>${emailSubject}</title><style>body{font-family:"IBM Plex Sans Arabic",Tahoma,Arial,sans-serif;padding:24px;color:#1B1F1E;background:#fff}table{width:100%;border-collapse:collapse;margin-top:16px}th,td{border:1px solid #D2CFC7;padding:8px;font-size:13px}th{background:#F0EFEB;font-weight:600}</style></head><body>${printEl.innerHTML}</body></html>`;
       const blob = new Blob([htmlSnapshot], { type: "text/html;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -140,88 +140,89 @@ export default function ZatcaInvoiceModal({ invoice, isOpen, onClose }: ZatcaInv
       maxWidth="5xl"
     >
       <div className="space-y-4">
-        {/* Print-only Arabic-Indic digits toggle (never changes screen UI) */}
         {isAr && (
-          <div className="flex items-center justify-between px-3 py-2 bg-[var(--bg-subtle)] border border-[var(--border-hairline)] rounded-[var(--radius-sm)] text-[12px] print:hidden">
-            <label className="inline-flex items-center gap-2 cursor-pointer text-[var(--fg-secondary)]">
+          <div className="flex items-center justify-between px-3 py-2 bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] text-[12px] print:hidden">
+            <label className="inline-flex items-center gap-2 cursor-pointer text-[var(--text-secondary)]">
               <input
                 type="checkbox"
                 checked={printArabicIndicDigits}
                 onChange={(e) => setPrintArabicIndicDigits(e.target.checked)}
-                className="w-3.5 h-3.5 accent-[var(--accent)] cursor-pointer"
+                className="w-3.5 h-3.5 accent-[var(--brand)] cursor-pointer"
               />
               <span>استخدام الأرقام العربية الهندية (٠-٩) في المستند المطبوع فقط</span>
             </label>
-            <span className="font-mono tabular-nums text-[var(--fg-muted)]">
+            <BdiCode className="text-[var(--text-secondary)]">
               {printArabicIndicDigits ? "٠١٢٣٤٥٦٧٨٩" : "0123456789"}
-            </span>
+            </BdiCode>
           </div>
         )}
 
-        <div className="space-y-5 text-[var(--fg-primary)]" id="printable-invoice">
-          <div className="flex justify-between items-start border-b border-[var(--border-hairline)] pb-4">
+        <div className="space-y-5 text-[var(--text-primary)]" id="printable-invoice">
+          <div className="flex justify-between items-start border-b border-[var(--border)] pb-4">
             <div className="space-y-0.5">
-              <div className="text-[18px] font-bold text-[var(--accent)]">
+              <div className="text-[18px] font-bold text-[var(--brand)]">
                 {organization.nameAr}
               </div>
-              <div className="text-[12px] text-[var(--fg-muted)]">{organization.nameEn}</div>
-              <div className="text-[12px] text-[var(--fg-secondary)] pt-1">
+              <div className="text-[12px] text-[var(--text-secondary)]">{organization.nameEn}</div>
+              <div className="text-[12px] text-[var(--text-secondary)] pt-1">
                 {isAr ? "الرقم الضريبي: " : "VAT No: "}
-                <span className="font-mono tabular-nums font-semibold text-[var(--fg-primary)]">
+                <BdiCode className="font-semibold text-[var(--text-primary)]">
                   {fmtCode(organization.taxNumber || "—")}
-                </span>
+                </BdiCode>
               </div>
-              <div className="text-[12px] text-[var(--fg-muted)]">{organization.address}</div>
+              <div className="text-[12px] text-[var(--text-secondary)]">{organization.address}</div>
             </div>
             {qrUrl && (
-              <div className="flex flex-col items-center bg-white p-1.5 border border-[var(--border-hairline)] rounded-[var(--radius-sm)]">
+              <div className="flex flex-col items-center bg-[var(--bg-surface)] p-1.5 border border-[var(--border)] rounded-[var(--radius-sm)]">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={qrUrl} alt="ZATCA / ETA QR" className="w-20 h-20" />
-                <span className="text-[9px] text-[#1C1B18] font-mono mt-0.5">E-Invoice QR</span>
+                <span className="text-[9px] text-[var(--text-secondary)] font-mono mt-0.5">
+                  E-Invoice QR
+                </span>
               </div>
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-4 bg-[var(--bg-subtle)] p-3.5 rounded-[var(--radius-md)] text-[12px] border border-[var(--border-hairline)]">
+          <div className="grid grid-cols-2 gap-4 bg-[var(--bg-subtle)] p-3.5 rounded-[var(--radius-md)] text-[12px] border border-[var(--border)]">
             <div>
-              <span className="text-[var(--fg-muted)] block">
+              <span className="text-[var(--text-secondary)] block">
                 {isAr ? "العميل:" : "Customer:"}
               </span>
-              <div className="font-semibold text-[var(--fg-primary)] text-[14px] mt-0.5">
+              <div className="font-semibold text-[var(--text-primary)] text-[14px] mt-0.5">
                 {invoice.customerName}
               </div>
-              <div className="text-[var(--fg-secondary)] font-mono tabular-nums">
+              <div className="text-[var(--text-secondary)]">
                 {isAr ? "الرقم الضريبي: " : "Tax ID: "}
-                {fmtCode(invoice.customerTaxNumber || "—")}
+                <BdiCode>{fmtCode(invoice.customerTaxNumber || "—")}</BdiCode>
               </div>
             </div>
             <div className="text-end">
-              <span className="text-[var(--fg-muted)] block">
+              <span className="text-[var(--text-secondary)] block">
                 {isAr ? "رقم الفاتورة وتاريخ الإصدار:" : "Invoice & Date:"}
               </span>
-              <div className="font-mono tabular-nums font-semibold text-[var(--fg-primary)] text-[14px] mt-0.5">
-                {fmtCode(invoice.invoiceNumber)}
+              <div className="font-semibold text-[var(--text-primary)] text-[14px] mt-0.5">
+                <BdiCode>{fmtCode(invoice.invoiceNumber)}</BdiCode>
               </div>
-              <div className="text-[var(--fg-secondary)] font-mono tabular-nums">
-                {fmtDt(invoice.date)}
+              <div className="text-[var(--text-secondary)]">
+                <BdiCode>{fmtDt(invoice.date)}</BdiCode>
               </div>
             </div>
           </div>
 
-          <div className="overflow-x-auto border border-[var(--border-hairline)] rounded-[var(--radius-md)]">
+          <div className="overflow-x-auto border border-[var(--border)] rounded-[var(--radius-md)]">
             <table className="w-full text-[13px] border-collapse">
               <thead>
-                <tr className="bg-[var(--bg-subtle)] text-[var(--fg-secondary)] text-[12px] font-semibold border-b border-[var(--border-strong)]">
+                <tr className="h-9 bg-[var(--bg-subtle)] text-[var(--text-secondary)] text-[12px] font-medium border-b border-[var(--border)]">
                   <th className="px-3 py-2 text-start">{isAr ? "كود الصنف" : "SKU"}</th>
                   <th className="px-3 py-2 text-start">{isAr ? "اسم الصنف" : "Item"}</th>
                   <th className="px-3 py-2 text-end">{isAr ? "الكمية" : "Qty"}</th>
-                  <th className="px-3 py-2 text-end">{isAr ? "سعر الوحدة" : "Unit Price"}</th>
+                  <th className="px-3 py-2 text-end">{isAr ? "السعر" : "Unit Price"}</th>
                   <th className="px-3 py-2 text-end">{isAr ? "القيمة" : "Subtotal"}</th>
                   <th className="px-3 py-2 text-end">{isAr ? "الضريبة" : "VAT"}</th>
                   <th className="px-3 py-2 text-end">{isAr ? "الإجمالي" : "Total"}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[var(--border-hairline)]">
+              <tbody className="divide-y divide-[var(--border)]">
                 {invoice.items.map((item, idx) => {
                   const matchedProd = products.find((p) => p.id === item.productId);
                   const itemCode = matchedProd?.sku || "—";
@@ -239,27 +240,29 @@ export default function ZatcaInvoiceModal({ invoice, isOpen, onClose }: ZatcaInv
                   const effectiveItemTotal = lineValue + effectiveItemTaxAmt;
 
                   return (
-                    <tr key={idx} className="h-9">
-                      <td className="px-3 py-1.5 font-mono tabular-nums text-[var(--fg-secondary)]">
-                        {fmtCode(itemCode)}
+                    <tr key={idx} className="h-10">
+                      <td className="px-3 py-1.5 text-[var(--text-secondary)]">
+                        <BdiCode>{fmtCode(itemCode)}</BdiCode>
                       </td>
-                      <td className="px-3 py-1.5 font-medium text-[var(--fg-primary)]">
+                      <td className="px-3 py-1.5 font-medium text-[var(--text-primary)]">
                         {item.productName}
                       </td>
-                      <td className="px-3 py-1.5 text-end font-mono tabular-nums">
-                        {fmtQty(qty)}
+                      <td className="px-3 py-1.5 text-end">
+                        <BdiCode>{fmtQty(qty)}</BdiCode>
                       </td>
-                      <td className="px-3 py-1.5 text-end font-mono tabular-nums">
-                        {fmtMoney(price)}
+                      <td className="px-3 py-1.5 text-end">
+                        <BdiCode>{fmtMoney(price)}</BdiCode>
                       </td>
-                      <td className="px-3 py-1.5 text-end font-mono tabular-nums">
-                        {fmtMoney(lineValue)}
+                      <td className="px-3 py-1.5 text-end">
+                        <BdiCode>{fmtMoney(lineValue)}</BdiCode>
                       </td>
-                      <td className="px-3 py-1.5 text-end font-mono tabular-nums text-[var(--fg-secondary)]">
-                        {effectiveItemTaxAmt <= 0 ? fmtCode("0.00") : fmtMoney(effectiveItemTaxAmt)}
+                      <td className="px-3 py-1.5 text-end text-[var(--text-secondary)]">
+                        <BdiCode>
+                          {effectiveItemTaxAmt <= 0 ? fmtCode("0.00") : fmtMoney(effectiveItemTaxAmt)}
+                        </BdiCode>
                       </td>
-                      <td className="px-3 py-1.5 text-end font-mono tabular-nums font-semibold">
-                        {fmtMoney(effectiveItemTotal)}
+                      <td className="px-3 py-1.5 text-end font-semibold">
+                        <BdiCode>{fmtMoney(effectiveItemTotal)}</BdiCode>
                       </td>
                     </tr>
                   );
@@ -269,67 +272,60 @@ export default function ZatcaInvoiceModal({ invoice, isOpen, onClose }: ZatcaInv
           </div>
 
           <div className="flex justify-end">
-            <div className="w-80 space-y-1.5 text-[13px] bg-[var(--bg-subtle)] p-3.5 rounded-[var(--radius-md)] border border-[var(--border-hairline)]">
-              <div className="flex justify-between text-[var(--fg-secondary)]">
+            <div className="w-80 space-y-1.5 text-[13px] bg-[var(--bg-subtle)] p-3.5 rounded-[var(--radius-md)] border border-[var(--border)]">
+              <div className="flex justify-between text-[var(--text-secondary)]">
                 <span>{isAr ? "المجموع قبل الخصم" : "Subtotal"}</span>
-                <span className="font-mono tabular-nums font-medium text-[var(--fg-primary)]">
+                <BdiCode className="font-medium text-[var(--text-primary)]">
                   {fmtMoney(invoice.subtotal)}
-                </span>
+                </BdiCode>
               </div>
               {Number(invoice.discountTotal) > 0 && (
-                <div className="flex justify-between text-[var(--semantic-danger)]">
+                <div className="flex justify-between text-[var(--negative)]">
                   <span>{isAr ? "الخصم التجاري" : "Discount"}</span>
-                  <span className="font-mono tabular-nums font-medium">
-                    -{fmtMoney(invoice.discountTotal)}
-                  </span>
+                  <BdiCode className="font-medium">-{fmtMoney(invoice.discountTotal)}</BdiCode>
                 </div>
               )}
-              <div className="flex justify-between text-[var(--fg-secondary)] pt-1 border-t border-[var(--border-hairline)]">
+              <div className="flex justify-between text-[var(--text-secondary)] pt-1 border-t border-[var(--border)]">
                 <span>{isAr ? "الوعاء الخاضع للضريبة" : "Taxable Base"}</span>
-                <span className="font-mono tabular-nums font-medium text-[var(--fg-primary)]">
+                <BdiCode className="font-medium text-[var(--text-primary)]">
                   {fmtMoney(netTaxableBase)}
-                </span>
+                </BdiCode>
               </div>
-              <div className="flex justify-between text-[var(--fg-secondary)]">
+              <div className="flex justify-between text-[var(--text-secondary)]">
                 <span>
                   {isAr
                     ? `ضريبة القيمة المضافة (${fmtCode(String(effectiveInvoiceVatRate))}%)`
                     : `VAT (${effectiveInvoiceVatRate}%)`}
                 </span>
-                <span className="font-mono tabular-nums font-medium text-[var(--fg-primary)]">
+                <BdiCode className="font-medium text-[var(--text-primary)]">
                   {invoiceTaxTotal <= 0 ? fmtCode("0.00") : fmtMoney(invoiceTaxTotal)}
-                </span>
+                </BdiCode>
               </div>
-              <div className="flex justify-between text-[15px] font-bold text-[var(--fg-primary)] pt-2 border-t border-[var(--border-strong)]">
+              <div className="flex justify-between text-[15px] font-bold text-[var(--text-primary)] pt-2 border-t border-[var(--border-strong)]">
                 <span>{isAr ? "الإجمالي النهائي" : "Grand Total"}</span>
-                <span className="font-mono tabular-nums text-[var(--accent)]">
-                  {fmtMoney(invoice.grandTotal)}
-                </span>
+                <BdiCode className="text-[var(--brand)]">{fmtMoney(invoice.grandTotal)}</BdiCode>
               </div>
               {invoice.dueAmount !== undefined && (
-                <div className="flex justify-between text-[12px] text-[var(--semantic-warning)] pt-0.5">
+                <div className="flex justify-between text-[12px] text-[var(--warning)] pt-0.5">
                   <span>{isAr ? "المتبقي المستحق" : "Due Balance"}</span>
-                  <span className="font-mono tabular-nums font-semibold">
-                    {fmtMoney(invoice.dueAmount)}
-                  </span>
+                  <BdiCode className="font-semibold">{fmtMoney(invoice.dueAmount)}</BdiCode>
                 </div>
               )}
             </div>
           </div>
         </div>
 
-        {/* Email Panel */}
         {showEmailPanel && (
           <form
             onSubmit={handleSendByEmail}
             className="p-4 bg-[var(--bg-subtle)] border border-[var(--border-strong)] rounded-[var(--radius-md)] space-y-3 print:hidden"
           >
             <div className="flex items-center justify-between">
-              <h4 className="text-[13px] font-semibold text-[var(--fg-primary)]">
+              <h4 className="text-[13px] font-semibold text-[var(--text-primary)]">
                 {isAr ? "إرسال صورة الفاتورة بالبريد الإلكتروني" : "Email Invoice Copy"}
               </h4>
               {emailSent && (
-                <span className="inline-flex items-center gap-1 text-[12px] text-[var(--semantic-success)] font-medium">
+                <span className="inline-flex items-center gap-1 text-[12px] text-[var(--positive)] font-medium">
                   <CheckCircle size={14} weight="regular" />
                   {isAr ? "تم التجهيز" : "Prepared"}
                 </span>
@@ -361,7 +357,7 @@ export default function ZatcaInvoiceModal({ invoice, isOpen, onClose }: ZatcaInv
                 rows={3}
                 value={emailBody}
                 onChange={(e) => setEmailBody(e.target.value)}
-                className="w-full p-2.5 bg-[var(--bg-input)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] text-[13px] text-[var(--fg-primary)] focus:outline-none focus:border-[var(--border-focus)]"
+                className="w-full p-2.5 bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] text-[13px] text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
               />
             </div>
             <div className="flex justify-end gap-2">
@@ -376,7 +372,7 @@ export default function ZatcaInvoiceModal({ invoice, isOpen, onClose }: ZatcaInv
           </form>
         )}
 
-        <div className="flex justify-end gap-2 pt-3 border-t border-[var(--border-hairline)] print:hidden">
+        <div className="flex justify-end gap-2 pt-3 border-t border-[var(--border)] print:hidden">
           <Button variant="secondary" onClick={() => setShowEmailPanel((prev) => !prev)}>
             <EnvelopeSimple size={16} weight="regular" />
             <span>{isAr ? "إرسال بالبريد" : "Email"}</span>

@@ -39,6 +39,7 @@ export default function RootLayout({
     <html
       lang="ar"
       dir="rtl"
+      data-theme="light"
       className={`light ${ibmPlexArabic.variable} ${ibmPlexLatin.variable} ${ibmPlexMono.variable}`}
       suppressHydrationWarning
     >

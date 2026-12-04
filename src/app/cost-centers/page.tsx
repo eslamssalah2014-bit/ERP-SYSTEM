@@ -233,13 +233,13 @@ export default function CostCentersPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-slate-900 p-6 rounded-3xl border border-slate-800 shadow-sm">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-[var(--bg-surface)] p-6 rounded-[var(--radius-md)] border border-[var(--border)]">
         <div>
-          <h1 className="text-xl font-bold text-white flex items-center gap-2.5">
-            <Layers className="w-6 h-6 text-emerald-400" />
+          <h1 className="text-xl font-bold text-[var(--text-primary)] flex items-center gap-2.5">
+            <Layers className="w-6 h-6 text-[var(--positive)]" />
             <span>{isAr ? "دليل وهيكل مراكز التكلفة" : "Cost Centers Directory & Hierarchy"}</span>
           </h1>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-[var(--text-secondary)] mt-1">
             {isAr ? "الهيكل الهرمي للشجرة (مراكز رئيسية وفرعية) لتوجيه المصروفات والإيرادات التحليلية" : "Hierarchical parent-child tree structure for multi-dimensional cost accounting"}
           </p>
         </div>
@@ -247,7 +247,7 @@ export default function CostCentersPage() {
         <div className="flex items-center gap-2.5 flex-wrap">
           <a
             href="/cost-centers/report"
-            className="flex items-center gap-2 px-3.5 py-2.5 bg-slate-800 hover:bg-slate-700 text-emerald-400 text-xs font-bold rounded-xl border border-slate-700 transition-all shadow-sm"
+            className="flex items-center gap-2 px-3.5 py-2.5 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--positive)] text-xs font-bold rounded-[var(--radius-sm)] border border-[var(--border-strong)] transition-all"
           >
             <Layers className="w-4 h-4" />
             <span>{isAr ? "تقرير حركة مراكز التكلفة التفصيلي" : "Movement Report"}</span>
@@ -258,7 +258,7 @@ export default function CostCentersPage() {
               setCode("CC-" + (costCenters.length + 1).toString().padStart(2, "0"));
               setIsAddModalOpen(true);
             }}
-            className="flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-500 hover:opacity-95 text-white text-xs font-bold rounded-xl shadow-lg shadow-emerald-950/60 transition-all cursor-pointer"
+            className="flex items-center gap-2 px-4 py-2.5 bg-[var(--brand)] hover:opacity-95 text-[var(--brand-on)] text-xs font-bold rounded-[var(--radius-sm)] transition-all cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>{isAr ? "إضافة مركز تكلفة جديد" : "Add Cost Center"}</span>
@@ -267,47 +267,47 @@ export default function CostCentersPage() {
       </div>
 
       {/* Filter & Search Bar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-slate-900/80 p-4 rounded-2xl border border-slate-800">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-[var(--bg-surface)] p-4 rounded-[var(--radius-md)] border border-[var(--border)]">
         <div className="flex items-center gap-2 flex-wrap">
           <button
             onClick={() => setTypeFilter("all")}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${typeFilter === "all" ? "bg-emerald-600 text-white" : "bg-slate-800 text-slate-400 hover:text-white"}`}
+            className={`px-3 py-1.5 rounded-[var(--radius-sm)] text-xs font-bold transition-colors ${typeFilter === "all" ? "bg-[var(--brand)] text-[var(--brand-on)]" : "bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"}`}
           >
             {isAr ? "كافة المراكز" : "All"} ({costCenters.length})
           </button>
           <button
             onClick={() => setTypeFilter("main")}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${typeFilter === "main" ? "bg-emerald-600 text-white" : "bg-slate-800 text-slate-400 hover:text-white"}`}
+            className={`px-3 py-1.5 rounded-[var(--radius-sm)] text-xs font-bold transition-colors ${typeFilter === "main" ? "bg-[var(--brand)] text-[var(--brand-on)]" : "bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"}`}
           >
             {isAr ? "مراكز رئيسية فقط (L1)" : "Main Centers (L1)"}
           </button>
           <button
             onClick={() => setTypeFilter("sub")}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${typeFilter === "sub" ? "bg-emerald-600 text-white" : "bg-slate-800 text-slate-400 hover:text-white"}`}
+            className={`px-3 py-1.5 rounded-[var(--radius-sm)] text-xs font-bold transition-colors ${typeFilter === "sub" ? "bg-[var(--brand)] text-[var(--brand-on)]" : "bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"}`}
           >
             {isAr ? "مراكز فرعية فقط (L2)" : "Sub Centers (L2)"}
           </button>
           <button
             onClick={() => setTypeFilter("expense")}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${typeFilter === "expense" ? "bg-blue-600 text-white" : "bg-slate-800 text-slate-400 hover:text-white"}`}
+            className={`px-3 py-1.5 rounded-[var(--radius-sm)] text-xs font-bold transition-colors ${typeFilter === "expense" ? "bg-[var(--brand)] text-[var(--brand-on)]" : "bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"}`}
           >
             {isAr ? "مصروفات" : "Expenses"}
           </button>
           <button
             onClick={() => setTypeFilter("revenue")}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${typeFilter === "revenue" ? "bg-teal-600 text-white" : "bg-slate-800 text-slate-400 hover:text-white"}`}
+            className={`px-3 py-1.5 rounded-[var(--radius-sm)] text-xs font-bold transition-colors ${typeFilter === "revenue" ? "bg-[var(--brand)] text-[var(--brand-on)]" : "bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"}`}
           >
             {isAr ? "إيرادات" : "Revenues"}
           </button>
           <button
             onClick={() => setTypeFilter("asset")}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${typeFilter === "asset" ? "bg-indigo-600 text-white" : "bg-slate-800 text-slate-400 hover:text-white"}`}
+            className={`px-3 py-1.5 rounded-[var(--radius-sm)] text-xs font-bold transition-colors ${typeFilter === "asset" ? "bg-[var(--brand)] text-[var(--brand-on)]" : "bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"}`}
           >
             {isAr ? "أصول" : "Assets"}
           </button>
           <button
             onClick={() => setTypeFilter("liability")}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${typeFilter === "liability" ? "bg-amber-600 text-white" : "bg-slate-800 text-slate-400 hover:text-white"}`}
+            className={`px-3 py-1.5 rounded-[var(--radius-sm)] text-xs font-bold transition-colors ${typeFilter === "liability" ? "bg-[var(--warning)] text-[var(--brand-on)]" : "bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"}`}
           >
             {isAr ? "التزامات" : "Liabilities"}
           </button>
@@ -319,17 +319,17 @@ export default function CostCentersPage() {
             placeholder={isAr ? "بحث بالكود أو الاسم..." : "Search code or name..."}
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
-            className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+            className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
           />
         </div>
       </div>
 
       {/* Cost Centers Hierarchical Table */}
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-sm">
+      <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-right border-collapse">
             <thead>
-              <tr className="bg-slate-800/80 text-slate-400 font-bold border-b border-slate-700">
+              <tr className="bg-[var(--bg-subtle)] text-[var(--text-secondary)] font-bold border-b border-[var(--border-strong)]">
                 <th className="p-3.5 rounded-r-lg font-mono">{isAr ? "كود المركز" : "Code"}</th>
                 <th className="p-3.5">{isAr ? "اسم مركز التكلفة والتسلسل الهرمي" : "Cost Center Name & Hierarchy"}</th>
                 <th className="p-3.5 text-center">{isAr ? "طبيعة المركز" : "Type"}</th>
@@ -338,12 +338,12 @@ export default function CostCentersPage() {
                 <th className="p-3.5 rounded-l-lg text-center">{isAr ? "الإجراءات" : "Actions"}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/60">
+            <tbody className="divide-y divide-[var(--border)]">
               {filteredCostCenters.map(({ cc, parent, childrenCount, depth }) => {
                 const isChild = depth > 0;
                 return (
-                  <tr key={cc.id} className={`hover:bg-slate-800/30 ${depth === 0 ? "bg-slate-850/40" : ""}`}>
-                    <td className="p-3.5 font-mono font-bold text-emerald-400">
+                  <tr key={cc.id} className={`hover:bg-[var(--bg-subtle)] ${depth === 0 ? "bg-slate-850/40" : ""}`}>
+                    <td className="p-3.5 font-mono font-bold text-[var(--positive)]">
                       {cc.code}
                     </td>
                     <td className="p-3.5">
@@ -356,19 +356,19 @@ export default function CostCentersPage() {
                       >
                         {depth > 0 ? (
                           <>
-                            <span className="text-emerald-500/70 font-mono text-sm">└──</span>
-                            <span className="font-semibold text-white">{isAr ? cc.nameAr : cc.nameEn}</span>
+                            <span className="text-[var(--positive)]/70 font-mono text-sm">└──</span>
+                            <span className="font-semibold text-[var(--text-primary)]">{isAr ? cc.nameAr : cc.nameEn}</span>
                             {parent && (
-                              <span className="px-2 py-0.5 rounded-md text-[10px] font-mono bg-slate-800 text-slate-400 border border-slate-700">
+                              <span className="px-2 py-0.5 rounded-md text-[10px] font-mono bg-[var(--bg-subtle)] text-[var(--text-secondary)] border border-[var(--border-strong)]">
                                 {isAr ? `تابع لـ: [${parent.code}] ${parent.nameAr}` : `Sub of: [${parent.code}] ${parent.nameEn}`}
                               </span>
                             )}
                           </>
                         ) : (
                           <>
-                            <span className="font-bold text-white text-sm">{isAr ? cc.nameAr : cc.nameEn}</span>
+                            <span className="font-bold text-[var(--text-primary)] text-sm">{isAr ? cc.nameAr : cc.nameEn}</span>
                             {childrenCount > 0 && (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--positive-subtle)] text-[var(--positive)] border border-[var(--border-strong)]">
                                 {childrenCount} {isAr ? "مراكز فرعية" : "sub-centers"}
                               </span>
                             )}
@@ -381,25 +381,25 @@ export default function CostCentersPage() {
                         const t = cc.costCenterType || cc.type || "expense";
                         if (t === "revenue") {
                           return (
-                            <span className="px-2.5 py-1 bg-emerald-500/10 text-emerald-400 rounded-xl font-bold border border-emerald-500/20 text-[10px]">
+                            <span className="px-2.5 py-1 bg-[var(--positive-subtle)] text-[var(--positive)] rounded-[var(--radius-sm)] font-bold border border-[var(--border-strong)] text-[10px]">
                               {isAr ? "إيراد" : "Revenue"}
                             </span>
                           );
                         } else if (t === "asset") {
                           return (
-                            <span className="px-2.5 py-1 bg-indigo-500/10 text-indigo-400 rounded-xl font-bold border border-indigo-500/20 text-[10px]">
+                            <span className="px-2.5 py-1 bg-[var(--brand-subtle)] text-[var(--brand)] rounded-[var(--radius-sm)] font-bold border border-[var(--border-strong)] text-[10px]">
                               {isAr ? "أصل" : "Asset"}
                             </span>
                           );
                         } else if (t === "liability") {
                           return (
-                            <span className="px-2.5 py-1 bg-amber-500/10 text-amber-400 rounded-xl font-bold border border-amber-500/20 text-[10px]">
+                            <span className="px-2.5 py-1 bg-[var(--warning-subtle)] text-[var(--warning)] rounded-[var(--radius-sm)] font-bold border border-[var(--warning)] text-[10px]">
                               {isAr ? "التزامات" : "Liability"}
                             </span>
                           );
                         } else {
                           return (
-                            <span className="px-2.5 py-1 bg-blue-500/10 text-blue-400 rounded-xl font-bold border border-blue-500/20 text-[10px]">
+                            <span className="px-2.5 py-1 bg-[var(--brand-subtle)] text-[var(--brand)] rounded-[var(--radius-sm)] font-bold border border-[var(--border-strong)] text-[10px]">
                               {isAr ? "مصروف" : "Expense"}
                             </span>
                           );
@@ -409,14 +409,14 @@ export default function CostCentersPage() {
                     <td className="p-3.5 text-center">
                       <span className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border ${
                         depth === 0
-                          ? "bg-emerald-500/10 text-emerald-300 border-emerald-500/20"
-                          : "bg-slate-800 text-amber-300 border-amber-500/20"
+                          ? "bg-[var(--positive-subtle)] text-[var(--positive)] border-[var(--border-strong)]"
+                          : "bg-[var(--bg-subtle)] text-[var(--warning)] border-[var(--warning)]"
                       }`}>
                         {isAr ? `المستوى ${cc.level || depth + 1}` : `Level ${cc.level || depth + 1}`}
                       </span>
                     </td>
                     <td className="p-3.5 text-center">
-                      <span className="px-2.5 py-1 bg-emerald-500/10 text-emerald-400 rounded-xl font-bold border border-emerald-500/20 text-[10px]">
+                      <span className="px-2.5 py-1 bg-[var(--positive-subtle)] text-[var(--positive)] rounded-[var(--radius-sm)] font-bold border border-[var(--border-strong)] text-[10px]">
                         {isAr ? "نشط" : "Active"}
                       </span>
                     </td>
@@ -425,14 +425,14 @@ export default function CostCentersPage() {
                         <button
                           onClick={() => handleOpenEdit(cc)}
                           title={isAr ? "تعديل المركز" : "Edit"}
-                          className="p-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 transition-all cursor-pointer"
+                          className="p-1.5 rounded-lg bg-[var(--positive-subtle)] hover:bg-[var(--brand-hover)] text-[var(--positive)] transition-all cursor-pointer"
                         >
                           <Edit className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => setDeleteTargetId(cc.id)}
                           title={isAr ? "حذف المركز" : "Delete"}
-                          className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 transition-all cursor-pointer"
+                          className="p-1.5 rounded-lg bg-[var(--negative-subtle)] hover:opacity-90 text-[var(--negative)] transition-all cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -454,28 +454,28 @@ export default function CostCentersPage() {
       >
         <form onSubmit={handleCreateCostCenter} className="space-y-4 text-xs">
           {formError && (
-            <div className="p-3 bg-rose-500/20 border border-rose-500/40 rounded-xl text-rose-300 flex items-center gap-2">
+            <div className="p-3 bg-[var(--negative-subtle)] border border-[var(--negative)] rounded-[var(--radius-sm)] text-[var(--negative)] flex items-center gap-2">
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
               <span>{formError}</span>
             </div>
           )}
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-slate-400 font-semibold mb-1">{isAr ? "كود المركز *" : "Code *"}</label>
+              <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "كود المركز *" : "Code *"}</label>
               <input
                 type="text"
                 required
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-emerald-500"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--brand)]"
               />
             </div>
             <div>
-              <label className="block text-slate-400 font-semibold mb-1">{isAr ? "طبيعة المركز *" : "Center Type *"}</label>
+              <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "طبيعة المركز *" : "Center Type *"}</label>
               <select
                 value={costCenterType}
                 onChange={(e) => setCostCenterType(e.target.value as CostCenterType)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
               >
                 <option value="expense">{isAr ? "مصروف (Expense)" : "Expense"}</option>
                 <option value="revenue">{isAr ? "إيراد (Revenue)" : "Revenue"}</option>
@@ -486,11 +486,11 @@ export default function CostCentersPage() {
           </div>
 
           <div>
-            <label className="block text-slate-400 font-semibold mb-1">{isAr ? "المركز الرئيسي (الأب - متاح لكافة المستويات)" : "Parent Center (All Levels Supported)"}</label>
+            <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "المركز الرئيسي (الأب - متاح لكافة المستويات)" : "Parent Center (All Levels Supported)"}</label>
             <select
               value={parentId}
               onChange={(e) => setParentId(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white"
+              className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)]"
             >
               <option value="">{isAr ? "--- مركز رئيسي مستقل (المستوى 1) ---" : "--- Top-Level Root Center (L1) ---"}</option>
               {hierarchicalCostCenters.map(({ cc, depth }) => (
@@ -502,39 +502,39 @@ export default function CostCentersPage() {
           </div>
 
           <div>
-            <label className="block text-slate-400 font-semibold mb-1">{isAr ? "اسم مركز التكلفة (عربي) *" : "Name (AR) *"}</label>
+            <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "اسم مركز التكلفة (عربي) *" : "Name (AR) *"}</label>
             <input
               type="text"
               required
               value={nameAr}
               onChange={(e) => setNameAr(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500"
+              className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
             />
           </div>
 
           <div>
-            <label className="block text-slate-400 font-semibold mb-1">{isAr ? "اسم مركز التكلفة (إنجليزي)" : "Name (EN)"}</label>
+            <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "اسم مركز التكلفة (إنجليزي)" : "Name (EN)"}</label>
             <input
               type="text"
               value={nameEn}
               onChange={(e) => setNameEn(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500"
+              className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
             />
           </div>
 
-          <div className="flex justify-end gap-3 pt-4 border-t border-slate-800">
+          <div className="flex justify-end gap-3 pt-4 border-t border-[var(--border)]">
             <button
               type="button"
               disabled={isSubmitting}
               onClick={() => setIsAddModalOpen(false)}
-              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl disabled:opacity-50 cursor-pointer"
+              className="px-4 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] font-bold rounded-[var(--radius-sm)] disabled:opacity-50 cursor-pointer"
             >
               {isAr ? "إلغاء" : "Cancel"}
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="flex items-center gap-2 px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl disabled:opacity-50 cursor-pointer shadow-lg"
+              className="flex items-center gap-2 px-5 py-2 bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-[var(--brand-on)] font-bold rounded-[var(--radius-sm)] disabled:opacity-50 cursor-pointer"
             >
               {isSubmitting ? (
                 <>
@@ -558,28 +558,28 @@ export default function CostCentersPage() {
         >
           <form onSubmit={handleSaveEdit} className="space-y-4 text-xs">
             {formError && (
-              <div className="p-3 bg-rose-500/20 border border-rose-500/40 rounded-xl text-rose-300 flex items-center gap-2">
+              <div className="p-3 bg-[var(--negative-subtle)] border border-[var(--negative)] rounded-[var(--radius-sm)] text-[var(--negative)] flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 flex-shrink-0" />
                 <span>{formError}</span>
               </div>
             )}
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="block text-slate-400 font-semibold mb-1">{isAr ? "كود المركز *" : "Code *"}</label>
+                <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "كود المركز *" : "Code *"}</label>
                 <input
                   type="text"
                   required
                   value={editCode}
                   onChange={(e) => setEditCode(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-emerald-500"
+                  className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--brand)]"
                 />
               </div>
               <div>
-                <label className="block text-slate-400 font-semibold mb-1">{isAr ? "طبيعة المركز *" : "Center Type *"}</label>
+                <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "طبيعة المركز *" : "Center Type *"}</label>
                 <select
                   value={editCostCenterType}
                   onChange={(e) => setEditCostCenterType(e.target.value as CostCenterType)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500"
+                  className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
                 >
                   <option value="expense">{isAr ? "مصروف (Expense)" : "Expense"}</option>
                   <option value="revenue">{isAr ? "إيراد (Revenue)" : "Revenue"}</option>
@@ -590,11 +590,11 @@ export default function CostCentersPage() {
             </div>
 
             <div>
-              <label className="block text-slate-400 font-semibold mb-1">{isAr ? "المركز الرئيسي (الأب - متاح لكافة المستويات مع منع الدوائر المغلقة)" : "Parent Center (Unlimited Nesting)"}</label>
+              <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "المركز الرئيسي (الأب - متاح لكافة المستويات مع منع الدوائر المغلقة)" : "Parent Center (Unlimited Nesting)"}</label>
               <select
                 value={editParentId}
                 onChange={(e) => setEditParentId(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)]"
               >
                 <option value="">{isAr ? "--- مركز رئيسي مستقل (المستوى 1) ---" : "--- Top Level Root (L1) ---"}</option>
                 {(() => {
@@ -611,39 +611,39 @@ export default function CostCentersPage() {
             </div>
 
             <div>
-              <label className="block text-slate-400 font-semibold mb-1">{isAr ? "اسم مركز التكلفة (عربي) *" : "Name (AR) *"}</label>
+              <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "اسم مركز التكلفة (عربي) *" : "Name (AR) *"}</label>
               <input
                 type="text"
                 required
                 value={editNameAr}
                 onChange={(e) => setEditNameAr(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
               />
             </div>
 
             <div>
-              <label className="block text-slate-400 font-semibold mb-1">{isAr ? "اسم مركز التكلفة (إنجليزي)" : "Name (EN)"}</label>
+              <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "اسم مركز التكلفة (إنجليزي)" : "Name (EN)"}</label>
               <input
                 type="text"
                 value={editNameEn}
                 onChange={(e) => setEditNameEn(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500"
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
               />
             </div>
 
-            <div className="flex justify-end gap-3 pt-4 border-t border-slate-800">
+            <div className="flex justify-end gap-3 pt-4 border-t border-[var(--border)]">
               <button
                 type="button"
                 disabled={isSubmitting}
                 onClick={() => setEditCostCenter(null)}
-                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl disabled:opacity-50 cursor-pointer"
+                className="px-4 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] font-bold rounded-[var(--radius-sm)] disabled:opacity-50 cursor-pointer"
               >
                 {isAr ? "إلغاء" : "Cancel"}
               </button>
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="flex items-center gap-2 px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl disabled:opacity-50 cursor-pointer shadow-lg"
+                className="flex items-center gap-2 px-5 py-2 bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-[var(--brand-on)] font-bold rounded-[var(--radius-sm)] disabled:opacity-50 cursor-pointer"
               >
                 {isSubmitting ? (
                   <>
@@ -668,26 +668,26 @@ export default function CostCentersPage() {
           maxWidth="md"
         >
           <div className="space-y-4 text-xs">
-            <div className="p-4 bg-rose-500/10 border border-rose-500/20 rounded-2xl flex items-start gap-3">
-              <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+            <div className="p-4 bg-[var(--negative-subtle)] border border-[var(--negative)] rounded-[var(--radius-md)] flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-[var(--negative)] shrink-0 mt-0.5" />
               <div>
-                <div className="font-bold text-rose-300 text-sm">{isAr ? "هل أنت متأكد من حذف مركز التكلفة؟" : "Are you sure you want to delete this cost center?"}</div>
-                <div className="text-slate-400 text-[11px] mt-1">{isAr ? "سيتم حذف مركز التكلفة من قاعدة البيانات." : "This will remove the cost center from the database."}</div>
+                <div className="font-bold text-[var(--negative)] text-sm">{isAr ? "هل أنت متأكد من حذف مركز التكلفة؟" : "Are you sure you want to delete this cost center?"}</div>
+                <div className="text-[var(--text-secondary)] text-[11px] mt-1">{isAr ? "سيتم حذف مركز التكلفة من قاعدة البيانات." : "This will remove the cost center from the database."}</div>
               </div>
             </div>
 
-            <div className="flex justify-end gap-3 pt-3 border-t border-slate-800">
+            <div className="flex justify-end gap-3 pt-3 border-t border-[var(--border)]">
               <button
                 disabled={isSubmitting}
                 onClick={() => setDeleteTargetId(null)}
-                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl disabled:opacity-50 cursor-pointer"
+                className="px-4 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] font-bold rounded-[var(--radius-sm)] disabled:opacity-50 cursor-pointer"
               >
                 {isAr ? "تراجع" : "Cancel"}
               </button>
               <button
                 disabled={isSubmitting}
                 onClick={handleConfirmDelete}
-                className="flex items-center gap-2 px-5 py-2 bg-rose-600 hover:bg-rose-500 text-white font-bold rounded-xl disabled:opacity-50 cursor-pointer shadow-lg"
+                className="flex items-center gap-2 px-5 py-2 bg-[var(--negative)] hover:opacity-90 text-[var(--brand-on)] font-bold rounded-[var(--radius-sm)] disabled:opacity-50 cursor-pointer"
               >
                 {isSubmitting ? (
                   <>

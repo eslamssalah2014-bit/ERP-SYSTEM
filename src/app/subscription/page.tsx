@@ -149,8 +149,8 @@ export default function SubscriptionPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-24 text-slate-400 gap-2 text-xs font-bold">
-        <Loader2 className="w-5 h-5 animate-spin text-violet-400" />
+      <div className="flex items-center justify-center py-24 text-[var(--text-secondary)] gap-2 text-xs font-bold">
+        <Loader2 className="w-5 h-5 animate-spin text-[var(--brand)]" />
         <span>{isAr ? "جاري تحميل بيانات الباقة والاشتراك..." : "Loading subscription details..."}</span>
       </div>
     );
@@ -158,14 +158,14 @@ export default function SubscriptionPage() {
 
   if (error || !data) {
     return (
-      <div className="p-6 rounded-3xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs font-bold flex items-center justify-between gap-4">
+      <div className="p-6 rounded-[var(--radius-md)] bg-[var(--negative-subtle)] border border-[var(--negative)] text-[var(--negative)] text-xs font-bold flex items-center justify-between gap-4">
         <div className="flex items-center gap-2.5">
           <AlertTriangle className="w-5 h-5 shrink-0" />
           <span>{error || (isAr ? "تعذر تحميل بيانات الاشتراك." : "Unavailable.")}</span>
         </div>
         <button
           onClick={loadSubscription}
-          className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white cursor-pointer"
+          className="px-4 py-2 rounded-[var(--radius-sm)] bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] cursor-pointer"
         >
           {isAr ? "إعادة المحاولة" : "Retry"}
         </button>
@@ -211,15 +211,15 @@ export default function SubscriptionPage() {
   return (
     <div className="space-y-6 pb-10">
       {/* Header Banner */}
-      <div className="hero-banner-card p-6 rounded-3xl bg-gradient-to-l from-[#051329] via-[#130833] to-[#6C00FF]/35 border border-[#6C00FF]/35 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+      <div className="hero-banner-card p-6 rounded-[var(--radius-md)] bg-[var(--bg-surface)]/35 border border-[var(--brand)] flex flex-col lg:flex-row lg:items-center justify-between gap-5">
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#6C00FF]/20 border border-[#6C00FF]/40 text-violet-300 text-[11px] font-black">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--brand)] border border-[var(--brand)] text-[var(--brand)] text-[11px] font-black">
               <CreditCard className="w-3.5 h-3.5" />
               <span>{isAr ? "إدارة الباقة والاشتراك" : "Subscription & Plans"}</span>
             </span>
             {isTrial ? (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[11px] font-black">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--warning-subtle)] border border-[var(--warning)] text-[var(--warning)] text-[11px] font-black">
                 <Clock className="w-3.5 h-3.5" />
                 <span>
                   {isAr
@@ -228,17 +228,17 @@ export default function SubscriptionPage() {
                 </span>
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[11px] font-black">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--positive-subtle)] border border-[var(--border-strong)] text-[var(--positive)] text-[11px] font-black">
                 <ShieldCheck className="w-3.5 h-3.5" />
                 <span>{isAr ? "الاشتراك نشط ومفعّل" : "Active Subscription"}</span>
               </span>
             )}
           </div>
 
-          <h1 className="text-xl sm:text-2xl font-black text-white">
+          <h1 className="text-xl sm:text-2xl font-black text-[var(--text-primary)]">
             {isAr ? currentPlan.planNameAr : currentPlan.planNameEn}
           </h1>
-          <p className="text-xs text-slate-300">
+          <p className="text-xs text-[var(--text-primary)]">
             {currentPlan.planCode === "free"
               ? isAr
                 ? "أنت تستخدم الباقة المجانية للأبد — يمكنك تجربة أي باقة أعلى لمدة 14 يوماً مجاناً في أي وقت."
@@ -254,9 +254,9 @@ export default function SubscriptionPage() {
 
           {isTrial && (
             <div className="max-w-md pt-1">
-              <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
+              <div className="h-2 rounded-full bg-[var(--bg-subtle)] overflow-hidden">
                 <div
-                  className="h-full bg-gradient-to-l from-[#6C00FF] to-amber-400 rounded-full transition-all"
+                  className="h-full bg-[var(--bg-surface)] rounded-full transition-all"
                   style={{ width: `${trialProgress}%` }}
                 />
               </div>
@@ -267,7 +267,7 @@ export default function SubscriptionPage() {
         <button
           type="button"
           onClick={loadSubscription}
-          className="self-start lg:self-center px-4 py-2.5 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200 flex items-center gap-2 cursor-pointer"
+          className="self-start lg:self-center px-4 py-2.5 rounded-[var(--radius-sm)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] border border-[var(--border-strong)] text-xs font-bold text-[var(--text-primary)] flex items-center gap-2 cursor-pointer"
         >
           <RefreshCw className="w-3.5 h-3.5" />
           <span>{isAr ? "تحديث البيانات" : "Refresh"}</span>
@@ -282,24 +282,24 @@ export default function SubscriptionPage() {
           return (
             <div
               key={idx}
-              className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-3"
+              className="p-4 rounded-[var(--radius-md)] bg-[var(--bg-surface)] border border-[var(--border)] space-y-3"
             >
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-400">{m.label}</span>
-                <Icon className="w-4 h-4 text-violet-400" />
+                <span className="text-xs font-bold text-[var(--text-secondary)]">{m.label}</span>
+                <Icon className="w-4 h-4 text-[var(--brand)]" />
               </div>
               <div className="flex items-baseline justify-between">
-                <span className="text-xl font-black text-white">
+                <span className="text-xl font-black text-[var(--text-primary)]">
                   {m.current.toLocaleString("en-US")}
                 </span>
-                <span className="text-[11px] font-bold text-slate-400">
+                <span className="text-[11px] font-bold text-[var(--text-secondary)]">
                   / {m.max.toLocaleString("en-US")}
                 </span>
               </div>
-              <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+              <div className="h-1.5 rounded-full bg-[var(--bg-subtle)] overflow-hidden">
                 <div
                   className={`h-full rounded-full ${
-                    pct >= 90 ? "bg-rose-500" : pct >= 70 ? "bg-amber-400" : "bg-[#6C00FF]"
+                    pct >= 90 ? "bg-[var(--negative)]" : pct >= 70 ? "bg-[var(--warning-subtle)]" : "bg-[var(--brand)]"
                   }`}
                   style={{ width: `${Math.max(4, pct)}%` }}
                 />
@@ -312,24 +312,24 @@ export default function SubscriptionPage() {
       {/* Plans Header + Billing Toggle */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
         <div>
-          <h2 className="text-lg font-black text-white">
+          <h2 className="text-lg font-black text-[var(--text-primary)]">
             {isAr ? "اختر أو رقّي باقة شركتك" : "Choose or Upgrade Your Plan"}
           </h2>
-          <p className="text-xs text-slate-400 mt-0.5">
+          <p className="text-xs text-[var(--text-secondary)] mt-0.5">
             {isAr
               ? "يمكنك تجربة أي باقة مدفوعة مجاناً لمدة 14 يوماً أو الاشتراك الشهري/السنوي الفوري."
               : "Try any paid plan free for 14 days or subscribe monthly/annually."}
           </p>
         </div>
 
-        <div className="inline-flex items-center p-1 rounded-2xl bg-slate-900 border border-slate-800 self-start">
+        <div className="inline-flex items-center p-1 rounded-[var(--radius-md)] bg-[var(--bg-surface)] border border-[var(--border)] self-start">
           <button
             type="button"
             onClick={() => setBillingCycle("monthly")}
-            className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer transition-all ${
+            className={`px-4 py-2 rounded-[var(--radius-sm)] text-xs font-bold cursor-pointer transition-all ${
               billingCycle === "monthly"
-                ? "bg-[#6C00FF] text-white"
-                : "text-slate-400 hover:text-white"
+                ? "bg-[var(--brand)] text-[var(--brand-on)]"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             }`}
           >
             {isAr ? "شهري" : "Monthly"}
@@ -337,14 +337,14 @@ export default function SubscriptionPage() {
           <button
             type="button"
             onClick={() => setBillingCycle("annual")}
-            className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer transition-all flex items-center gap-1.5 ${
+            className={`px-4 py-2 rounded-[var(--radius-sm)] text-xs font-bold cursor-pointer transition-all flex items-center gap-1.5 ${
               billingCycle === "annual"
-                ? "bg-[#6C00FF] text-white"
-                : "text-slate-400 hover:text-white"
+                ? "bg-[var(--brand)] text-[var(--brand-on)]"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             }`}
           >
             <span>{isAr ? "سنوي" : "Annual"}</span>
-            <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-black">
+            <span className="px-1.5 py-0.5 rounded-full bg-[var(--positive-subtle)] text-[var(--positive)] text-[10px] font-black">
               -17%
             </span>
           </button>
@@ -352,7 +352,7 @@ export default function SubscriptionPage() {
       </div>
 
       {!canManageSubscription && (
-        <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-bold">
+        <div className="p-3.5 rounded-[var(--radius-md)] bg-[var(--warning-subtle)] border border-[var(--warning)] text-[var(--warning)] text-xs font-bold">
           {isAr
             ? "يمكنك استعراض تفاصيل الاشتراك الحالية؛ تعديل أو ترقية الباقة متاح لمدير الشركة فقط."
             : "Read-only view: only the Company Admin can change or upgrade the plan."}
@@ -380,21 +380,21 @@ export default function SubscriptionPage() {
           return (
             <div
               key={plan.id}
-              className={`rounded-3xl p-6 flex flex-col justify-between transition-all ${
+              className={`rounded-[var(--radius-md)] p-6 flex flex-col justify-between transition-all ${
                 isCurrent
-                  ? "bg-slate-900 border-2 border-emerald-500/70 shadow-xl"
+                  ? "bg-[var(--bg-surface)] border-2 border-[var(--border-strong)] "
                   : isHighlighted
-                  ? "bg-slate-900 border-2 border-[#6C00FF] shadow-xl shadow-[#6C00FF]/15"
-                  : "bg-slate-900 border border-slate-800"
+                  ? "bg-[var(--bg-surface)] border-2 border-[var(--brand)]  /15"
+                  : "bg-[var(--bg-surface)] border border-[var(--border)]"
               }`}
             >
               <div>
                 <div className="flex items-center justify-between gap-2 mb-3">
-                  <h3 className="text-base font-black text-white">
+                  <h3 className="text-base font-black text-[var(--text-primary)]">
                     {isAr ? plan.planNameAr : plan.planNameEn}
                   </h3>
                   {isCurrent ? (
-                    <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[10px] font-black shrink-0">
+                    <span className="px-2.5 py-1 rounded-full bg-[var(--positive-subtle)] border border-[var(--border-strong)] text-[var(--positive)] text-[10px] font-black shrink-0">
                       {isTrial
                         ? isAr
                           ? "تجربة حالية"
@@ -404,19 +404,19 @@ export default function SubscriptionPage() {
                         : "Current Plan"}
                     </span>
                   ) : plan.marketing?.badgeAr ? (
-                    <span className="px-2.5 py-1 rounded-full bg-[#6C00FF]/15 border border-[#6C00FF]/35 text-violet-300 text-[10px] font-black shrink-0">
+                    <span className="px-2.5 py-1 rounded-full bg-[var(--brand)] border border-[var(--brand)] text-[var(--brand)] text-[10px] font-black shrink-0">
                       {isAr ? plan.marketing.badgeAr : plan.marketing.badgeEn}
                     </span>
                   ) : null}
                 </div>
 
-                <p className="text-[11px] text-slate-400 leading-relaxed min-h-[34px]">
+                <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed min-h-[34px]">
                   {isAr ? plan.marketing?.taglineAr : plan.marketing?.taglineEn}
                 </p>
 
-                <div className="mt-5 pb-5 border-b border-slate-800">
+                <div className="mt-5 pb-5 border-b border-[var(--border)]">
                   <div className="flex items-baseline gap-1.5">
-                    <span className="text-3xl font-black text-white">
+                    <span className="text-3xl font-black text-[var(--text-primary)]">
                       {isFree
                         ? isAr
                           ? "مجاناً"
@@ -424,13 +424,13 @@ export default function SubscriptionPage() {
                         : displayPrice.toLocaleString("en-US")}
                     </span>
                     {!isFree && (
-                      <span className="text-xs text-slate-400 font-bold">
+                      <span className="text-xs text-[var(--text-secondary)] font-bold">
                         {isAr ? "ج.م / شهرياً" : "EGP / mo"}
                       </span>
                     )}
                   </div>
                   {!isFree && billingCycle === "annual" && (
-                    <div className="text-[11px] text-emerald-400 font-semibold mt-1">
+                    <div className="text-[11px] text-[var(--positive)] font-semibold mt-1">
                       {isAr
                         ? `فوترة سنوية: ${plan.priceAnnual.toLocaleString("en-US")} ج.م / سنة`
                         : `Billed annually: ${plan.priceAnnual.toLocaleString("en-US")} EGP / yr`}
@@ -440,8 +440,8 @@ export default function SubscriptionPage() {
 
                 <ul className="space-y-2.5 my-5">
                   {features.map((feat, i) => (
-                    <li key={i} className="flex items-start gap-2 text-xs text-slate-300">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                    <li key={i} className="flex items-start gap-2 text-xs text-[var(--text-primary)]">
+                      <CheckCircle2 className="w-4 h-4 text-[var(--positive)] shrink-0 mt-0.5" />
                       <span>{feat}</span>
                     </li>
                   ))}
@@ -455,7 +455,7 @@ export default function SubscriptionPage() {
                     type="button"
                     disabled={!canManageSubscription || Boolean(submittingKey)}
                     onClick={() => handlePlanAction(plan.planCode, "start_trial")}
-                    className="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-[#6C00FF]/40 text-violet-300 font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-all disabled:opacity-50"
+                    className="w-full py-2.5 px-4 rounded-[var(--radius-sm)] bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] border border-[var(--brand)] text-[var(--brand)] font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-all disabled:opacity-50"
                   >
                     {isStartingTrial ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -478,10 +478,10 @@ export default function SubscriptionPage() {
                     (isCurrent && !isTrial && (isFree || subscription?.billingCycle === billingCycle))
                   }
                   onClick={() => handlePlanAction(plan.planCode, "subscribe")}
-                  className={`w-full py-3 px-4 rounded-xl font-black text-xs flex items-center justify-center gap-2 cursor-pointer transition-all disabled:opacity-50 ${
+                  className={`w-full py-3 px-4 rounded-[var(--radius-sm)] font-black text-xs flex items-center justify-center gap-2 cursor-pointer transition-all disabled:opacity-50 ${
                     isHighlighted
-                      ? "bg-[#6C00FF] hover:bg-[#5B00D9] text-white shadow-lg shadow-[#6C00FF]/30"
-                      : "bg-slate-800 hover:bg-[#6C00FF] text-white border border-slate-700"
+                      ? "bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-[var(--brand-on)]  /30"
+                      : "bg-[var(--bg-subtle)] hover:bg-[var(--brand-hover)] text-[var(--text-primary)] border border-[var(--border-strong)]"
                   }`}
                 >
                   {isSubscribing ? (
@@ -515,23 +515,23 @@ export default function SubscriptionPage() {
 
       {/* Subscription History Log */}
       {history.length > 0 && (
-        <div className="rounded-3xl bg-slate-900 border border-slate-800 p-6 space-y-4">
-          <div className="flex items-center gap-2 text-sm font-black text-white">
-            <History className="w-4 h-4 text-violet-400" />
+        <div className="rounded-[var(--radius-md)] bg-[var(--bg-surface)] border border-[var(--border)] p-6 space-y-4">
+          <div className="flex items-center gap-2 text-sm font-black text-[var(--text-primary)]">
+            <History className="w-4 h-4 text-[var(--brand)]" />
             <span>{isAr ? "سجل الاشتراكات والتغييرات" : "Subscription History"}</span>
           </div>
-          <div className="divide-y divide-slate-800/80">
+          <div className="divide-y divide-[var(--border)]">
             {history.map((item) => (
               <div
                 key={item.id}
                 className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
               >
-                <div className="text-slate-200 font-semibold">{item.notes}</div>
+                <div className="text-[var(--text-primary)] font-semibold">{item.notes}</div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <span className="px-2.5 py-0.5 rounded-full bg-slate-800 text-violet-300 text-[10px] font-bold">
+                  <span className="px-2.5 py-0.5 rounded-full bg-[var(--bg-subtle)] text-[var(--brand)] text-[10px] font-bold">
                     {item.newStatus}
                   </span>
-                  <span className="text-[11px] text-slate-500 font-mono">
+                  <span className="text-[11px] text-[var(--text-secondary)] font-mono">
                     {new Date(item.createdAt).toLocaleDateString(isAr ? "ar-EG" : "en-US")}
                   </span>
                 </div>

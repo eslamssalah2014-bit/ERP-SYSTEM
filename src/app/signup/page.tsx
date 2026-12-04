@@ -8,38 +8,35 @@ import BrandLogo from "@/components/layout/BrandLogo";
 import {
   DEFAULT_TRIAL_DAYS,
   OFFICIAL_SUBSCRIPTION_PLANS,
-  PLAN_MARKETING_MAP,
 } from "@/lib/saas/plans-catalog";
+import { cn, formatNumber } from "@/lib/utils";
+import { Button } from "@/components/ui/primitives/Button";
+import { Input, Select, FieldLabel } from "@/components/ui/primitives/Input";
+import { Badge } from "@/components/ui/primitives/Badge";
+import { BdiCode } from "@/components/ui/primitives/Numeric";
 import {
-  AlertTriangle,
+  WarningCircle,
   ArrowLeft,
-  Building2,
-  CheckCircle2,
-  Clock,
-  Database,
-  Loader2,
-  Lock,
-  Mail,
-  Phone,
-  ShieldCheck,
-  Sparkles,
-  User,
-} from "lucide-react";
+  CheckCircle,
+  CircleNotch,
+  Sun,
+  Moon,
+} from "@phosphor-icons/react";
 
 const GOOGLE_ERROR_MESSAGES: Record<string, string> = {
   google_not_configured:
-    "تسجيل الدخول عبر Google يحتاج أولاً إلى إضافة متغيرات GOOGLE_CLIENT_ID و GOOGLE_CLIENT_SECRET في إعدادات الخادم (Render). يمكنك التسجيل بالبريد الإلكتروني الآن مباشرةً.",
-  google_cancelled: "تم إلغاء عملية تسجيل الدخول عبر Google.",
-  google_state_invalid: "انتهت صلاحية جلسة التحقق من Google. يرجى المحاولة مرة أخرى.",
-  google_token_failed: "تعذر إتمام التحقق مع Google. تأكد من صحة Redirect URI في Google Cloud Console.",
+    "التسجيل عبر Google يتطلب إضافة GOOGLE_CLIENT_ID و GOOGLE_CLIENT_SECRET في إعدادات الخادم. يمكنك التسجيل بالبريد الإلكتروني مباشرةً.",
+  google_cancelled: "تم إلغاء التسجيل عبر Google.",
+  google_state_invalid: "انتهت صلاحية التحقق من Google. حاول مرة أخرى.",
+  google_token_failed: "تعذر إتمام التحقق مع Google. تحقق من Redirect URI.",
   google_no_email: "لم يتمكن النظام من قراءة البريد الإلكتروني من حساب Google.",
-  google_callback_error: "حدث خطأ غير متوقع أثناء الربط مع Google. يرجى المحاولة مرة أخرى.",
+  google_callback_error: "حدث خطأ أثناء الربط مع Google.",
 };
 
 function SignupFormContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { refreshData } = useERP();
+  const { refreshData, theme, setTheme } = useERP();
 
   const initialPlanParam = (searchParams.get("plan") || "professional").toLowerCase();
   const validInitialPlan =
@@ -56,7 +53,6 @@ function SignupFormContent() {
     validInitialPlan
   );
   const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">(initialCycle);
-
   const [companyName, setCompanyName] = useState("");
   const [companyPhone, setCompanyPhone] = useState("");
   const [currency, setCurrency] = useState("EGP");
@@ -74,7 +70,6 @@ function SignupFormContent() {
   const [provisioningStep, setProvisioningStep] = useState(0);
   const [error, setError] = useState(GOOGLE_ERROR_MESSAGES[urlError] || "");
 
-  // Detect verified Google OAuth return
   useEffect(() => {
     let active = true;
     fetch("/api/saas/auth/google/pending")
@@ -110,8 +105,8 @@ function SignupFormContent() {
     setLoading(true);
     setProvisioningStep(1);
 
-    const stepTimer1 = setTimeout(() => setProvisioningStep(2), 1200);
-    const stepTimer2 = setTimeout(() => setProvisioningStep(3), 2600);
+    const t1 = setTimeout(() => setProvisioningStep(2), 1200);
+    const t2 = setTimeout(() => setProvisioningStep(3), 2600);
 
     try {
       const res = await fetch("/api/saas/signup", {
@@ -131,11 +126,11 @@ function SignupFormContent() {
         }),
       });
       const data = await res.json();
-      clearTimeout(stepTimer1);
-      clearTimeout(stepTimer2);
+      clearTimeout(t1);
+      clearTimeout(t2);
 
       if (!res.ok || !data.success) {
-        setError(data.error || "تعذر إنشاء حساب الشركة حالياً.");
+        setError(data.error || "تعذر إنشاء حساب الشركة.");
         setLoading(false);
         setProvisioningStep(0);
         return;
@@ -148,9 +143,9 @@ function SignupFormContent() {
       await refreshData(true);
       router.replace("/");
     } catch {
-      clearTimeout(stepTimer1);
-      clearTimeout(stepTimer2);
-      setError("حدث خطأ في الاتصال بالخادم أثناء تأسيس شركتك. يرجى المحاولة مرة أخرى.");
+      clearTimeout(t1);
+      clearTimeout(t2);
+      setError("حدث خطأ في الاتصال بالخادم أثناء تأسيس الشركة.");
       setLoading(false);
       setProvisioningStep(0);
     }
@@ -159,68 +154,68 @@ function SignupFormContent() {
   const googleSignupHref = `/api/saas/auth/google?mode=signup&plan=${selectedPlanCode}&cycle=${billingCycle}`;
 
   return (
-    <div dir="rtl" className="w-full max-w-5xl mx-auto">
-      {/* Top Bar */}
-      <div className="flex items-center justify-between mb-6 px-1">
-        <Link href="/welcome" className="flex items-center gap-2.5">
+    <div dir="rtl" className="w-full max-w-4xl mx-auto space-y-5">
+      <div className="flex items-center justify-between">
+        <Link href="/welcome">
           <BrandLogo size="md" />
         </Link>
-        <div className="flex items-center gap-3 text-xs">
-          <Link href="/welcome" className="text-slate-400 hover:text-white font-bold">
-            الرئيسية
-          </Link>
-          <span className="text-slate-700">|</span>
-          <Link href="/login" className="text-violet-400 hover:text-violet-300 font-bold">
+        <div className="flex items-center gap-3 text-[13px]">
+          <button
+            type="button"
+            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+            title={theme === "dark" ? "الوضع النهاري" : "الوضع الليلي"}
+            className="h-8 w-8 inline-flex items-center justify-center rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] cursor-pointer"
+          >
+            {theme === "dark" ? <Sun size={16} weight="regular" /> : <Moon size={16} weight="regular" />}
+          </button>
+          <Link href="/login" className="text-[var(--brand)] font-medium hover:underline">
             لديك حساب؟ تسجيل الدخول
           </Link>
         </div>
       </div>
 
-      <div className="grid lg:grid-cols-12 gap-6 items-start">
-        {/* Right Column: Plan Selector & Trial Benefits */}
-        <div className="lg:col-span-5 bg-slate-900/95 border border-slate-800 rounded-3xl p-6 space-y-5 shadow-xl">
-          <div className="space-y-1.5">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#6C00FF]/15 border border-[#6C00FF]/35 text-violet-300 text-[11px] font-bold">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>تجربة مجانية {DEFAULT_TRIAL_DAYS} يوماً لأي باقة مدفوعة</span>
-            </div>
-            <h2 className="text-base font-black text-white pt-1">اختر باقة شركتك</h2>
-            <p className="text-[11px] text-slate-400">
-              يمكنك تغيير الباقة أو الترقية في أي وقت لاحقاً من داخل النظام.
-            </p>
+      <div className="grid lg:grid-cols-12 gap-5 items-start">
+        {/* Plan Selection */}
+        <div className="lg:col-span-5 bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-lg)] p-5 space-y-4">
+          <div className="space-y-1">
+            <Badge tone="brand">
+              تجربة مجانية <BdiCode>{DEFAULT_TRIAL_DAYS}</BdiCode> يوماً لأي باقة مدفوعة
+            </Badge>
+            <h2 className="text-[15px] font-semibold text-[var(--text-primary)] pt-1">
+              اختر الباقة
+            </h2>
           </div>
 
-          {/* Billing Cycle Toggle */}
-          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-950 border border-slate-800">
+          <div className="grid grid-cols-2 gap-1 p-1 bg-[var(--bg-subtle)] rounded-[var(--radius-md)] border border-[var(--border)]">
             <button
               type="button"
               onClick={() => setBillingCycle("monthly")}
-              className={`py-2 rounded-lg text-[11px] font-bold cursor-pointer transition-all ${
+              className={cn(
+                "py-1.5 rounded-[var(--radius-sm)] text-[12px] font-medium cursor-pointer transition-colors",
                 billingCycle === "monthly"
-                  ? "bg-[#6C00FF] text-white"
-                  : "text-slate-400 hover:text-white"
-              }`}
+                  ? "bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border)]"
+                  : "text-[var(--text-secondary)]"
+              )}
             >
               دفع شهري
             </button>
             <button
               type="button"
               onClick={() => setBillingCycle("annual")}
-              className={`py-2 rounded-lg text-[11px] font-bold cursor-pointer transition-all ${
+              className={cn(
+                "py-1.5 rounded-[var(--radius-sm)] text-[12px] font-medium cursor-pointer transition-colors",
                 billingCycle === "annual"
-                  ? "bg-[#6C00FF] text-white"
-                  : "text-slate-400 hover:text-white"
-              }`}
+                  ? "bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border)]"
+                  : "text-[var(--text-secondary)]"
+              )}
             >
-              دفع سنوي (وفر 17%)
+              سنوي (وفر <BdiCode>17%</BdiCode>)
             </button>
           </div>
 
-          {/* 3 Plan Radio Cards */}
-          <div className="space-y-2.5">
+          <div className="space-y-2">
             {OFFICIAL_SUBSCRIPTION_PLANS.map((plan) => {
               const code = plan.planCode as "free" | "professional" | "enterprise";
-              const info = PLAN_MARKETING_MAP[code];
               const isSelected = selectedPlanCode === code;
               const isFree = code === "free";
               const price = isFree
@@ -234,302 +229,187 @@ function SignupFormContent() {
                   key={plan.id}
                   type="button"
                   onClick={() => setSelectedPlanCode(code)}
-                  className={`w-full text-right p-4 rounded-2xl border transition-all cursor-pointer ${
+                  className={cn(
+                    "w-full text-start p-3 rounded-[var(--radius-md)] border transition-colors cursor-pointer",
                     isSelected
-                      ? "bg-[#6C00FF]/12 border-[#6C00FF] shadow-lg shadow-[#6C00FF]/15"
-                      : "bg-slate-950/70 border-slate-800 hover:border-slate-700"
-                  }`}
+                      ? "bg-[var(--brand-subtle)] border-[var(--brand)]"
+                      : "bg-[var(--bg-surface)] border-[var(--border)] hover:bg-[var(--bg-subtle)]"
+                  )}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${
-                          isSelected ? "border-[#6C00FF] bg-[#6C00FF]" : "border-slate-600"
-                        }`}
-                      >
-                        {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
-                      </span>
-                      <span className="text-xs font-black text-white">{plan.planNameAr}</span>
-                    </div>
-                    <span className="text-xs font-black text-violet-300">
-                      {isFree ? "مجاناً" : `${price.toLocaleString("en-US")} ج.م/شهر`}
+                    <span className="text-[13px] font-semibold text-[var(--text-primary)]">
+                      {plan.planNameAr}
+                    </span>
+                    <span className="text-[12px] font-semibold text-[var(--brand)]">
+                      {isFree ? "مجاناً" : <BdiCode>{formatNumber(price)} ج.م/شهر</BdiCode>}
                     </span>
                   </div>
-                  <div className="mt-2 flex flex-wrap items-center gap-2 text-[10px] text-slate-400 pr-6">
-                    <span>حتى {plan.maxUsers} مستخدم</span>
-                    <span>•</span>
-                    <span>{plan.maxBranches} فروع</span>
-                    <span>•</span>
-                    {isFree ? (
-                      <span className="text-emerald-400 font-bold">مجانية للأبد</span>
-                    ) : (
-                      <span className="text-emerald-400 font-bold">
-                        تجربة مجانية {DEFAULT_TRIAL_DAYS} يوم
-                      </span>
-                    )}
+                  <div className="text-[11px] text-[var(--text-secondary)] mt-1">
+                    حتى <BdiCode>{plan.maxUsers}</BdiCode> مستخدم · <BdiCode>{plan.maxBranches}</BdiCode> فروع ·{" "}
+                    {isFree ? "مجانية دائماً" : `تجربة ${DEFAULT_TRIAL_DAYS} يوم`}
                   </div>
                 </button>
               );
             })}
           </div>
-
-          {/* Automatic Supabase Isolation Trust Box */}
-          <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-2.5 text-[11px]">
-            <div className="flex items-center gap-2 font-black text-white">
-              <Database className="w-4 h-4 text-violet-400 shrink-0" />
-              <span>ماذا يحدث تلقائياً عند الضغط على إنشاء الشركة؟</span>
-            </div>
-            <ul className="space-y-1.5 text-slate-400">
-              <li className="flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                <span>إنشاء قاعدة بيانات سحابية معزولة لشركتك على Supabase</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                <span>تجهيز شجرة الحسابات والفرع الرئيسي والمستودع والخزينة</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                <span>دخول فوري مباشر إلى نظام شركتك دون انتظار</span>
-              </li>
-            </ul>
-          </div>
         </div>
 
-        {/* Left Column: Signup Form + Google OAuth */}
-        <div className="lg:col-span-7 bg-slate-900/95 border border-[#6C00FF]/30 rounded-3xl p-6 sm:p-8 shadow-2xl shadow-[#6C00FF]/15 space-y-5">
+        {/* Registration Form */}
+        <div className="lg:col-span-7 bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-lg)] p-6 space-y-4">
           <div className="space-y-1">
-            <h1 className="text-xl font-black text-white">إنشاء حساب شركة جديدة في مخالصة</h1>
-            <p className="text-xs text-slate-400">
+            <h1 className="text-[18px] font-semibold text-[var(--text-primary)]">
+              إنشاء حساب شركة جديدة
+            </h1>
+            <p className="text-[13px] text-[var(--text-secondary)]">
               {isFreePlan
-                ? "الباقة المختارة: الباقة المجانية — 0 ج.م بدون بطاقة ائتمان"
-                : `الباقة المختارة: ${selectedPlan.planNameAr} — تجربة مجانية ${DEFAULT_TRIAL_DAYS} يوماً (0 ج.م اليوم)`}
+                ? "الباقة المجانية — يتم تجهيز قاعدة بيانات شركتك تلقائياً."
+                : `${selectedPlan.planNameAr} — تجربة مجانية ${DEFAULT_TRIAL_DAYS} يوماً بدون بطاقة دفع.`}
             </p>
           </div>
 
           {error && (
-            <div className="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs font-bold flex items-start gap-2.5">
-              <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-              <span className="leading-relaxed">{error}</span>
+            <div className="px-3 py-2.5 rounded-[var(--radius-sm)] bg-[var(--negative-subtle)] text-[var(--negative)] text-[12px] flex items-start gap-2">
+              <WarningCircle size={16} weight="regular" className="shrink-0 mt-0.5" />
+              <span>{error}</span>
             </div>
           )}
 
-          {/* Verified Google Banner OR Continue with Google Button */}
           {googleProfile ? (
-            <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                {googleProfile.avatarUrl ? (
-                  <img
-                    src={googleProfile.avatarUrl}
-                    alt={googleProfile.fullName}
-                    className="w-10 h-10 rounded-full border border-emerald-400/50 object-cover"
-                  />
-                ) : (
-                  <div className="w-10 h-10 rounded-full bg-emerald-600 text-white font-black flex items-center justify-center">
-                    {googleProfile.fullName.charAt(0)}
-                  </div>
-                )}
-                <div>
-                  <div className="text-xs font-black text-emerald-300 flex items-center gap-1.5">
-                    <ShieldCheck className="w-4 h-4" />
-                    <span>تم التحقق من هويتك عبر Google</span>
-                  </div>
-                  <div className="text-[11px] text-slate-300 mt-0.5">
-                    {googleProfile.fullName} ({googleProfile.email})
-                  </div>
-                </div>
+            <div className="p-3 rounded-[var(--radius-md)] bg-[var(--positive-subtle)] flex items-center justify-between gap-3 text-[12px]">
+              <div className="flex items-center gap-2 text-[var(--positive)] font-medium">
+                <CheckCircle size={16} weight="regular" />
+                <span>
+                  تم التحقق عبر Google: {googleProfile.fullName} (<BdiCode>{googleProfile.email}</BdiCode>)
+                </span>
               </div>
               <button
                 type="button"
                 onClick={clearGoogleProfile}
-                className="text-[11px] text-slate-400 hover:text-white underline cursor-pointer shrink-0"
+                className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] underline cursor-pointer shrink-0"
               >
-                تغيير الحساب
+                تغيير
               </button>
             </div>
           ) : (
             <>
-              <a
-                href={googleSignupHref}
-                className="w-full py-3 px-4 rounded-2xl bg-slate-950 hover:bg-slate-800 border border-slate-700 hover:border-violet-500/60 text-white font-bold text-xs flex items-center justify-center gap-3 transition-all"
-              >
-                <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-                  <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.55-.2-2.27H12v4.3h6.44a5.5 5.5 0 0 1-2.39 3.61v3h3.87c2.26-2.08 3.57-5.15 3.57-8.64Z" />
-                  <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3c-1.07.72-2.44 1.14-4.06 1.14-3.12 0-5.77-2.11-6.72-4.95H1.28v3.09A12 12 0 0 0 12 24Z" />
-                  <path fill="#FBBC05" d="M5.28 14.28A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.28V6.63H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.37l4-3.09Z" />
-                  <path fill="#EA4335" d="M12 4.77c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.63l4 3.09C6.23 6.88 8.88 4.77 12 4.77Z" />
-                </svg>
-                <span>التسجيل السريع باستخدام حساب Google</span>
+              <a href={googleSignupHref} className="block">
+                <Button variant="secondary" className="w-full h-9">
+                  <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                    <path fill="currentColor" d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81Z" />
+                  </svg>
+                  <span>التسجيل بحساب Google</span>
+                </Button>
               </a>
-
-              <div className="flex items-center gap-3 text-[11px] text-slate-500">
-                <div className="flex-1 h-px bg-slate-800" />
-                <span>أو سجّل بالبريد الإلكتروني</span>
-                <div className="flex-1 h-px bg-slate-800" />
+              <div className="flex items-center gap-3 text-[12px] text-[var(--text-muted)]">
+                <div className="flex-1 h-px bg-[var(--border)]" />
+                <span>أو بالبريد الإلكتروني</span>
+                <div className="flex-1 h-px bg-[var(--border)]" />
               </div>
             </>
           )}
 
-          {/* Live Provisioning Progress Banner */}
           {loading && (
-            <div className="p-4 rounded-2xl bg-[#6C00FF]/12 border border-[#6C00FF]/40 space-y-2.5 text-xs">
-              <div className="flex items-center gap-2 font-black text-white">
-                <Loader2 className="w-4 h-4 animate-spin text-violet-400" />
-                <span>جاري التأسيس التلقائي لشركتك على السحابة...</span>
+            <div className="p-3 rounded-[var(--radius-md)] bg-[var(--brand-subtle)] text-[12px] space-y-1.5">
+              <div className="flex items-center gap-2 font-semibold text-[var(--brand)]">
+                <CircleNotch size={15} weight="regular" className="animate-spin" />
+                <span>جاري تأسيس قاعدة بيانات شركتك وتجهيز الحساب...</span>
               </div>
-              <div className="space-y-1.5 text-[11px] text-slate-300 pr-6">
-                <div className={provisioningStep >= 1 ? "text-emerald-400 font-bold" : "text-slate-500"}>
-                  1. إنشاء قاعدة بيانات سحابية معزولة للشركة على Supabase
+              <div className="text-[var(--text-secondary)] ps-6 space-y-0.5">
+                <div className={provisioningStep >= 1 ? "text-[var(--positive)] font-medium" : ""}>
+                  1. إنشاء مخطط قاعدة البيانات المعزول على Supabase
                 </div>
-                <div className={provisioningStep >= 2 ? "text-emerald-400 font-bold" : "text-slate-500"}>
-                  2. تهيئة شجرة الحسابات والفرع الرئيسي والمستودع والخزينة
+                <div className={provisioningStep >= 2 ? "text-[var(--positive)] font-medium" : ""}>
+                  2. تهيئة شجرة الحسابات والفرع والمستودع والخزينة
                 </div>
-                <div className={provisioningStep >= 3 ? "text-emerald-400 font-bold" : "text-slate-500"}>
-                  3. تفعيل حساب المدير وفترة الاشتراك ({isFreePlan ? "الباقة المجانية" : "تجربة 14 يوم"})
+                <div className={provisioningStep >= 3 ? "text-[var(--positive)] font-medium" : ""}>
+                  3. تفعيل الحساب والانتقال إلى النظام
                 </div>
               </div>
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="grid sm:grid-cols-2 gap-3.5">
+          <form onSubmit={handleSubmit} className="space-y-3.5">
+            <div className="grid sm:grid-cols-2 gap-3">
               <div className="sm:col-span-2">
-                <label className="block text-xs font-bold text-slate-300 mb-1.5">
-                  اسم الشركة أو النشاط التجاري *
-                </label>
-                <div className="relative">
-                  <Building2 className="w-4 h-4 text-violet-400/80 absolute right-3.5 top-3" />
-                  <input
-                    type="text"
-                    required
-                    disabled={loading}
-                    value={companyName}
-                    onChange={(e) => setCompanyName(e.target.value)}
-                    placeholder="مثال: شركة النور للتجارة والتوريدات"
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl pr-10 pl-4 py-2.5 text-xs text-white focus:outline-none focus:border-[#7C22FF]"
-                  />
-                </div>
+                <FieldLabel required>اسم الشركة أو المنشأة</FieldLabel>
+                <Input
+                  required
+                  disabled={loading}
+                  value={companyName}
+                  onChange={(e) => setCompanyName(e.target.value)}
+                  placeholder="مثال: شركة النور للتجارة والتوريدات"
+                />
               </div>
-
               <div>
-                <label className="block text-xs font-bold text-slate-300 mb-1.5">
-                  اسم مسؤول الحساب (المدير) *
-                </label>
-                <div className="relative">
-                  <User className="w-4 h-4 text-violet-400/80 absolute right-3.5 top-3" />
-                  <input
-                    type="text"
-                    required
-                    disabled={loading}
-                    value={adminFullName}
-                    onChange={(e) => setAdminFullName(e.target.value)}
-                    placeholder="الاسم بالكامل"
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl pr-10 pl-4 py-2.5 text-xs text-white focus:outline-none focus:border-[#7C22FF]"
-                  />
-                </div>
+                <FieldLabel required>اسم مسؤول الحساب</FieldLabel>
+                <Input
+                  required
+                  disabled={loading}
+                  value={adminFullName}
+                  onChange={(e) => setAdminFullName(e.target.value)}
+                  placeholder="الاسم الكامل"
+                />
               </div>
-
               <div>
-                <label className="block text-xs font-bold text-slate-300 mb-1.5">
-                  رقم الهاتف (اختياري)
-                </label>
-                <div className="relative">
-                  <Phone className="w-4 h-4 text-violet-400/80 absolute right-3.5 top-3" />
-                  <input
-                    type="tel"
-                    disabled={loading}
-                    value={companyPhone}
-                    onChange={(e) => setCompanyPhone(e.target.value)}
-                    placeholder="+20 100 000 0000"
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl pr-10 pl-4 py-2.5 text-xs text-white focus:outline-none focus:border-[#7C22FF]"
-                  />
-                </div>
+                <FieldLabel>رقم الهاتف</FieldLabel>
+                <Input
+                  type="tel"
+                  dir="ltr"
+                  disabled={loading}
+                  value={companyPhone}
+                  onChange={(e) => setCompanyPhone(e.target.value)}
+                  placeholder="+20 100 000 0000"
+                  className="text-start font-mono tabular-nums"
+                />
               </div>
-
               <div className={googleProfile ? "sm:col-span-2" : ""}>
-                <label className="block text-xs font-bold text-slate-300 mb-1.5">
-                  البريد الإلكتروني للدخول *
-                </label>
-                <div className="relative">
-                  <Mail className="w-4 h-4 text-violet-400/80 absolute right-3.5 top-3" />
-                  <input
-                    type="email"
-                    required
-                    disabled={loading || Boolean(googleProfile)}
-                    value={adminEmail}
-                    onChange={(e) => setAdminEmail(e.target.value)}
-                    placeholder="owner@company.com"
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl pr-10 pl-4 py-2.5 text-xs text-white focus:outline-none focus:border-[#7C22FF] disabled:opacity-75"
-                  />
-                </div>
+                <FieldLabel required>البريد الإلكتروني</FieldLabel>
+                <Input
+                  type="email"
+                  required
+                  dir="ltr"
+                  disabled={loading || Boolean(googleProfile)}
+                  value={adminEmail}
+                  onChange={(e) => setAdminEmail(e.target.value)}
+                  placeholder="owner@company.com"
+                  className="text-start"
+                />
               </div>
-
               {!googleProfile && (
                 <div>
-                  <label className="block text-xs font-bold text-slate-300 mb-1.5">
-                    كلمة المرور *
-                  </label>
-                  <div className="relative">
-                    <Lock className="w-4 h-4 text-violet-400/80 absolute right-3.5 top-3" />
-                    <input
-                      type="password"
-                      required
-                      minLength={6}
-                      disabled={loading}
-                      value={adminPassword}
-                      onChange={(e) => setAdminPassword(e.target.value)}
-                      placeholder="6 أحرف على الأقل"
-                      className="w-full bg-slate-950 border border-slate-800 rounded-xl pr-10 pl-4 py-2.5 text-xs text-white focus:outline-none focus:border-[#7C22FF]"
-                    />
-                  </div>
+                  <FieldLabel required>كلمة المرور</FieldLabel>
+                  <Input
+                    type="password"
+                    required
+                    minLength={6}
+                    dir="ltr"
+                    disabled={loading}
+                    value={adminPassword}
+                    onChange={(e) => setAdminPassword(e.target.value)}
+                    placeholder="6 أحرف على الأقل"
+                    className="text-start"
+                  />
                 </div>
               )}
-
               <div className="sm:col-span-2">
-                <label className="block text-xs font-bold text-slate-300 mb-1.5">
-                  العملة الأساسية للنظام المحاسبي
-                </label>
-                <select
-                  value={currency}
-                  disabled={loading}
-                  onChange={(e) => setCurrency(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-[#7C22FF] cursor-pointer"
-                >
+                <FieldLabel>العملة الأساسية</FieldLabel>
+                <Select value={currency} disabled={loading} onChange={(e) => setCurrency(e.target.value)}>
                   <option value="EGP">جنيه مصري (EGP)</option>
                   <option value="SAR">ريال سعودي (SAR)</option>
                   <option value="AED">درهم إماراتي (AED)</option>
-                  <option value="KWD">دينار كويتي (KWD)</option>
                   <option value="USD">دولار أمريكي (USD)</option>
-                </select>
+                </Select>
               </div>
             </div>
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full py-3.5 px-6 rounded-2xl bg-[#6C00FF] hover:bg-[#5B00D9] text-white font-black text-xs shadow-xl shadow-[#6C00FF]/35 flex items-center justify-center gap-2 cursor-pointer transition-all disabled:opacity-60"
-            >
-              {loading ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>جاري إنشاء شركتك وتجهيز قاعدة البيانات...</span>
-                </>
-              ) : (
-                <>
-                  <span>
-                    {isFreePlan
-                      ? "إنشاء شركتي على الباقة المجانية الآن"
-                      : `إنشاء شركتي وبدء التجربة المجانية (${DEFAULT_TRIAL_DAYS} يوم)`}
-                  </span>
-                  <ArrowLeft className="w-4 h-4" />
-                </>
-              )}
-            </button>
-
-            <div className="flex items-center justify-center gap-2 text-[11px] text-slate-400 pt-1">
-              <Clock className="w-3.5 h-3.5 text-emerald-400" />
-              <span>لا يتطلب بطاقة ائتمان • تفعيل فوري خلال ثوانٍ</span>
-            </div>
+            <Button type="submit" variant="primary" loading={loading} className="w-full h-10">
+              <span>
+                {isFreePlan
+                  ? "إنشاء الشركة على الباقة المجانية"
+                  : `إنشاء الشركة وبدء التجربة (${DEFAULT_TRIAL_DAYS} يوم)`}
+              </span>
+              {!loading && <ArrowLeft size={15} weight="regular" />}
+            </Button>
           </form>
         </div>
       </div>
@@ -541,7 +421,9 @@ export default function SignupPage() {
   return (
     <Suspense
       fallback={
-        <div className="p-10 text-center text-slate-400 text-xs">جاري تحميل صفحة التسجيل...</div>
+        <div className="p-8 text-center text-[var(--text-secondary)] text-[13px]">
+          جاري التحميل...
+        </div>
       }
     >
       <SignupFormContent />
