@@ -1,12 +1,13 @@
 "use client";
 
 import React, { useEffect } from "react";
-import { X } from "lucide-react";
+import { X } from "@phosphor-icons/react";
 
 interface ModalProps {
   isOpen: boolean;
   onClose: () => void;
   title: string;
+  subtitle?: string;
   children: React.ReactNode;
   maxWidth?: "sm" | "md" | "lg" | "xl" | "2xl" | "3xl" | "4xl" | "5xl" | "6xl" | "7xl";
   size?: "sm" | "md" | "lg" | "xl" | "2xl" | "3xl" | "4xl" | "5xl" | "6xl" | "7xl";
@@ -16,11 +17,13 @@ export default function Modal({
   isOpen,
   onClose,
   title,
+  subtitle,
   children,
   maxWidth,
-  size
+  size,
 }: ModalProps) {
   const finalSize = size || maxWidth || "lg";
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -51,22 +54,36 @@ export default function Modal({
   }[finalSize];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--bg-overlay)]"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div
-        className={"bg-slate-900 border border-slate-800 rounded-2xl w-full " + maxWidthClass + " shadow-2xl overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95"}
+        role="dialog"
+        aria-modal="true"
+        className={`bg-[var(--bg-surface)] text-[var(--fg-primary)] border border-[var(--border-strong)] rounded-[var(--radius-lg)] w-full ${maxWidthClass} shadow-[var(--shadow-modal)] overflow-hidden flex flex-col max-h-[92vh]`}
       >
-        <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/50">
-          <h3 className="text-base font-bold text-white">{title}</h3>
+        <div className="px-5 py-3 border-b border-[var(--border-hairline)] flex items-center justify-between gap-4 bg-[var(--bg-subtle)]">
+          <div className="min-w-0">
+            <h3 className="text-[15px] font-semibold text-[var(--fg-primary)] truncate">
+              {title}
+            </h3>
+            {subtitle && (
+              <p className="text-[12px] text-[var(--fg-muted)] mt-0.5 truncate">{subtitle}</p>
+            )}
+          </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors"
+            aria-label="Close"
+            className="h-7 w-7 inline-flex items-center justify-center text-[var(--fg-secondary)] hover:text-[var(--fg-primary)] hover:bg-[var(--bg-hover)] rounded-[var(--radius-sm)] transition-colors duration-[120ms] cursor-pointer shrink-0"
           >
-            <X className="w-4 h-4" />
+            <X size={16} weight="regular" />
           </button>
         </div>
-        <div className="p-6 overflow-y-auto flex-1 custom-scrollbar">
-          {children}
-        </div>
+        <div className="p-5 overflow-y-auto flex-1 custom-scrollbar">{children}</div>
       </div>
     </div>
   );

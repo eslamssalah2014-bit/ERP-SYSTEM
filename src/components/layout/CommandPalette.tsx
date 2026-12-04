@@ -3,20 +3,29 @@
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useERP } from "@/context/erp-context";
-import { Search, Package, FileText, Users, ShoppingCart } from "lucide-react";
+import {
+  MagnifyingGlass,
+  Package,
+  FileText,
+  Users,
+  ShoppingCart,
+  BookOpen,
+} from "@phosphor-icons/react";
 
-export default function CommandPalette({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
+export default function CommandPalette({
+  isOpen,
+  onClose,
+}: {
+  isOpen: boolean;
+  onClose: () => void;
+}) {
   const [query, setQuery] = useState("");
   const router = useRouter();
-  const { products, customers, salesInvoices, locale } = useERP();
+  const { products, customers, locale } = useERP();
   const isAr = locale === "ar";
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === "k") {
-        e.preventDefault();
-        isOpen ? onClose() : null;
-      }
       if (e.key === "Escape" && isOpen) {
         onClose();
       }
@@ -27,13 +36,23 @@ export default function CommandPalette({ isOpen, onClose }: { isOpen: boolean; o
 
   if (!isOpen) return null;
 
-  const filteredProducts = products.filter(p =>
-    p.nameAr.includes(query) || p.nameEn.toLowerCase().includes(query.toLowerCase()) || p.sku.toLowerCase().includes(query.toLowerCase())
-  ).slice(0, 3);
+  const q = query.trim().toLowerCase();
+  const filteredProducts = products
+    .filter(
+      (p) =>
+        p.nameAr.toLowerCase().includes(q) ||
+        p.nameEn.toLowerCase().includes(q) ||
+        p.sku.toLowerCase().includes(q)
+    )
+    .slice(0, 4);
 
-  const filteredCustomers = customers.filter(c =>
-    c.nameAr.includes(query) || c.nameEn.toLowerCase().includes(query.toLowerCase())
-  ).slice(0, 3);
+  const filteredCustomers = customers
+    .filter(
+      (c) =>
+        c.nameAr.toLowerCase().includes(q) ||
+        c.nameEn.toLowerCase().includes(q)
+    )
+    .slice(0, 4);
 
   const navigateTo = (path: string) => {
     router.push(path);
@@ -41,76 +60,89 @@ export default function CommandPalette({ isOpen, onClose }: { isOpen: boolean; o
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-20 p-4 bg-black/75 backdrop-blur-sm animate-in fade-in">
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden animate-in zoom-in-95">
-        <div className="p-4 border-b border-slate-800 flex items-center gap-3">
-          <Search className="w-5 h-5 text-emerald-400 shrink-0" />
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center pt-20 p-4 bg-[var(--bg-overlay)]"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-lg)] w-full max-w-lg shadow-[var(--shadow-modal)] overflow-hidden">
+        <div className="px-3.5 py-2.5 border-b border-[var(--border-hairline)] flex items-center gap-2.5">
+          <MagnifyingGlass size={16} weight="regular" className="text-[var(--fg-muted)] shrink-0" />
           <input
             type="text"
-            placeholder={isAr ? "ابحث عن منتج، عميل، فاتورة، أو تنقل سريعاً..." : "Type a command or search..."}
+            placeholder={
+              isAr
+                ? "ابحث عن صنف، عميل، فاتورة، أو شاشة..."
+                : "Search products, customers, or screens..."
+            }
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             autoFocus
-            className="w-full bg-transparent text-white text-sm focus:outline-none placeholder:text-slate-500"
+            className="w-full bg-transparent text-[var(--fg-primary)] text-[13px] focus:outline-none placeholder:text-[var(--fg-muted)]"
           />
-          <kbd className="px-1.5 py-0.5 bg-slate-800 text-slate-400 rounded text-[10px] font-mono border border-slate-700">
+          <kbd className="px-1.5 py-0.5 bg-[var(--bg-subtle)] text-[var(--fg-muted)] rounded-[3px] text-[10px] font-mono border border-[var(--border-hairline)]">
             ESC
           </kbd>
         </div>
 
-        <div className="p-2 max-h-80 overflow-y-auto space-y-3 custom-scrollbar text-xs">
+        <div className="p-2 max-h-80 overflow-y-auto space-y-3 custom-scrollbar text-[13px]">
           <div>
-            <div className="px-3 py-1 text-[11px] font-bold text-slate-500 uppercase">
-              {isAr ? "التنقل السريع" : "Quick Navigation"}
+            <div className="px-2.5 py-1 text-[11px] font-semibold text-[var(--fg-muted)]">
+              {isAr ? "انتقال سريع" : "Quick Navigation"}
             </div>
-            <div className="grid grid-cols-2 gap-1 mt-1">
+            <div className="grid grid-cols-2 gap-1">
               <button
-                onClick={() => navigateTo("/pos")}
-                className="flex items-center gap-2 px-3 py-2 text-slate-300 hover:bg-slate-800 rounded-lg text-right"
-              >
-                <ShoppingCart className="w-4 h-4 text-emerald-400" />
-                <span>{isAr ? "شاشة الكاشير (POS)" : "POS Terminal"}</span>
-              </button>
-              <button
-                onClick={() => navigateTo("/inventory")}
-                className="flex items-center gap-2 px-3 py-2 text-slate-300 hover:bg-slate-800 rounded-lg text-right"
-              >
-                <Package className="w-4 h-4 text-sky-400" />
-                <span>{isAr ? "إدارة المنتجات والمخزون" : "Products"}</span>
-              </button>
-              <button
+                type="button"
                 onClick={() => navigateTo("/sales")}
-                className="flex items-center gap-2 px-3 py-2 text-slate-300 hover:bg-slate-800 rounded-lg text-right"
+                className="flex items-center gap-2 px-2.5 py-1.5 text-[var(--fg-primary)] hover:bg-[var(--bg-hover)] rounded-[var(--radius-sm)] text-start cursor-pointer"
               >
-                <FileText className="w-4 h-4 text-amber-400" />
+                <FileText size={16} weight="regular" className="text-[var(--accent)]" />
                 <span>{isAr ? "فواتير المبيعات" : "Sales Invoices"}</span>
               </button>
               <button
-                onClick={() => navigateTo("/accounting/coa")}
-                className="flex items-center gap-2 px-3 py-2 text-slate-300 hover:bg-slate-800 rounded-lg text-right"
+                type="button"
+                onClick={() => navigateTo("/pos")}
+                className="flex items-center gap-2 px-2.5 py-1.5 text-[var(--fg-primary)] hover:bg-[var(--bg-hover)] rounded-[var(--radius-sm)] text-start cursor-pointer"
               >
-                <Users className="w-4 h-4 text-purple-400" />
-                <span>{isAr ? "شجرة الحسابات والقيود" : "Accounting"}</span>
+                <ShoppingCart size={16} weight="regular" className="text-[var(--accent)]" />
+                <span>{isAr ? "نقطة البيع (POS)" : "POS Terminal"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateTo("/inventory")}
+                className="flex items-center gap-2 px-2.5 py-1.5 text-[var(--fg-primary)] hover:bg-[var(--bg-hover)] rounded-[var(--radius-sm)] text-start cursor-pointer"
+              >
+                <Package size={16} weight="regular" className="text-[var(--accent)]" />
+                <span>{isAr ? "المنتجات والمخزون" : "Inventory"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateTo("/accounting/journal")}
+                className="flex items-center gap-2 px-2.5 py-1.5 text-[var(--fg-primary)] hover:bg-[var(--bg-hover)] rounded-[var(--radius-sm)] text-start cursor-pointer"
+              >
+                <BookOpen size={16} weight="regular" className="text-[var(--accent)]" />
+                <span>{isAr ? "قيود اليومية" : "Journal Entries"}</span>
               </button>
             </div>
           </div>
 
           {filteredProducts.length > 0 && (
             <div>
-              <div className="px-3 py-1 text-[11px] font-bold text-slate-500 uppercase">
-                {isAr ? "المنتجات" : "Products"}
+              <div className="px-2.5 py-1 text-[11px] font-semibold text-[var(--fg-muted)]">
+                {isAr ? "الأصناف" : "Products"}
               </div>
-              {filteredProducts.map(p => (
+              {filteredProducts.map((p) => (
                 <button
                   key={p.id}
+                  type="button"
                   onClick={() => navigateTo("/inventory")}
-                  className="w-full flex items-center justify-between px-3 py-2 text-slate-300 hover:bg-slate-800 rounded-lg text-right"
+                  className="w-full flex items-center justify-between px-2.5 py-1.5 text-[var(--fg-primary)] hover:bg-[var(--bg-hover)] rounded-[var(--radius-sm)] text-start cursor-pointer"
                 >
-                  <div className="flex items-center gap-2">
-                    <Package className="w-4 h-4 text-emerald-400" />
-                    <span>{isAr ? p.nameAr : p.nameEn}</span>
-                  </div>
-                  <span className="text-[11px] text-slate-500 font-mono">{p.sku}</span>
+                  <span className="truncate">{isAr ? p.nameAr : p.nameEn}</span>
+                  <span className="text-[11px] text-[var(--fg-muted)] font-mono tabular-nums">
+                    {p.sku}
+                  </span>
                 </button>
               ))}
             </div>
@@ -118,20 +150,23 @@ export default function CommandPalette({ isOpen, onClose }: { isOpen: boolean; o
 
           {filteredCustomers.length > 0 && (
             <div>
-              <div className="px-3 py-1 text-[11px] font-bold text-slate-500 uppercase">
+              <div className="px-2.5 py-1 text-[11px] font-semibold text-[var(--fg-muted)]">
                 {isAr ? "العملاء" : "Customers"}
               </div>
-              {filteredCustomers.map(c => (
+              {filteredCustomers.map((c) => (
                 <button
                   key={c.id}
+                  type="button"
                   onClick={() => navigateTo("/customers")}
-                  className="w-full flex items-center justify-between px-3 py-2 text-slate-300 hover:bg-slate-800 rounded-lg text-right"
+                  className="w-full flex items-center justify-between px-2.5 py-1.5 text-[var(--fg-primary)] hover:bg-[var(--bg-hover)] rounded-[var(--radius-sm)] text-start cursor-pointer"
                 >
-                  <div className="flex items-center gap-2">
-                    <Users className="w-4 h-4 text-sky-400" />
-                    <span>{isAr ? c.nameAr : c.nameEn}</span>
-                  </div>
-                  <span className="text-[11px] text-emerald-400 font-mono">{c.code}</span>
+                  <span className="flex items-center gap-2 truncate">
+                    <Users size={15} weight="regular" className="text-[var(--fg-muted)] shrink-0" />
+                    <span className="truncate">{isAr ? c.nameAr : c.nameEn}</span>
+                  </span>
+                  <span className="text-[11px] text-[var(--fg-muted)] font-mono tabular-nums">
+                    {c.code}
+                  </span>
                 </button>
               ))}
             </div>

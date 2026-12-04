@@ -2,7 +2,8 @@
 
 import React, { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import { createPortal } from "react-dom";
-import { Search, ChevronDown, X, Check } from "lucide-react";
+import { MagnifyingGlass, CaretDown, X, Check } from "@phosphor-icons/react";
+import { cn } from "@/lib/utils";
 
 export interface SearchableOption {
   value: string;
@@ -23,6 +24,7 @@ interface SearchableSelectProps {
   disabled?: boolean;
   clearable?: boolean;
   required?: boolean;
+  compact?: boolean;
   className?: string;
   isAr?: boolean;
   renderOption?: (option: SearchableOption) => React.ReactNode;
@@ -37,6 +39,7 @@ export default function SearchableSelect({
   disabled = false,
   clearable = true,
   required = false,
+  compact = false,
   className = "",
   isAr = true,
   renderOption,
@@ -52,26 +55,25 @@ export default function SearchableSelect({
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
 
-  const defaultPlaceholder = isAr ? "-- اختر من القائمة --" : "-- Select option --";
+  const defaultPlaceholder = isAr ? "اختر من القائمة..." : "Select option...";
   const defaultSearchPlaceholder = isAr ? "ابحث بالاسم أو الكود..." : "Search by name or code...";
 
-  // Find currently selected option
-  const selectedOption = useMemo(() => {
-    return options.find(opt => opt.value === value) || null;
-  }, [options, value]);
+  const selectedOption = useMemo(
+    () => options.find((opt) => opt.value === value) || null,
+    [options, value]
+  );
 
-  // Filter options based on search query
   const filteredOptions = useMemo(() => {
     if (!searchQuery.trim()) return options.slice(0, 100);
     const q = searchQuery.toLowerCase().trim();
     return options
-      .filter(opt => {
+      .filter((opt) => {
         const matchLabel = opt.label?.toLowerCase().includes(q);
         const matchCode = opt.code?.toLowerCase().includes(q);
         const matchSub = opt.subtitle?.toLowerCase().includes(q);
         return matchLabel || matchCode || matchSub;
       })
-      .slice(0, 100); // Limit to top 100 matches for ultra performance
+      .slice(0, 100);
   }, [options, searchQuery]);
 
   const updateDropdownPosition = useCallback(() => {
@@ -79,10 +81,10 @@ export default function SearchableSelect({
     const rect = triggerRef.current.getBoundingClientRect();
     const viewportW = window.innerWidth;
     const viewportH = window.innerHeight;
-    const minW = Math.min(Math.max(rect.width, 380), viewportW - 24);
+    const minW = Math.min(Math.max(rect.width, 320), viewportW - 24);
     const spaceBelow = viewportH - rect.bottom;
     const spaceAbove = rect.top;
-    const openUpward = spaceBelow < 280 && spaceAbove > spaceBelow;
+    const openUpward = spaceBelow < 260 && spaceAbove > spaceBelow;
 
     let left = isAr ? rect.right - minW : rect.left;
     if (left < 12) left = 12;
@@ -93,13 +95,12 @@ export default function SearchableSelect({
       width: `${minW}px`,
       left: `${left}px`,
       ...(openUpward
-        ? { bottom: `${viewportH - rect.top + 6}px`, top: "auto" }
-        : { top: `${rect.bottom + 6}px`, bottom: "auto" }),
+        ? { bottom: `${viewportH - rect.top + 4}px`, top: "auto" }
+        : { top: `${rect.bottom + 4}px`, bottom: "auto" }),
       zIndex: 9999,
     });
   }, [isAr]);
 
-  // Click outside listener
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       const target = event.target as Node;
@@ -114,12 +115,11 @@ export default function SearchableSelect({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Focus input & position dropdown when opened
   useEffect(() => {
     if (isOpen) {
-      setHighlightedIndex(-1);
+      setHighlightedIndex(0);
       updateDropdownPosition();
-      setTimeout(() => inputRef.current?.focus(), 40);
+      setTimeout(() => inputRef.current?.focus(), 20);
 
       const handleScrollOrResize = (e: Event) => {
         if (listRef.current && listRef.current.contains(e.target as Node)) return;
@@ -134,10 +134,23 @@ export default function SearchableSelect({
     }
   }, [isOpen, updateDropdownPosition]);
 
-  // Keyboard Navigation
+  const scrollIntoView = (index: number) => {
+    if (listRef.current) {
+      const item = listRef.current.children[index] as HTMLElement | undefined;
+      if (item) item.scrollIntoView({ block: "nearest" });
+    }
+  };
+
+  const handleSelect = (opt: SearchableOption) => {
+    if (opt.disabled) return;
+    onChange(opt.value);
+    setIsOpen(false);
+    setSearchQuery("");
+    triggerRef.current?.focus();
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (disabled) return;
-
     if (!isOpen) {
       if (e.key === "Enter" || e.key === "ArrowDown" || e.key === " ") {
         e.preventDefault();
@@ -150,16 +163,17 @@ export default function SearchableSelect({
       e.preventDefault();
       setIsOpen(false);
       setSearchQuery("");
+      triggerRef.current?.focus();
     } else if (e.key === "ArrowDown") {
       e.preventDefault();
-      setHighlightedIndex(prev => {
+      setHighlightedIndex((prev) => {
         const next = prev < filteredOptions.length - 1 ? prev + 1 : 0;
         scrollIntoView(next);
         return next;
       });
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
-      setHighlightedIndex(prev => {
+      setHighlightedIndex((prev) => {
         const next = prev > 0 ? prev - 1 : filteredOptions.length - 1;
         scrollIntoView(next);
         return next;
@@ -167,227 +181,196 @@ export default function SearchableSelect({
     } else if (e.key === "Enter") {
       e.preventDefault();
       if (highlightedIndex >= 0 && highlightedIndex < filteredOptions.length) {
-        const chosen = filteredOptions[highlightedIndex];
-        if (!chosen.disabled) {
-          onChange(chosen.value);
-          setIsOpen(false);
-          setSearchQuery("");
-        }
+        handleSelect(filteredOptions[highlightedIndex]);
+      } else if (filteredOptions.length === 1) {
+        handleSelect(filteredOptions[0]);
       }
     }
-  };
-
-  const scrollIntoView = (index: number) => {
-    if (!listRef.current) return;
-    const item = listRef.current.children[index] as HTMLElement;
-    if (item) {
-      item.scrollIntoView({ block: "nearest" });
-    }
-  };
-
-  const handleSelect = (opt: SearchableOption) => {
-    if (opt.disabled) return;
-    onChange(opt.value);
-    setIsOpen(false);
-    setSearchQuery("");
-  };
-
-  const handleClear = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    onChange("");
-    setSearchQuery("");
   };
 
   return (
     <div
       ref={containerRef}
-      onKeyDown={handleKeyDown}
-      className={`relative w-full ${disabled ? "opacity-50 pointer-events-none" : ""} ${className}`}
+      className={cn("relative w-full", className)}
+      dir={isAr ? "rtl" : "ltr"}
     >
-      {/* Hidden input for native form validation if required */}
       {required && (
         <input
+          type="text"
           tabIndex={-1}
-          autoComplete="off"
-          style={{ opacity: 0, width: 0, height: 0, position: "absolute" }}
-          value={value || ""}
-          required={required}
+          required
+          value={value}
           onChange={() => {}}
+          className="sr-only"
+          aria-hidden="true"
         />
       )}
 
-      {/* Trigger Button */}
       <div
         ref={triggerRef}
         tabIndex={disabled ? -1 : 0}
-        onClick={() => !disabled && setIsOpen(!isOpen)}
-        title={selectedOption ? `${selectedOption.code ? `[${selectedOption.code}] ` : ""}${selectedOption.label}${selectedOption.subtitle ? ` (${selectedOption.subtitle})` : ""}` : undefined}
-        className={`w-full min-h-[38px] flex items-center justify-between gap-2 px-3 py-2 bg-slate-900 border ${
-          isOpen ? "border-emerald-500 ring-1 ring-emerald-500/30" : "border-slate-800 hover:border-slate-700"
-        } rounded-xl text-xs cursor-pointer select-none transition-all shadow-sm`}
+        role="combobox"
+        aria-expanded={isOpen}
+        onClick={() => !disabled && setIsOpen((o) => !o)}
+        onKeyDown={handleKeyDown}
+        className={cn(
+          "w-full flex items-center justify-between gap-2 bg-[var(--bg-input)] border rounded-[var(--radius-sm)] text-[13px] transition-colors duration-[120ms] select-none",
+          compact ? "h-7 px-2" : "h-8 px-2.5",
+          isOpen
+            ? "border-[var(--border-focus)]"
+            : "border-[var(--border-strong)] hover:border-[var(--fg-muted)]",
+          disabled
+            ? "opacity-55 cursor-not-allowed bg-[var(--bg-subtle)]"
+            : "cursor-pointer"
+        )}
       >
-        <div className="flex items-center gap-2 min-w-0 flex-1">
+        <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
           {selectedOption ? (
-            <div className="flex items-center gap-2 min-w-0 flex-wrap">
+            <>
               {selectedOption.code && (
-                <span className="font-mono text-emerald-400 font-bold bg-emerald-500/10 px-1.5 py-0.5 rounded text-[11px] shrink-0 border border-emerald-500/20">
+                <span className="font-mono tabular-nums text-[11px] px-1.5 py-0.25 rounded-[3px] bg-[var(--bg-subtle)] text-[var(--fg-secondary)] border border-[var(--border-hairline)] shrink-0">
                   {selectedOption.code}
                 </span>
               )}
-              <span className="font-semibold text-white break-words leading-snug">{selectedOption.label}</span>
-              {selectedOption.subtitle && (
-                <span className="text-[10px] text-slate-400 hidden sm:inline">
-                  ({selectedOption.subtitle})
-                </span>
-              )}
-            </div>
+              <span className="text-[var(--fg-primary)] font-medium truncate">
+                {selectedOption.label}
+              </span>
+            </>
           ) : (
-            <span className="text-slate-500 font-normal">{placeholder || defaultPlaceholder}</span>
+            <span className="text-[var(--fg-muted)] truncate">
+              {placeholder || defaultPlaceholder}
+            </span>
           )}
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
-          {clearable && selectedOption && (
+          {clearable && selectedOption && !disabled && (
             <button
               type="button"
-              onClick={handleClear}
-              className="p-1 text-slate-400 hover:text-rose-400 rounded-md transition-colors"
-              title={isAr ? "مسح الاختيار" : "Clear"}
+              onClick={(e) => {
+                e.stopPropagation();
+                onChange("");
+                setSearchQuery("");
+              }}
+              aria-label={isAr ? "مسح الاختيار" : "Clear"}
+              className="p-0.5 text-[var(--fg-muted)] hover:text-[var(--fg-primary)] rounded-[3px] cursor-pointer"
             >
-              <X className="w-3.5 h-3.5" />
+              <X size={13} weight="regular" />
             </button>
           )}
-          <ChevronDown
-            className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${
-              isOpen ? "rotate-180 text-emerald-400" : ""
-            }`}
+          <CaretDown
+            size={14}
+            weight="regular"
+            className={cn(
+              "text-[var(--fg-muted)] transition-transform duration-[120ms]",
+              isOpen && "rotate-180 text-[var(--accent)]"
+            )}
           />
         </div>
       </div>
 
-      {/* Dropdown Menu rendered via Portal so no overflow container can ever clip it */}
-      {isOpen && typeof document !== "undefined" && createPortal(
-        <div
-          ref={dropdownRef}
-          style={dropdownStyle}
-          onKeyDown={handleKeyDown}
-          dir={isAr ? "rtl" : "ltr"}
-          className="bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-100"
-        >
-          {/* Search Box */}
-          <div className="p-2.5 border-b border-slate-800 bg-slate-950 sticky top-0 z-10">
-            <div className="relative">
-              <Search
-                className={`w-3.5 h-3.5 text-slate-400 absolute top-1/2 -translate-y-1/2 ${
-                  isAr ? "right-2.5" : "left-2.5"
-                }`}
-              />
-              <input
-                ref={inputRef}
-                type="text"
-                value={searchQuery}
-                onChange={e => {
-                  setSearchQuery(e.target.value);
-                  setHighlightedIndex(0);
-                }}
-                placeholder={searchPlaceholder || defaultSearchPlaceholder}
-                className={`w-full bg-slate-900 border border-slate-700 rounded-xl text-xs text-white placeholder-slate-400 py-2 focus:outline-none focus:border-emerald-500 ${
-                  isAr ? "pr-8 pl-3 text-right" : "pl-8 pr-3 text-left"
-                }`}
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery("")}
-                  className={`absolute top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-white ${
-                    isAr ? "left-2" : "right-2"
-                  }`}
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Options List */}
-          <ul
-            ref={listRef}
-            className="max-h-64 overflow-y-auto p-1.5 divide-y divide-slate-800/40 custom-scrollbar"
-            role="listbox"
+      {isOpen &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            ref={dropdownRef}
+            style={dropdownStyle}
+            dir={isAr ? "rtl" : "ltr"}
+            className="bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-lg)] shadow-[var(--shadow-popover)] overflow-hidden"
           >
-            {filteredOptions.length === 0 ? (
-              <li className="p-4 text-center text-xs text-slate-400 font-sans">
-                {isAr ? "لا توجد نتائج مطابقة لبحثك" : "No matching results"}
-              </li>
-            ) : (
-              filteredOptions.map((opt, idx) => {
-                const isSelected = opt.value === value;
-                const isHighlighted = idx === highlightedIndex;
+            <div className="p-2 border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)]">
+              <div className="relative flex items-center">
+                <MagnifyingGlass
+                  size={14}
+                  weight="regular"
+                  className="absolute start-2.5 text-[var(--fg-muted)] pointer-events-none"
+                />
+                <input
+                  ref={inputRef}
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setHighlightedIndex(0);
+                  }}
+                  onKeyDown={handleKeyDown}
+                  placeholder={searchPlaceholder || defaultSearchPlaceholder}
+                  className="w-full h-7 ps-8 pe-2 bg-[var(--bg-input)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] text-[12px] text-[var(--fg-primary)] placeholder:text-[var(--fg-muted)] focus:outline-none focus:border-[var(--border-focus)]"
+                />
+              </div>
+            </div>
 
-                if (renderOption) {
+            <ul
+              ref={listRef}
+              role="listbox"
+              className="max-h-60 overflow-y-auto py-1 divide-y divide-[var(--border-hairline)]/60 custom-scrollbar"
+            >
+              {filteredOptions.length === 0 ? (
+                <li className="px-3 py-5 text-center text-[12px] text-[var(--fg-muted)]">
+                  {isAr ? "لا توجد نتائج مطابقة" : "No matching options"}
+                </li>
+              ) : (
+                filteredOptions.map((opt, idx) => {
+                  const isSelected = opt.value === value;
+                  const isHighlighted = idx === highlightedIndex;
                   return (
                     <li
                       key={opt.value}
-                      onClick={() => handleSelect(opt)}
+                      role="option"
+                      aria-selected={isSelected}
                       onMouseEnter={() => setHighlightedIndex(idx)}
-                      className={`cursor-pointer transition-colors ${
-                        opt.disabled ? "opacity-40 cursor-not-allowed" : ""
-                      }`}
+                      onClick={() => handleSelect(opt)}
+                      className={cn(
+                        "px-3 py-2 flex items-center justify-between gap-2 text-[13px] transition-colors duration-[100ms]",
+                        opt.disabled
+                          ? "opacity-45 cursor-not-allowed"
+                          : "cursor-pointer",
+                        isSelected
+                          ? "bg-[var(--accent-tint)] text-[var(--accent)]"
+                          : isHighlighted
+                          ? "bg-[var(--bg-hover)] text-[var(--fg-primary)]"
+                          : "text-[var(--fg-primary)]"
+                      )}
                     >
-                      {renderOption(opt)}
+                      {renderOption ? (
+                        renderOption(opt)
+                      ) : (
+                        <>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              {opt.code && (
+                                <span className="font-mono tabular-nums text-[11px] px-1.5 py-0.25 rounded-[3px] bg-[var(--bg-subtle)] text-[var(--fg-secondary)] border border-[var(--border-hairline)] shrink-0">
+                                  {opt.code}
+                                </span>
+                              )}
+                              <span className="font-medium truncate">{opt.label}</span>
+                            </div>
+                            {opt.subtitle && (
+                              <div className="text-[11px] text-[var(--fg-muted)] mt-0.5 truncate font-mono tabular-nums">
+                                {opt.subtitle}
+                              </div>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {opt.badge && (
+                              <span className="text-[11px] font-mono tabular-nums px-1.5 py-0.5 rounded-[var(--radius-sm)] bg-[var(--bg-subtle)] text-[var(--fg-secondary)] border border-[var(--border-hairline)]">
+                                {opt.badge}
+                              </span>
+                            )}
+                            {isSelected && (
+                              <Check size={14} weight="bold" className="text-[var(--accent)]" />
+                            )}
+                          </div>
+                        </>
+                      )}
                     </li>
                   );
-                }
-
-                return (
-                  <li
-                    key={opt.value}
-                    onClick={() => handleSelect(opt)}
-                    onMouseEnter={() => setHighlightedIndex(idx)}
-                    className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-xs cursor-pointer transition-all ${
-                      opt.disabled
-                        ? "opacity-40 cursor-not-allowed"
-                        : isSelected
-                        ? "bg-emerald-500/15 text-emerald-300 font-semibold"
-                        : isHighlighted
-                        ? "bg-slate-800 text-white"
-                        : "text-slate-200 hover:bg-slate-800/70 hover:text-white"
-                    }`}
-                  >
-                    <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap">
-                      {opt.code && (
-                        <span className="font-mono text-emerald-400 font-bold bg-slate-950 px-1.5 py-0.5 rounded text-[11px] shrink-0 border border-slate-800">
-                          {opt.code}
-                        </span>
-                      )}
-                      <span className="whitespace-normal break-words leading-snug font-medium">{opt.label}</span>
-                      {opt.subtitle && (
-                        <span className="text-[10px] text-slate-400 whitespace-normal">
-                          ({opt.subtitle})
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {opt.badge && (
-                        <span
-                          className={`text-[10px] px-2 py-0.5 rounded-full font-mono ${
-                            opt.badgeColor || "bg-slate-800 text-slate-300 border border-slate-700"
-                          }`}
-                        >
-                          {opt.badge}
-                        </span>
-                      )}
-                      {isSelected && <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />}
-                    </div>
-                  </li>
-                );
-              })
-            )}
-          </ul>
-        </div>,
-        document.body
-      )}
+                })
+              )}
+            </ul>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

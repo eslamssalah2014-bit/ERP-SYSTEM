@@ -1,45 +1,74 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useCallback, useEffect } from "react";
 import { useERP } from "@/context/erp-context";
-import { formatCurrency, formatDate, generateId } from "@/lib/utils";
+import { cn, formatCurrency, formatDate, formatNumber, generateId } from "@/lib/utils";
 import Modal from "@/components/ui/Modal";
-import TableSkeleton from "@/components/ui/TableSkeleton";
 import ZatcaInvoiceModal from "@/components/ui/ZatcaInvoiceModal";
+import SearchableSelect, { SearchableOption } from "@/components/ui/SearchableSelect";
+import { Button } from "@/components/ui/primitives/Button";
+import { Input, Select, FieldLabel } from "@/components/ui/primitives/Input";
+import { Badge } from "@/components/ui/primitives/Badge";
+import { Tabs } from "@/components/ui/primitives/Tabs";
+import { DataTable, DataTableColumn } from "@/components/ui/primitives/DataTable";
+import { ConfirmDialog } from "@/components/ui/primitives/ConfirmDialog";
 import { SalesInvoice, SalesInvoiceItem, InvoiceStatus } from "@/types/erp";
 import {
-  ShoppingCart, Plus, Search, Filter, Eye, Printer, Edit,
-  FileText, CheckCircle2, AlertCircle, Clock, Trash2, Loader2,
-  Percent, DollarSign, Tag, Receipt, Check, X, AlertTriangle
-} from "lucide-react";
-import SearchableSelect, { SearchableOption } from "@/components/ui/SearchableSelect";
+  Plus,
+  MagnifyingGlass,
+  Eye,
+  Printer,
+  PencilSimple,
+  Trash,
+  DownloadSimple,
+  CheckCircle,
+  WarningCircle,
+} from "@phosphor-icons/react";
+
+type StatusFilter = "all" | "paid" | "partially_paid" | "unpaid";
 
 export default function SalesInvoicesPage() {
   const {
-    salesInvoices, customers, products, warehouses,
-    createSalesInvoice, updateSalesInvoice, deleteSalesInvoice,
-    organization, activeBranchId, currentUser, locale, showToast,
-    isLoadingData, hasPermission
+    salesInvoices,
+    customers,
+    products,
+    warehouses,
+    createSalesInvoice,
+    updateSalesInvoice,
+    deleteSalesInvoice,
+    organization,
+    activeBranchId,
+    currentUser,
+    locale,
+    showToast,
+    isLoadingData,
   } = useERP();
 
   const isAr = locale === "ar";
+
+  // Filters
   const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | "paid" | "unpaid" | "partially_paid">("all");
-  
-  // Modals state
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [warehouseFilter, setWarehouseFilter] = useState<string>("all");
+  const [dateFrom, setDateFrom] = useState<string>("");
+  const [dateTo, setDateTo] = useState<string>("");
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+
+  // Modals
   const [selectedInvoice, setSelectedInvoice] = useState<SalesInvoice | null>(null);
-  const [printInvoice, setPrintInvoice] = useState<SalesInvoice | null>(null);
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingInvoice, setEditingInvoice] = useState<SalesInvoice | null>(null);
+  const [pendingSaveConfirm, setPendingSaveConfirm] = useState(false);
   const [deletingInvoice, setDeletingInvoice] = useState<SalesInvoice | null>(null);
-  
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  // Form State (for Create & Edit)
+  // Invoice Form State
   const [customerId, setCustomerId] = useState("");
   const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
-  const [dueDate, setDueDate] = useState(new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString().split("T")[0]);
+  const [dueDate, setDueDate] = useState(
+    new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString().split("T")[0]
+  );
   const [warehouseId, setWarehouseId] = useState("");
   const [discountType, setDiscountType] = useState<"percentage" | "fixed">("percentage");
   const [discountValue, setDiscountValue] = useState<number>(0);
@@ -47,62 +76,114 @@ export default function SalesInvoicesPage() {
   const [status, setStatus] = useState<InvoiceStatus>("unpaid");
   const [paidAmount, setPaidAmount] = useState<number>(0);
   const [items, setItems] = useState<Omit<SalesInvoiceItem, "id">[]>([]);
-  const [productSearchTerms, setProductSearchTerms] = useState<Record<number, string>>({});
 
-  // Searchable Select Options (Requirement 6)
-  const customerOptions = useMemo<SearchableOption[]>(() => {
-    return customers.map(c => ({
-      value: c.id,
-      label: c.nameAr,
-      code: c.code || (c.taxNumber ? `ضريبة: ${c.taxNumber}` : undefined),
-      subtitle: c.mobile || c.email || undefined,
-      badge: isAr ? "عميل" : "Customer",
-      badgeColor: "bg-blue-500/10 text-blue-400 border border-blue-500/20",
-    }));
-  }, [customers, isAr]);
+  // Options
+  const customerOptions = useMemo<SearchableOption[]>(
+    () =>
+      customers.map((c) => ({
+        value: c.id,
+        label: isAr ? c.nameAr : c.nameEn || c.nameAr,
+        code: c.code || undefined,
+        subtitle: c.taxNumber
+          ? `${isAr ? "ضريبة" : "VAT"}: ${c.taxNumber}`
+          : c.mobile || c.email || undefined,
+      })),
+    [customers, isAr]
+  );
 
-  const warehouseOptions = useMemo<SearchableOption[]>(() => {
-    return warehouses.map(w => ({
-      value: w.id,
-      label: w.nameAr,
-      code: w.code,
-      subtitle: isAr ? (w.isDefault ? "المستودع الافتراضي" : "مستودع فرعي") : (w.isDefault ? "Default" : "Secondary"),
-      badge: w.isDefault ? (isAr ? "افتراضي" : "Default") : undefined,
-      badgeColor: "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20",
-    }));
-  }, [warehouses, isAr]);
+  const warehouseOptions = useMemo<SearchableOption[]>(
+    () =>
+      warehouses.map((w) => ({
+        value: w.id,
+        label: isAr ? w.nameAr : w.nameEn || w.nameAr,
+        code: w.code,
+        badge: w.isDefault ? (isAr ? "افتراضي" : "Default") : undefined,
+      })),
+    [warehouses, isAr]
+  );
 
-  const productOptions = useMemo<SearchableOption[]>(() => {
-    return products.map(p => ({
-      value: p.id,
-      label: isAr ? p.nameAr : (p.nameEn || p.nameAr),
-      code: p.sku,
-      subtitle: `${p.sellingPrice} ${organization.currency}`,
-      badge: `${p.sellingPrice} ج.م`,
-      badgeColor: "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20",
-    }));
-  }, [products, organization.currency, isAr]);
+  const productOptions = useMemo<SearchableOption[]>(
+    () =>
+      products.map((p) => {
+        const stockQty = warehouseId
+          ? Number(p.warehouseStock?.[warehouseId] ?? 0)
+          : Object.values(p.warehouseStock || {}).reduce((a, b) => a + Number(b || 0), 0);
+        return {
+          value: p.id,
+          label: isAr ? p.nameAr : p.nameEn || p.nameAr,
+          code: p.sku,
+          subtitle: `${isAr ? "المتاح" : "Stock"}: ${formatNumber(stockQty)}`,
+          badge: formatCurrency(p.sellingPrice, organization.currency, locale),
+        };
+      }),
+    [products, warehouseId, organization.currency, locale, isAr]
+  );
 
-  // Filter only standard sales invoices (exclude quotations)
-  const invoicesList = useMemo(() => {
-    return salesInvoices.filter(inv => (inv.invoiceType || "tax_invoice") !== "quotation");
-  }, [salesInvoices]);
+  // Exclude quotations
+  const invoicesList = useMemo(
+    () => salesInvoices.filter((inv) => (inv.invoiceType || "tax_invoice") !== "quotation"),
+    [salesInvoices]
+  );
 
-  // Summary Metrics
+  // Filtered rows
+  const filteredInvoices = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return invoicesList.filter((inv) => {
+      if (statusFilter !== "all" && inv.status !== statusFilter) return false;
+      if (warehouseFilter !== "all" && inv.warehouseId !== warehouseFilter) return false;
+      if (dateFrom && inv.date && inv.date < dateFrom) return false;
+      if (dateTo && inv.date && inv.date > dateTo) return false;
+      if (q) {
+        const matchNo = (inv.invoiceNumber || "").toLowerCase().includes(q);
+        const matchCust = (inv.customerName || "").toLowerCase().includes(q);
+        const matchTax = (inv.customerTaxNumber || "").toLowerCase().includes(q);
+        if (!matchNo && !matchCust && !matchTax) return false;
+      }
+      return true;
+    });
+  }, [invoicesList, statusFilter, warehouseFilter, dateFrom, dateTo, searchQuery]);
+
+  // Summary metrics
   const metrics = useMemo(() => {
-    const totalSales = invoicesList.reduce((sum, inv) => sum + (Number(inv.grandTotal) || 0), 0);
-    const totalPaid = invoicesList.reduce((sum, inv) => sum + (Number(inv.paidAmount) || 0), 0);
-    const totalDue = invoicesList.reduce((sum, inv) => sum + (Number(inv.dueAmount) || 0), 0);
-    const count = invoicesList.length;
-    return { totalSales, totalPaid, totalDue, count };
+    const totalSales = invoicesList.reduce((s, inv) => s + (Number(inv.grandTotal) || 0), 0);
+    const totalPaid = invoicesList.reduce((s, inv) => s + (Number(inv.paidAmount) || 0), 0);
+    const totalDue = invoicesList.reduce((s, inv) => s + (Number(inv.dueAmount) || 0), 0);
+    return { count: invoicesList.length, totalSales, totalPaid, totalDue };
   }, [invoicesList]);
 
-  // Open Add Modal
-  const handleOpenAddModal = () => {
+  const statusCounts = useMemo(
+    () => ({
+      all: invoicesList.length,
+      paid: invoicesList.filter((i) => i.status === "paid").length,
+      partially_paid: invoicesList.filter((i) => i.status === "partially_paid").length,
+      unpaid: invoicesList.filter((i) => i.status === "unpaid").length,
+    }),
+    [invoicesList]
+  );
+
+  // Build blank line item
+  const createBlankItem = useCallback(
+    (whId?: string): Omit<SalesInvoiceItem, "id"> => ({
+      productId: "",
+      productName: "",
+      warehouseId: whId || warehouseId || warehouses[0]?.id || "",
+      quantity: 1,
+      unitPrice: 0,
+      costPrice: 0,
+      discountPercent: 0,
+      discountAmount: 0,
+      taxRate: organization.defaultVatRate ?? 14,
+      taxAmount: 0,
+      total: 0,
+    }),
+    [warehouseId, warehouses, organization.defaultVatRate]
+  );
+
+  const handleOpenAddModal = useCallback(() => {
     setFormError(null);
     setEditingInvoice(null);
-    const defaultWh = warehouses.find(w => w.isDefault)?.id || warehouses[0]?.id || "";
-
+    setPendingSaveConfirm(false);
+    const defaultWh = warehouses.find((w) => w.isDefault)?.id || warehouses[0]?.id || "";
     setCustomerId("");
     setWarehouseId(defaultWh);
     setDate(new Date().toISOString().split("T")[0]);
@@ -112,213 +193,238 @@ export default function SalesInvoicesPage() {
     setStatus("unpaid");
     setPaidAmount(0);
     setNotes("");
-    setProductSearchTerms({});
-    setItems([]);
-    setIsAddModalOpen(true);
-  };
+    // Start with 1 ready spreadsheet row immediately
+    setItems([createBlankItem(defaultWh)]);
+    setIsFormOpen(true);
+  }, [warehouses, createBlankItem]);
 
-  // Open Edit Modal
-  const handleOpenEditModal = (invoice: SalesInvoice) => {
-    setFormError(null);
-    setEditingInvoice(invoice);
-    setCustomerId(invoice.customerId || "");
-    setWarehouseId(invoice.warehouseId || warehouses[0]?.id || "");
-    setDate(invoice.date || new Date().toISOString().split("T")[0]);
-    setDueDate(invoice.dueDate || invoice.date || new Date().toISOString().split("T")[0]);
-    setDiscountType(invoice.discountType || "percentage");
-    setDiscountValue(invoice.discountValue || 0);
-    setStatus(invoice.status || "unpaid");
-    setPaidAmount(invoice.paidAmount || 0);
-    setNotes(invoice.notes || "");
-    setProductSearchTerms({});
-    
-    // Map items
-    const invHasZeroTax = (Number(invoice.taxTotal) || 0) <= 0;
-    const invoiceItems = (invoice.items || []).map(it => {
-      const itemTaxAmt = Number(it.taxAmount) || 0;
-      const effectiveTaxRate = (invHasZeroTax && itemTaxAmt <= 0) ? 0 : Number(it.taxRate ?? 0);
-      return {
-        productId: it.productId,
-        productName: it.productName,
-        warehouseId: it.warehouseId || invoice.warehouseId || warehouses[0]?.id || "",
-        quantity: it.quantity,
-        unitPrice: it.unitPrice,
-        costPrice: it.costPrice,
-        discountPercent: it.discountPercent || 0,
-        discountAmount: it.discountAmount || 0,
-        taxRate: effectiveTaxRate,
-        taxAmount: effectiveTaxRate === 0 ? 0 : itemTaxAmt,
-        total: (Number(it.unitPrice) || 0) * (Number(it.quantity) || 1) + (effectiveTaxRate === 0 ? 0 : itemTaxAmt),
-      };
-    });
-    setItems(invoiceItems);
-    setIsAddModalOpen(true);
-  };
+  const handleOpenEditModal = useCallback(
+    (invoice: SalesInvoice) => {
+      setFormError(null);
+      setPendingSaveConfirm(false);
+      setEditingInvoice(invoice);
+      setCustomerId(invoice.customerId || "");
+      setWarehouseId(invoice.warehouseId || warehouses[0]?.id || "");
+      setDate(invoice.date || new Date().toISOString().split("T")[0]);
+      setDueDate(invoice.dueDate || invoice.date || new Date().toISOString().split("T")[0]);
+      setDiscountType(invoice.discountType || "percentage");
+      setDiscountValue(invoice.discountValue || 0);
+      setStatus(invoice.status || "unpaid");
+      setPaidAmount(invoice.paidAmount || 0);
+      setNotes(invoice.notes || "");
 
-  // Add Item Line
-  const handleAddItem = () => {
-    const currentWh = warehouseId || warehouses[0]?.id || "";
-    setItems(prev => [
-      ...prev,
-      {
-        productId: "",
-        productName: "",
-        warehouseId: currentWh,
-        quantity: 1,
-        unitPrice: 0,
-        costPrice: 0,
-        discountPercent: 0,
-        discountAmount: 0,
-        taxRate: organization.defaultVatRate,
-        taxAmount: 0,
-        total: 0,
+      const invHasZeroTax = (Number(invoice.taxTotal) || 0) <= 0;
+      const mapped = (invoice.items || []).map((it) => {
+        const itemTaxAmt = Number(it.taxAmount) || 0;
+        const effectiveTaxRate =
+          invHasZeroTax && itemTaxAmt <= 0 ? 0 : Number(it.taxRate ?? 0);
+        return {
+          productId: it.productId,
+          productName: it.productName,
+          warehouseId: it.warehouseId || invoice.warehouseId || warehouses[0]?.id || "",
+          quantity: it.quantity,
+          unitPrice: it.unitPrice,
+          costPrice: it.costPrice,
+          discountPercent: it.discountPercent || 0,
+          discountAmount: it.discountAmount || 0,
+          taxRate: effectiveTaxRate,
+          taxAmount: effectiveTaxRate === 0 ? 0 : itemTaxAmt,
+          total:
+            (Number(it.unitPrice) || 0) * (Number(it.quantity) || 1) +
+            (effectiveTaxRate === 0 ? 0 : itemTaxAmt),
+        };
+      });
+      setItems(mapped.length > 0 ? mapped : [createBlankItem(invoice.warehouseId)]);
+      setIsFormOpen(true);
+    },
+    [warehouses, createBlankItem]
+  );
+
+  const handleAddItem = useCallback(() => {
+    setItems((prev) => [...prev, createBlankItem()]);
+  }, [createBlankItem]);
+
+  // Keyboard shortcut Alt+N inside open invoice form to append a new row
+  useEffect(() => {
+    if (!isFormOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.altKey && e.key.toLowerCase() === "n") {
+        e.preventDefault();
+        handleAddItem();
       }
-    ]);
-  };
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isFormOpen, handleAddItem]);
 
-  // Select Product in Line
   const handleSelectProduct = (index: number, prodId: string) => {
-    const prod = products.find(p => p.id === prodId);
+    const prod = products.find((p) => p.id === prodId);
     if (!prod) return;
 
-    setItems(prev => {
+    setItems((prev) => {
       const updated = [...prev];
       const current = { ...updated[index] };
       current.productId = prod.id;
-      current.productName = isAr ? prod.nameAr : prod.nameEn;
+      current.productName = isAr ? prod.nameAr : prod.nameEn || prod.nameAr;
       current.unitPrice = prod.sellingPrice;
       current.costPrice = prod.costPrice;
-      current.taxRate = (prod.taxRate !== undefined && prod.taxRate !== null && !isNaN(Number(prod.taxRate)))
-        ? Number(prod.taxRate)
-        : (organization.defaultVatRate || 0);
+      current.taxRate =
+        prod.taxRate !== undefined && prod.taxRate !== null && !Number.isNaN(Number(prod.taxRate))
+          ? Number(prod.taxRate)
+          : organization.defaultVatRate || 0;
 
-      const lineSubtotal = current.unitPrice * current.quantity;
-      current.taxAmount = (lineSubtotal * current.taxRate) / 100;
-      current.total = lineSubtotal + current.taxAmount;
-
+      const lineSub = current.unitPrice * current.quantity;
+      current.taxAmount = (lineSub * current.taxRate) / 100;
+      current.total = lineSub + current.taxAmount;
       updated[index] = current;
       return updated;
     });
-
-    setProductSearchTerms(prev => ({ ...prev, [index]: "" }));
   };
 
-  // Update Line Item Field
-  const handleUpdateItem = (index: number, field: string, value: any) => {
-    setItems(prev => {
+  const handleUpdateItem = (index: number, field: "quantity" | "unitPrice" | "taxRate", rawVal: string) => {
+    setItems((prev) => {
       const updated = [...prev];
       const current = { ...updated[index] };
 
       if (field === "quantity") {
-        current.quantity = Math.max(1, parseInt(value) || 1);
+        current.quantity = Math.max(1, parseInt(rawVal, 10) || 1);
       } else if (field === "unitPrice") {
-        current.unitPrice = Math.max(0, parseFloat(value) || 0);
+        current.unitPrice = Math.max(0, parseFloat(rawVal) || 0);
       } else if (field === "taxRate") {
-        current.taxRate = Math.max(0, parseFloat(value) || 0);
+        current.taxRate = Math.max(0, parseFloat(rawVal) || 0);
       }
 
-      const lineSubtotal = current.unitPrice * current.quantity;
-      current.taxAmount = (lineSubtotal * current.taxRate) / 100;
-      current.total = lineSubtotal + current.taxAmount;
-
+      const lineSub = current.unitPrice * current.quantity;
+      current.taxAmount = (lineSub * current.taxRate) / 100;
+      current.total = lineSub + current.taxAmount;
       updated[index] = current;
       return updated;
     });
   };
 
   const handleRemoveItem = (index: number) => {
-    setItems(prev => prev.filter((_, i) => i !== index));
+    setItems((prev) => (prev.length > 1 ? prev.filter((_, i) => i !== index) : [createBlankItem()]));
   };
 
-  // Live Recalculations
-  const itemsSubtotal = useMemo(() => {
-    return items.reduce((sum, item) => sum + (item.unitPrice * item.quantity), 0);
-  }, [items]);
+  // Spreadsheet Enter key in last row appends next line
+  const handleCellKeyDown = (e: React.KeyboardEvent, rowIndex: number) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      if (rowIndex === items.length - 1) {
+        handleAddItem();
+      }
+    }
+  };
+
+  // Live totals
+  const itemsSubtotal = useMemo(
+    () => items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0),
+    [items]
+  );
 
   const calculatedDiscountTotal = useMemo(() => {
     if (discountType === "percentage") {
       const pct = Math.min(100, Math.max(0, Number(discountValue) || 0));
       return (itemsSubtotal * pct) / 100;
-    } else {
-      return Math.min(itemsSubtotal, Math.max(0, Number(discountValue) || 0));
     }
+    return Math.min(itemsSubtotal, Math.max(0, Number(discountValue) || 0));
   }, [itemsSubtotal, discountType, discountValue]);
 
   const netSubtotal = Math.max(0, itemsSubtotal - calculatedDiscountTotal);
 
   const calculatedTaxTotal = useMemo(() => {
     if (itemsSubtotal <= 0) return 0;
-    const discountRatio = itemsSubtotal > 0 ? netSubtotal / itemsSubtotal : 1;
+    const discountRatio = netSubtotal / itemsSubtotal;
     return items.reduce((sum, item) => {
-      const discountedLine = (item.unitPrice * item.quantity) * discountRatio;
+      const discountedLine = item.unitPrice * item.quantity * discountRatio;
       return sum + (discountedLine * item.taxRate) / 100;
     }, 0);
   }, [items, itemsSubtotal, netSubtotal]);
 
   const grandTotal = netSubtotal + calculatedTaxTotal;
-  const calculatedDueAmount = Math.max(0, grandTotal - (Number(paidAmount) || 0));
 
-  // Handle Save / Submit (Create or Edit)
-  const handleSubmitInvoice = async (e: React.FormEvent) => {
+  // Keep paidAmount synchronized when status is explicitly 'paid' or 'unpaid'
+  const effectivePaidAmount =
+    status === "paid" ? grandTotal : status === "unpaid" ? 0 : Math.min(grandTotal, Math.max(0, Number(paidAmount) || 0));
+  const calculatedDueAmount = Math.max(0, grandTotal - effectivePaidAmount);
+
+  // Step 1 of Save: Validate then open confirmation dialog with financial & stock summary
+  const handleValidateBeforeSave = (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
 
-    const cust = customers.find(c => c.id === customerId);
+    const cust = customers.find((c) => c.id === customerId);
     if (!cust) {
-      setFormError(isAr ? "يرجى اختيار العميل أولاً من القائمة" : "Please select a customer first");
+      setFormError(isAr ? "يرجى اختيار العميل أولاً." : "Please select a customer.");
       return;
     }
 
-    if (items.length === 0) {
-      setFormError(isAr ? "يرجى إضافة صنف واحد على الأقل للفاتورة" : "Please add at least one line item");
+    const validItems = items.filter((it) => it.productId);
+    if (validItems.length === 0) {
+      setFormError(isAr ? "يرجى إضافة صنف واحد على الأقل للفاتورة." : "Add at least one item.");
       return;
     }
 
-    if (items.some(it => !it.productId)) {
-      setFormError(isAr ? "يرجى تحديد كافة الأصناف في بنود الفاتورة" : "Please select a product for all invoice items");
+    if (items.some((it) => !it.productId)) {
+      setFormError(
+        isAr
+          ? "يوجد سطر بدون صنف محدد؛ اختر الصنف أو احذف السطر الفارغ."
+          : "Remove empty rows or select a product for every row."
+      );
       return;
     }
+
+    setPendingSaveConfirm(true);
+  };
+
+  // Step 2 of Save: Execute after confirmation
+  const handleCommitSave = async () => {
+    const cust = customers.find((c) => c.id === customerId);
+    if (!cust) return;
 
     setIsSubmitting(true);
-
     try {
+      const targetWh = warehouseId || warehouses[0]?.id || "00000000-0000-0000-0000-000000000004";
       if (editingInvoice) {
-        // UPDATE MODE
         await updateSalesInvoice(editingInvoice.id, {
           customerId: cust.id,
           customerName: cust.nameAr,
           customerTaxNumber: cust.taxNumber,
-          warehouseId: warehouseId || warehouses[0]?.id || "00000000-0000-0000-0000-000000000004",
+          warehouseId: targetWh,
           date,
           dueDate,
           status,
-          items: items.map(item => ({ ...item, id: generateId() })),
+          items: items.map((item) => ({ ...item, id: generateId() })),
           subtotal: itemsSubtotal,
           discountType,
           discountValue,
           discountTotal: calculatedDiscountTotal,
           taxTotal: calculatedTaxTotal,
           grandTotal,
-          paidAmount: Number(paidAmount) || 0,
+          paidAmount: effectivePaidAmount,
           dueAmount: calculatedDueAmount,
-          notes: notes || "فاتورة مبيعات إلكترونية معتمدة",
+          notes: notes || (isAr ? "فاتورة مبيعات ضريبية" : "Tax Sales Invoice"),
         });
-
-        setIsAddModalOpen(false);
+        setPendingSaveConfirm(false);
+        setIsFormOpen(false);
         setEditingInvoice(null);
-        showToast(isAr ? `تم تحديث الفاتورة ${editingInvoice.invoiceNumber} بنجاح` : "Invoice updated successfully", "success");
+        showToast(
+          isAr
+            ? `تم تحديث الفاتورة ${editingInvoice.invoiceNumber}`
+            : `Updated invoice ${editingInvoice.invoiceNumber}`,
+          "success"
+        );
       } else {
-        // CREATE MODE
         const currentYear = new Date().getFullYear();
         const yearPrefix = `INV-${currentYear}-`;
         let maxSeq = 0;
-        invoicesList.forEach(inv => {
+        invoicesList.forEach((inv) => {
           if (inv.invoiceNumber?.startsWith(yearPrefix)) {
             const n = parseInt(inv.invoiceNumber.substring(yearPrefix.length), 10);
-            if (!isNaN(n) && n > maxSeq) maxSeq = n;
+            if (!Number.isNaN(n) && n > maxSeq) maxSeq = n;
           }
         });
-        const invoiceNumber = `${yearPrefix}${(maxSeq + 1).toString().padStart(4, "0")}`;
+        const invoiceNumber = `${yearPrefix}${String(maxSeq + 1).padStart(4, "0")}`;
 
         const created = await createSalesInvoice({
           organizationId: organization.id,
@@ -332,623 +438,1047 @@ export default function SalesInvoicesPage() {
           customerTaxNumber: cust.taxNumber,
           salesRepId: currentUser.id,
           salesRepName: currentUser.name,
-          warehouseId: warehouseId || warehouses[0]?.id || "00000000-0000-0000-0000-000000000004",
+          warehouseId: targetWh,
           status,
-          items: items.map(item => ({ ...item, id: generateId() })),
+          items: items.map((item) => ({ ...item, id: generateId() })),
           subtotal: itemsSubtotal,
           discountType,
           discountValue,
           discountTotal: calculatedDiscountTotal,
           taxTotal: calculatedTaxTotal,
           grandTotal,
-          paidAmount: Number(paidAmount) || 0,
+          paidAmount: effectivePaidAmount,
           dueAmount: calculatedDueAmount,
-          notes: notes || (isAr ? "فاتورة مبيعات إلكترونية معتمدة" : "Standard Sales Invoice"),
+          notes: notes || (isAr ? "فاتورة مبيعات ضريبية" : "Tax Sales Invoice"),
           createdBy: currentUser.name,
         });
 
-        setIsAddModalOpen(false);
+        setPendingSaveConfirm(false);
+        setIsFormOpen(false);
         setSelectedInvoice(created);
-        showToast(isAr ? `تم إصدار الفاتورة الضريبية (${invoiceNumber}) بنجاح` : "Invoice issued successfully", "success");
+        showToast(
+          isAr ? `تم إصدار الفاتورة ${invoiceNumber}` : `Issued invoice ${invoiceNumber}`,
+          "success"
+        );
       }
     } catch (err: any) {
-      console.error("Failed to save sales invoice:", err);
-      const errMsg = err?.message || (isAr ? "فشل حفظ الفاتورة، يرجى المحاولة مرة أخرى" : "Failed to save invoice");
-      setFormError(errMsg);
-      showToast(errMsg, "error");
+      const msg =
+        err?.message || (isAr ? "تعذر حفظ الفاتورة، حاول مرة أخرى." : "Failed to save invoice.");
+      setPendingSaveConfirm(false);
+      setFormError(msg);
+      showToast(msg, "error");
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  // Handle Delete Invoice
   const handleConfirmDelete = async () => {
     if (!deletingInvoice) return;
     setIsSubmitting(true);
     try {
       await deleteSalesInvoice(deletingInvoice.id);
       setDeletingInvoice(null);
-      showToast(isAr ? `تم حذف الفاتورة ${deletingInvoice.invoiceNumber} نهائياً` : "Invoice permanently deleted", "success");
+      showToast(
+        isAr
+          ? `تم حذف الفاتورة ${deletingInvoice.invoiceNumber}`
+          : `Deleted invoice ${deletingInvoice.invoiceNumber}`,
+        "success"
+      );
     } catch (err: any) {
-      console.error("Failed to delete invoice:", err);
-      showToast(err?.message || (isAr ? "فشل حذف الفاتورة" : "Failed to delete invoice"), "error");
+      showToast(
+        err?.message || (isAr ? "فشل حذف الفاتورة" : "Failed to delete invoice"),
+        "error"
+      );
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  // Filtered List
-  const filteredInvoices = invoicesList.filter(inv => {
-    if (statusFilter !== "all" && inv.status !== statusFilter) return false;
-    if (searchQuery) {
-      const q = searchQuery.toLowerCase();
-      return (inv.invoiceNumber || "").toLowerCase().includes(q) || (inv.customerName || "").toLowerCase().includes(q);
-    }
-    return true;
-  });
+  // CSV Export (all filtered or selected rows)
+  const exportCsv = (rows: SalesInvoice[]) => {
+    const headers = [
+      "Invoice No",
+      "Customer",
+      "Date",
+      "Due Date",
+      "Subtotal",
+      "Discount",
+      "VAT",
+      "Grand Total",
+      "Paid",
+      "Due",
+      "Status",
+    ];
+    const lines = [
+      headers.join(","),
+      ...rows.map((r) =>
+        [
+          r.invoiceNumber,
+          `"${(r.customerName || "").replace(/"/g, '""')}"`,
+          r.date,
+          r.dueDate || "",
+          (Number(r.subtotal) || 0).toFixed(2),
+          (Number(r.discountTotal) || 0).toFixed(2),
+          (Number(r.taxTotal) || 0).toFixed(2),
+          (Number(r.grandTotal) || 0).toFixed(2),
+          (Number(r.paidAmount) || 0).toFixed(2),
+          (Number(r.dueAmount) || 0).toFixed(2),
+          r.status,
+        ].join(",")
+      ),
+    ];
+    const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `sales-invoices-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
-  if (isLoadingData) {
-    return <TableSkeleton rows={6} columns={8} summaryCards={4} isAr={isAr} />;
-  }
+  // Table Columns
+  const columns = useMemo<DataTableColumn<SalesInvoice>[]>(
+    () => [
+      {
+        id: "invoiceNumber",
+        header: isAr ? "رقم الفاتورة" : "Invoice No.",
+        sortable: true,
+        sortValue: (r) => r.invoiceNumber || "",
+        width: 145,
+        minWidth: 120,
+        cell: (inv) => (
+          <button
+            type="button"
+            onClick={() => setSelectedInvoice(inv)}
+            className="font-mono tabular-nums font-semibold text-[var(--accent)] hover:underline cursor-pointer"
+          >
+            {inv.invoiceNumber}
+          </button>
+        ),
+        footer: (rows) => (
+          <span className="text-[var(--fg-secondary)]">
+            {isAr ? `الإجمالي (${formatNumber(rows.length)})` : `Total (${formatNumber(rows.length)})`}
+          </span>
+        ),
+      },
+      {
+        id: "customer",
+        header: isAr ? "العميل" : "Customer",
+        sortable: true,
+        sortValue: (r) => r.customerName || "",
+        minWidth: 180,
+        cell: (inv) => (
+          <div className="leading-tight">
+            <div className="font-medium text-[var(--fg-primary)] truncate max-w-[240px]">
+              {inv.customerName}
+            </div>
+            {inv.customerTaxNumber && (
+              <div className="text-[11px] text-[var(--fg-muted)] font-mono tabular-nums">
+                {inv.customerTaxNumber}
+              </div>
+            )}
+          </div>
+        ),
+      },
+      {
+        id: "date",
+        header: isAr ? "تاريخ الإصدار" : "Issue Date",
+        sortable: true,
+        sortValue: (r) => r.date || "",
+        width: 112,
+        numeric: true,
+        cell: (inv) => (
+          <span className="text-[var(--fg-secondary)]">{formatDate(inv.date, locale)}</span>
+        ),
+      },
+      {
+        id: "dueDate",
+        header: isAr ? "الاستحقاق" : "Due Date",
+        sortable: true,
+        sortValue: (r) => r.dueDate || "",
+        width: 112,
+        numeric: true,
+        cell: (inv) => (
+          <span className="text-[var(--fg-muted)]">{formatDate(inv.dueDate || "", locale)}</span>
+        ),
+      },
+      {
+        id: "subtotal",
+        header: isAr ? "قبل الضريبة" : "Net Subtotal",
+        sortable: true,
+        sortValue: (r) => (Number(r.subtotal) || 0) - (Number(r.discountTotal) || 0),
+        numeric: true,
+        width: 132,
+        cell: (inv) =>
+          formatCurrency(
+            (Number(inv.subtotal) || 0) - (Number(inv.discountTotal) || 0),
+            organization.currency,
+            locale
+          ),
+        footer: (rows) =>
+          formatCurrency(
+            rows.reduce((s, r) => s + ((Number(r.subtotal) || 0) - (Number(r.discountTotal) || 0)), 0),
+            organization.currency,
+            locale
+          ),
+      },
+      {
+        id: "taxTotal",
+        header: isAr ? "الضريبة" : "VAT",
+        sortable: true,
+        sortValue: (r) => Number(r.taxTotal) || 0,
+        numeric: true,
+        width: 115,
+        cell: (inv) => (
+          <span className="text-[var(--fg-secondary)]">
+            {formatCurrency(Number(inv.taxTotal) || 0, organization.currency, locale)}
+          </span>
+        ),
+        footer: (rows) =>
+          formatCurrency(
+            rows.reduce((s, r) => s + (Number(r.taxTotal) || 0), 0),
+            organization.currency,
+            locale
+          ),
+      },
+      {
+        id: "grandTotal",
+        header: isAr ? "الصافي" : "Grand Total",
+        sortable: true,
+        sortValue: (r) => Number(r.grandTotal) || 0,
+        numeric: true,
+        width: 138,
+        cell: (inv) => (
+          <span className="font-semibold text-[var(--fg-primary)]">
+            {formatCurrency(Number(inv.grandTotal) || 0, organization.currency, locale)}
+          </span>
+        ),
+        footer: (rows) => (
+          <span className="text-[var(--accent)]">
+            {formatCurrency(
+              rows.reduce((s, r) => s + (Number(r.grandTotal) || 0), 0),
+              organization.currency,
+              locale
+            )}
+          </span>
+        ),
+      },
+      {
+        id: "dueAmount",
+        header: isAr ? "المتبقي" : "Balance Due",
+        sortable: true,
+        sortValue: (r) => Number(r.dueAmount) || 0,
+        numeric: true,
+        width: 128,
+        cell: (inv) => {
+          const due = Number(inv.dueAmount) || 0;
+          return (
+            <span
+              className={
+                due > 0
+                  ? "text-[var(--semantic-warning)] font-medium"
+                  : "text-[var(--fg-muted)]"
+              }
+            >
+              {formatCurrency(due, organization.currency, locale)}
+            </span>
+          );
+        },
+        footer: (rows) => (
+          <span className="text-[var(--semantic-warning)]">
+            {formatCurrency(
+              rows.reduce((s, r) => s + (Number(r.dueAmount) || 0), 0),
+              organization.currency,
+              locale
+            )}
+          </span>
+        ),
+      },
+      {
+        id: "status",
+        header: isAr ? "الحالة" : "Status",
+        align: "center",
+        width: 112,
+        sortable: true,
+        sortValue: (r) => r.status,
+        cell: (inv) => {
+          if (inv.status === "paid") {
+            return (
+              <Badge tone="success" dot>
+                {isAr ? "مسددة" : "Paid"}
+              </Badge>
+            );
+          }
+          if (inv.status === "partially_paid") {
+            return (
+              <Badge tone="warning" dot>
+                {isAr ? "مسددة جزئياً" : "Partial"}
+              </Badge>
+            );
+          }
+          return (
+            <Badge tone="danger" dot>
+              {isAr ? "غير مسددة" : "Unpaid"}
+            </Badge>
+          );
+        },
+      },
+      {
+        id: "actions",
+        header: isAr ? "إجراءات" : "Actions",
+        align: "center",
+        width: 126,
+        resizable: false,
+        cell: (inv) => (
+          <div className="inline-flex items-center justify-center gap-0.5">
+            <Button
+              variant="ghost"
+              size="icon"
+              title={isAr ? "معاينة الفاتورة" : "View"}
+              onClick={() => setSelectedInvoice(inv)}
+            >
+              <Eye size={16} weight="regular" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              title={isAr ? "طباعة الفاتورة" : "Print"}
+              onClick={() => setSelectedInvoice(inv)}
+            >
+              <Printer size={16} weight="regular" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              title={isAr ? "تعديل الفاتورة" : "Edit"}
+              onClick={() => handleOpenEditModal(inv)}
+            >
+              <PencilSimple size={16} weight="regular" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              title={isAr ? "حذف الفاتورة" : "Delete"}
+              className="hover:text-[var(--semantic-danger)] hover:bg-[var(--semantic-danger-bg)]"
+              onClick={() => setDeletingInvoice(inv)}
+            >
+              <Trash size={16} weight="regular" />
+            </Button>
+          </div>
+        ),
+      },
+    ],
+    [isAr, locale, organization.currency, handleOpenEditModal]
+  );
+
+  const selectedCustomerObj = customers.find((c) => c.id === customerId);
+  const selectedWarehouseObj = warehouses.find((w) => w.id === warehouseId);
+  const totalQuantityInForm = items.reduce((s, it) => s + (Number(it.quantity) || 0), 0);
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-slate-900 p-6 rounded-3xl border border-slate-800 shadow-sm">
+    <div className="space-y-4">
+      {/* Page Header — Crisp, Quiet, Zero Decorative Icons */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-white flex items-center gap-2.5">
-            <ShoppingCart className="w-6 h-6 text-emerald-400" />
-            <span>{isAr ? "فواتير المبيعات الضريبية" : "Tax Sales Invoices"}</span>
+          <h1 className="text-[20px] font-semibold text-[var(--fg-primary)] leading-tight">
+            {isAr ? "فواتير المبيعات" : "Sales Invoices"}
           </h1>
-          <p className="text-xs text-slate-400 mt-1">
-            {isAr ? "إصدار وإدارة وتعديل الفواتير الضريبية الإلكترونية مع الترحيل التلقائي للمخزون والقيود" : "Manage sales invoices with automatic inventory and GL posting"}
+          <p className="text-[12px] text-[var(--fg-muted)] mt-0.5">
+            {isAr
+              ? "إصدار ومتابعة الفواتير الضريبية مع الترحيل التلقائي للمخزون وحسابات العملاء"
+              : "Issue and track tax invoices with automatic inventory and general ledger posting"}
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
-          <button
-            onClick={handleOpenAddModal}
-            className="flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-500 hover:opacity-95 text-white text-xs font-bold rounded-xl shadow-lg shadow-emerald-950/60 transition-all cursor-pointer"
+        <div className="flex items-center gap-2">
+          <Button
+            variant="secondary"
+            onClick={() => exportCsv(filteredInvoices)}
+            disabled={filteredInvoices.length === 0}
           >
-            <Plus className="w-4 h-4" />
-            <span>{isAr ? "إصدار فاتورة مبيعات جديدة" : "New Sales Invoice"}</span>
-          </button>
+            <DownloadSimple size={16} weight="regular" />
+            <span>{isAr ? "تصدير CSV" : "Export CSV"}</span>
+          </Button>
+          <Button variant="primary" onClick={handleOpenAddModal}>
+            <Plus size={16} weight="bold" />
+            <span>{isAr ? "فاتورة مبيعات جديدة" : "New Invoice"}</span>
+          </Button>
         </div>
       </div>
 
-      {/* Metrics Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-slate-900/80 p-4 rounded-2xl border border-slate-800">
-          <div className="text-xs text-slate-400 font-bold mb-1">{isAr ? "إجمالي الفواتير الصادرة" : "Total Invoices"}</div>
-          <div className="text-xl font-extrabold text-white font-mono">{metrics.count}</div>
+      {/* Compact Financial KPI Strip — Single Flat Bar, Hairline Dividers, Tabular Figures */}
+      <div className="bg-[var(--bg-surface)] border border-[var(--border-hairline)] rounded-[var(--radius-md)] grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x lg:divide-x-reverse divide-[var(--border-hairline)]">
+        <div className="px-4 py-3">
+          <div className="text-[12px] text-[var(--fg-muted)]">
+            {isAr ? "عدد الفواتير الصادرة" : "Issued Invoices"}
+          </div>
+          <div className="text-[20px] font-semibold font-mono tabular-nums text-[var(--fg-primary)] mt-0.5">
+            {formatNumber(metrics.count)}
+          </div>
         </div>
-        <div className="bg-slate-900/80 p-4 rounded-2xl border border-slate-800">
-          <div className="text-xs text-slate-400 font-bold mb-1">{isAr ? "إجمالي المبيعات" : "Total Sales"}</div>
-          <div className="text-xl font-extrabold text-emerald-400 font-mono">{formatCurrency(metrics.totalSales, organization.currency, locale)}</div>
+
+        <div className="px-4 py-3">
+          <div className="text-[12px] text-[var(--fg-muted)]">
+            {isAr ? "إجمالي المبيعات" : "Total Billed"}
+          </div>
+          <div className="text-[20px] font-semibold font-mono tabular-nums text-[var(--fg-primary)] mt-0.5">
+            {formatCurrency(metrics.totalSales, organization.currency, locale)}
+          </div>
         </div>
-        <div className="bg-slate-900/80 p-4 rounded-2xl border border-slate-800">
-          <div className="text-xs text-slate-400 font-bold mb-1">{isAr ? "المبالغ المحصلة" : "Total Paid"}</div>
-          <div className="text-xl font-extrabold text-teal-400 font-mono">{formatCurrency(metrics.totalPaid, organization.currency, locale)}</div>
+
+        <div className="px-4 py-3">
+          <div className="text-[12px] text-[var(--fg-muted)]">
+            {isAr ? "المبالغ المحصلة" : "Collected"}
+          </div>
+          <div className="text-[20px] font-semibold font-mono tabular-nums text-[var(--semantic-success)] mt-0.5">
+            {formatCurrency(metrics.totalPaid, organization.currency, locale)}
+          </div>
         </div>
-        <div className="bg-slate-900/80 p-4 rounded-2xl border border-slate-800">
-          <div className="text-xs text-slate-400 font-bold mb-1">{isAr ? "المبالغ المستحقة (المتبقية)" : "Total Due"}</div>
-          <div className="text-xl font-extrabold text-amber-400 font-mono">{formatCurrency(metrics.totalDue, organization.currency, locale)}</div>
+
+        <div className="px-4 py-3">
+          <div className="text-[12px] text-[var(--fg-muted)]">
+            {isAr ? "المستحق لدى العملاء" : "Outstanding Due"}
+          </div>
+          <div
+            className={cn(
+              "text-[20px] font-semibold font-mono tabular-nums mt-0.5",
+              metrics.totalDue > 0 ? "text-[var(--semantic-warning)]" : "text-[var(--fg-primary)]"
+            )}
+          >
+            {formatCurrency(metrics.totalDue, organization.currency, locale)}
+          </div>
         </div>
       </div>
 
       {/* Filter & Search Bar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-slate-900/60 p-4 rounded-2xl border border-slate-800">
-        <div className="flex items-center gap-2 flex-wrap">
-          <button
-            onClick={() => setStatusFilter("all")}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-              statusFilter === "all" ? "bg-emerald-600 text-white" : "bg-slate-800 text-slate-400 hover:text-white"
-            }`}
-          >
-            {isAr ? "الكل" : "All"} ({invoicesList.length})
-          </button>
-          <button
-            onClick={() => setStatusFilter("paid")}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-              statusFilter === "paid" ? "bg-emerald-600 text-white" : "bg-slate-800 text-slate-400 hover:text-white"
-            }`}
-          >
-            {isAr ? "مدفوعة" : "Paid"} ({invoicesList.filter(i => i.status === "paid").length})
-          </button>
-          <button
-            onClick={() => setStatusFilter("unpaid")}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-              statusFilter === "unpaid" ? "bg-emerald-600 text-white" : "bg-slate-800 text-slate-400 hover:text-white"
-            }`}
-          >
-            {isAr ? "غير مدفوعة (آجلة)" : "Unpaid"} ({invoicesList.filter(i => i.status === "unpaid").length})
-          </button>
-          <button
-            onClick={() => setStatusFilter("partially_paid")}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-              statusFilter === "partially_paid" ? "bg-emerald-600 text-white" : "bg-slate-800 text-slate-400 hover:text-white"
-            }`}
-          >
-            {isAr ? "مدفوعة جزئياً" : "Partially Paid"} ({invoicesList.filter(i => i.status === "partially_paid").length})
-          </button>
-        </div>
-
-        <div className="relative min-w-[260px]">
-          <Search className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            placeholder={isAr ? "بحث برقم الفاتورة أو اسم العميل..." : "Search invoice number or customer..."}
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-3 pr-9 py-2 bg-slate-800/80 border border-slate-700/80 rounded-xl text-xs text-white placeholder-slate-400 focus:outline-none focus:border-emerald-500"
+      <div className="bg-[var(--bg-surface)] border border-[var(--border-hairline)] rounded-[var(--radius-md)] px-3 pt-1 pb-3 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Tabs<StatusFilter>
+            value={statusFilter}
+            onChange={(v) => setStatusFilter(v)}
+            options={[
+              { value: "all", label: isAr ? "الكل" : "All", count: statusCounts.all },
+              { value: "paid", label: isAr ? "مسددة" : "Paid", count: statusCounts.paid },
+              {
+                value: "partially_paid",
+                label: isAr ? "جزئي" : "Partial",
+                count: statusCounts.partially_paid,
+              },
+              { value: "unpaid", label: isAr ? "غير مسددة" : "Unpaid", count: statusCounts.unpaid },
+            ]}
           />
+
+          <div className="flex flex-wrap items-center gap-2 pt-2 sm:pt-0">
+            <div className="relative w-60">
+              <MagnifyingGlass
+                size={15}
+                weight="regular"
+                className="absolute start-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-muted)] pointer-events-none"
+              />
+              <Input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={isAr ? "رقم الفاتورة أو العميل..." : "Invoice # or customer..."}
+                className="ps-8"
+              />
+            </div>
+
+            {warehouses.length > 1 && (
+              <Select
+                value={warehouseFilter}
+                onChange={(e) => setWarehouseFilter(e.target.value)}
+                className="w-40"
+              >
+                <option value="all">{isAr ? "كل المستودعات" : "All Warehouses"}</option>
+                {warehouses.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {isAr ? w.nameAr : w.nameEn}
+                  </option>
+                ))}
+              </Select>
+            )}
+
+            <Input
+              type="date"
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+              title={isAr ? "من تاريخ" : "From date"}
+              className="w-36 font-mono tabular-nums"
+            />
+            <Input
+              type="date"
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+              title={isAr ? "إلى تاريخ" : "To date"}
+              className="w-36 font-mono tabular-nums"
+            />
+
+            {(searchQuery || statusFilter !== "all" || warehouseFilter !== "all" || dateFrom || dateTo) && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setSearchQuery("");
+                  setStatusFilter("all");
+                  setWarehouseFilter("all");
+                  setDateFrom("");
+                  setDateTo("");
+                }}
+              >
+                {isAr ? "إعادة ضبط" : "Reset"}
+              </Button>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Invoices Table */}
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-sm">
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs text-right border-collapse">
-            <thead>
-              <tr className="bg-slate-800/80 text-slate-400 font-bold border-b border-slate-700">
-                <th className="p-3.5 rounded-r-lg">#</th>
-                <th className="p-3.5">{isAr ? "رقم الفاتورة" : "Invoice No"}</th>
-                <th className="p-3.5">{isAr ? "العميل" : "Customer"}</th>
-                <th className="p-3.5">{isAr ? "تاريخ الإصدار" : "Date"}</th>
-                <th className="p-3.5 text-center font-mono">{isAr ? "الإجمالي قبل الضريبة" : "Subtotal"}</th>
-                <th className="p-3.5 text-center font-mono">{isAr ? "الضريبة (14%)" : "Tax (14%)"}</th>
-                <th className="p-3.5 text-center font-mono">{isAr ? "الصافي الإجمالي" : "Grand Total"}</th>
-                <th className="p-3.5 text-center">{isAr ? "حالة الدفع" : "Status"}</th>
-                <th className="p-3.5 rounded-l-lg text-center">{isAr ? "الإجراءات" : "Actions"}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800/60">
-              {filteredInvoices.length === 0 ? (
-                <tr>
-                  <td colSpan={9} className="p-12 text-center text-slate-500 font-bold">
-                    {isAr ? "لا توجد فواتير مبيعات مطابقة لمعايير البحث." : "No sales invoices found."}
-                  </td>
-                </tr>
-              ) : (
-                filteredInvoices.map((inv, idx) => (
-                  <tr key={inv.id} className="hover:bg-slate-800/40 transition-colors">
-                    <td className="p-3.5 text-slate-500 font-mono">{idx + 1}</td>
-                    <td className="p-3.5 font-bold text-white font-mono flex items-center gap-1.5">
-                      <FileText className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                      <span>{inv.invoiceNumber}</span>
-                    </td>
-                    <td className="p-3.5 text-slate-200">
-                      <div className="font-bold">{inv.customerName}</div>
-                      {inv.customerTaxNumber && (
-                        <div className="text-[10px] text-slate-500 font-mono">{inv.customerTaxNumber}</div>
-                      )}
-                    </td>
-                    <td className="p-3.5 text-slate-400 font-mono">{formatDate(inv.date, locale)}</td>
-                    <td className="p-3.5 text-center font-mono text-slate-300">
-                      {formatCurrency(inv.subtotal - (inv.discountTotal || 0), organization.currency, locale)}
-                    </td>
-                    <td className="p-3.5 text-center font-mono text-slate-400">
-                      {formatCurrency(inv.taxTotal, organization.currency, locale)}
-                    </td>
-                    <td className="p-3.5 text-center font-mono font-bold text-emerald-400">
-                      {formatCurrency(inv.grandTotal, organization.currency, locale)}
-                    </td>
-                    <td className="p-3.5 text-center">
-                      <span className={`px-2.5 py-1 rounded-xl font-bold border text-[11px] ${
-                        inv.status === "paid"
-                          ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
-                          : inv.status === "partially_paid"
-                          ? "bg-amber-500/10 text-amber-400 border-amber-500/20"
-                          : "bg-rose-500/10 text-rose-400 border-rose-500/20"
-                      }`}>
-                        {inv.status === "paid" ? (isAr ? "مدفوعة" : "Paid") : inv.status === "partially_paid" ? (isAr ? "جزئي" : "Partial") : (isAr ? "آجلة / غير مسددة" : "Unpaid")}
-                      </span>
-                    </td>
-                    <td className="p-3.5 text-center">
-                      <div className="flex items-center justify-center gap-1.5">
-                        {/* View Invoice */}
-                        <button
-                          onClick={() => setSelectedInvoice(inv)}
-                          title={isAr ? "عرض الفاتورة" : "View Details"}
-                          className="p-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg transition-colors cursor-pointer"
-                        >
-                          <Eye className="w-3.5 h-3.5" />
-                        </button>
+      {/* Main Enterprise DataTable */}
+      <DataTable
+        data={filteredInvoices}
+        columns={columns}
+        getRowId={(r) => r.id}
+        isAr={isAr}
+        loading={isLoadingData}
+        selectable
+        selectedIds={selectedIds}
+        onSelectedIdsChange={setSelectedIds}
+        defaultSort={{ columnId: "date", direction: "desc" }}
+        defaultPageSize={25}
+        onRowDoubleClick={(inv) => setSelectedInvoice(inv)}
+        emptyMessage={
+          isAr ? "لا توجد فواتير مبيعات مطابقة." : "No matching sales invoices."
+        }
+        emptyDetail={
+          isAr
+            ? "ابدأ بإصدار فاتورة مبيعات جديدة أو عدّل شروط التصفية."
+            : "Create a new invoice or adjust your filters."
+        }
+        emptyActionLabel={isAr ? "إصدار فاتورة مبيعات" : "New Sales Invoice"}
+        onEmptyAction={handleOpenAddModal}
+        bulkActions={(rows, clear) => (
+          <>
+            <span className="text-[12px] font-mono tabular-nums text-[var(--fg-secondary)] me-2">
+              {isAr ? "الإجمالي:" : "Sum:"}{" "}
+              <strong className="text-[var(--fg-primary)]">
+                {formatCurrency(
+                  rows.reduce((s, r) => s + (Number(r.grandTotal) || 0), 0),
+                  organization.currency,
+                  locale
+                )}
+              </strong>
+            </span>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                exportCsv(rows);
+                clear();
+              }}
+            >
+              <DownloadSimple size={14} weight="regular" />
+              <span>{isAr ? "تصدير المحدد" : "Export Selected"}</span>
+            </Button>
+          </>
+        )}
+      />
 
-                        {/* Print Invoice */}
-                        <button
-                          onClick={() => setPrintInvoice(inv)}
-                          title={isAr ? "طباعة الفاتورة" : "Print Invoice"}
-                          className="p-1.5 bg-slate-800 hover:bg-emerald-950/60 text-emerald-400 rounded-lg transition-colors cursor-pointer"
-                        >
-                          <Printer className="w-3.5 h-3.5" />
-                        </button>
-
-                        {/* Edit Invoice */}
-                        <button
-                          onClick={() => handleOpenEditModal(inv)}
-                          title={isAr ? "تعديل الفاتورة" : "Edit Invoice"}
-                          className="p-1.5 bg-slate-800 hover:bg-blue-950/60 text-blue-400 rounded-lg transition-colors cursor-pointer"
-                        >
-                          <Edit className="w-3.5 h-3.5" />
-                        </button>
-
-                        {/* Delete Invoice */}
-                        <button
-                          onClick={() => setDeletingInvoice(inv)}
-                          title={isAr ? "حذف الفاتورة" : "Delete Invoice"}
-                          className="p-1.5 bg-slate-800 hover:bg-rose-950/60 text-rose-400 rounded-lg transition-colors cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* CREATE & EDIT INVOICE MODAL */}
+      {/* ================================================================= */}
+      {/* CREATE / EDIT INVOICE FORM MODAL (SPREADSHEET-LIKE LINE ENTRY)    */}
+      {/* ================================================================= */}
       <Modal
-        isOpen={isAddModalOpen}
-        onClose={() => !isSubmitting && setIsAddModalOpen(false)}
+        isOpen={isFormOpen}
+        onClose={() => !isSubmitting && setIsFormOpen(false)}
         title={
           editingInvoice
-            ? (isAr ? `تعديل فاتورة المبيعات (${editingInvoice.invoiceNumber})` : `Edit Invoice (${editingInvoice.invoiceNumber})`)
-            : (isAr ? "إصدار فاتورة مبيعات ضريبية جديدة" : "New Tax Sales Invoice")
+            ? isAr
+              ? `تعديل فاتورة المبيعات (${editingInvoice.invoiceNumber})`
+              : `Edit Sales Invoice (${editingInvoice.invoiceNumber})`
+            : isAr
+            ? "فاتورة مبيعات ضريبية جديدة"
+            : "New Sales Invoice"
+        }
+        subtitle={
+          isAr
+            ? "استخدم Tab للتنقل بين الخلايا، و Enter في آخر سطر أو Alt+N لإضافة بند جديد"
+            : "Use Tab to move across cells, Enter on last row or Alt+N to add a line"
         }
         size="6xl"
       >
-        <form onSubmit={handleSubmitInvoice} className="space-y-4">
+        <form onSubmit={handleValidateBeforeSave} className="space-y-4">
           {formError && (
-            <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-rose-400 text-xs font-bold flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0" />
+            <div className="px-3 py-2 rounded-[var(--radius-sm)] bg-[var(--semantic-danger-bg)] border border-[var(--semantic-danger-border)] text-[var(--semantic-danger)] text-[12px] flex items-center gap-2">
+              <WarningCircle size={16} weight="regular" className="shrink-0" />
               <span>{formError}</span>
             </div>
           )}
 
-          {/* Customer & Warehouse Selection (Requirement 6: SearchableSelect) */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1.5">
-                {isAr ? "العميل *" : "Customer *"}
-              </label>
+          {/* Header Metadata Grid */}
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3 p-3.5 bg-[var(--bg-subtle)] border border-[var(--border-hairline)] rounded-[var(--radius-md)]">
+            <div className="md:col-span-4">
+              <FieldLabel required>{isAr ? "العميل" : "Customer"}</FieldLabel>
               <SearchableSelect
                 options={customerOptions}
                 value={customerId}
-                onChange={(val) => setCustomerId(val)}
-                placeholder={isAr ? "-- اختر العميل --" : "-- Select Customer --"}
-                searchPlaceholder={isAr ? "ابحث بالاسم، الكود، أو الضريبة..." : "Search customer..."}
+                onChange={setCustomerId}
+                placeholder={isAr ? "اختر العميل..." : "Select customer..."}
+                searchPlaceholder={isAr ? "ابحث بالاسم أو الكود أو الرقم الضريبي..." : "Search customer..."}
                 isAr={isAr}
-                required={true}
+                required
                 clearable={false}
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1.5">
-                {isAr ? "مستودع الصرف *" : "Warehouse *"}
-              </label>
+            <div className="md:col-span-3">
+              <FieldLabel required>{isAr ? "مستودع الصرف" : "Warehouse"}</FieldLabel>
               <SearchableSelect
                 options={warehouseOptions}
                 value={warehouseId}
-                onChange={(val) => setWarehouseId(val)}
-                placeholder={isAr ? "-- اختر المستودع --" : "-- Select Warehouse --"}
-                searchPlaceholder={isAr ? "ابحث باسم أو كود المستودع..." : "Search warehouse..."}
+                onChange={setWarehouseId}
+                placeholder={isAr ? "اختر المستودع..." : "Select warehouse..."}
                 isAr={isAr}
-                required={true}
+                required
                 clearable={false}
               />
             </div>
-          </div>
 
-          {/* Dates & Payment Status */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1.5">
-                {isAr ? "تاريخ الفاتورة" : "Invoice Date"}
-              </label>
-              <input
+            <div className="md:col-span-2">
+              <FieldLabel required>{isAr ? "تاريخ الفاتورة" : "Invoice Date"}</FieldLabel>
+              <Input
                 type="date"
                 required
+                numeric
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-emerald-500 font-mono"
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1.5">
-                {isAr ? "تاريخ الاستحقاق" : "Due Date"}
-              </label>
-              <input
+            <div className="md:col-span-3">
+              <FieldLabel required>{isAr ? "تاريخ الاستحقاق" : "Due Date"}</FieldLabel>
+              <Input
                 type="date"
                 required
+                numeric
                 value={dueDate}
                 onChange={(e) => setDueDate(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-emerald-500 font-mono"
               />
             </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1.5">
-                {isAr ? "حالة الدفع" : "Payment Status"}
-              </label>
-              <select
-                value={status}
-                onChange={(e) => setStatus(e.target.value as any)}
-                className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-emerald-500"
-              >
-                <option value="unpaid">{isAr ? "غير مسددة (آجلة)" : "Unpaid"}</option>
-                <option value="paid">{isAr ? "مسددة بالكامل (نقداً)" : "Paid in Full"}</option>
-                <option value="partially_paid">{isAr ? "مسددة جزئياً" : "Partially Paid"}</option>
-              </select>
-            </div>
           </div>
 
-          {/* Line Items Section */}
-          <div className="space-y-3 pt-2">
+          {/* Spreadsheet Line Items Grid */}
+          <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <h3 className="text-xs font-bold text-slate-200 flex items-center gap-2">
-                <FileText className="w-4 h-4 text-emerald-400" />
-                <span>{isAr ? "بنود وأصناف الفاتورة" : "Invoice Items"}</span>
-              </h3>
-              <button
-                type="button"
-                onClick={handleAddItem}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600/20 text-emerald-400 hover:bg-emerald-600/30 rounded-xl text-xs font-bold transition-colors cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>{isAr ? "إضافة بند" : "Add Item"}</span>
-              </button>
+              <div className="text-[13px] font-semibold text-[var(--fg-primary)]">
+                {isAr ? "بنود الفاتورة" : "Line Items"}{" "}
+                <span className="font-mono tabular-nums text-[12px] text-[var(--fg-muted)] font-normal">
+                  ({items.length})
+                </span>
+              </div>
+              <Button variant="secondary" size="sm" onClick={handleAddItem}>
+                <Plus size={14} weight="bold" />
+                <span>{isAr ? "إضافة سطر (Alt+N)" : "Add Row (Alt+N)"}</span>
+              </Button>
             </div>
 
-            <div className="border border-slate-800 rounded-2xl overflow-visible bg-slate-950/60">
-              {items.length === 0 ? (
-                <div className="p-6 text-center text-slate-500 text-xs font-bold">
-                  {isAr ? "لم يتم إضافة أي أصناف بعد. اضغط على 'إضافة بند' لإدراج صنف." : "No items added yet."}
-                </div>
-              ) : (
-                <table className="w-full text-xs text-right">
-                  <thead>
-                    <tr className="bg-slate-800 text-slate-300 font-bold border-b border-slate-700">
-                      <th className="p-3 w-[44%] min-w-[300px]">{isAr ? "الصنف (ابحث بالاسم أو الكود)" : "Product"}</th>
-                      <th className="p-3 text-center w-24">{isAr ? "الكمية" : "Qty"}</th>
-                      <th className="p-3 text-center w-32">{isAr ? "سعر الوحدة" : "Unit Price"}</th>
-                      <th className="p-3 text-center w-36">{isAr ? "الضريبة %" : "VAT %"}</th>
-                      <th className="p-3 text-center w-36">{isAr ? "الإجمالي" : "Total"}</th>
-                      <th className="p-3 text-center w-12"></th>
+            <div className="border border-[var(--border-strong)] rounded-[var(--radius-md)] overflow-x-auto bg-[var(--bg-surface)]">
+              <table className="w-full border-collapse text-[13px]">
+                <thead>
+                  <tr className="h-8 bg-[var(--bg-subtle)] text-[12px] font-semibold text-[var(--fg-secondary)] border-b border-[var(--border-strong)]">
+                    <th className="w-9 px-2 text-center border-e border-[var(--border-hairline)]">#</th>
+                    <th className="px-2.5 text-start min-w-[270px] border-e border-[var(--border-hairline)]">
+                      {isAr ? "الصنف (SKU / الاسم)" : "Item (SKU / Name)"}
+                    </th>
+                    <th className="w-24 px-2.5 text-end border-e border-[var(--border-hairline)]">
+                      {isAr ? "الكمية" : "Qty"}
+                    </th>
+                    <th className="w-32 px-2.5 text-end border-e border-[var(--border-hairline)]">
+                      {isAr ? "سعر الوحدة" : "Unit Price"}
+                    </th>
+                    <th className="w-28 px-2.5 text-end border-e border-[var(--border-hairline)]">
+                      {isAr ? "الضريبة %" : "VAT %"}
+                    </th>
+                    <th className="w-36 px-2.5 text-end border-e border-[var(--border-hairline)]">
+                      {isAr ? "الإجمالي" : "Line Total"}
+                    </th>
+                    <th className="w-10 px-1 text-center" />
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-hairline)]">
+                  {items.map((item, idx) => (
+                    <tr key={idx} className="h-10 hover:bg-[var(--bg-hover)]/60">
+                      <td className="px-2 text-center font-mono tabular-nums text-[12px] text-[var(--fg-muted)] border-e border-[var(--border-hairline)]">
+                        {idx + 1}
+                      </td>
+                      <td className="px-1.5 py-1 border-e border-[var(--border-hairline)]">
+                        <SearchableSelect
+                          compact
+                          options={productOptions}
+                          value={item.productId}
+                          onChange={(val) => handleSelectProduct(idx, val)}
+                          placeholder={isAr ? "اختر أو ابحث عن الصنف..." : "Select product..."}
+                          searchPlaceholder={isAr ? "ابحث بالكود أو الاسم..." : "Search SKU or name..."}
+                          isAr={isAr}
+                          required
+                          clearable={false}
+                        />
+                      </td>
+                      <td className="px-1.5 py-1 border-e border-[var(--border-hairline)]">
+                        <Input
+                          compact
+                          numeric
+                          type="number"
+                          min="1"
+                          value={item.quantity}
+                          onChange={(e) => handleUpdateItem(idx, "quantity", e.target.value)}
+                          onKeyDown={(e) => handleCellKeyDown(e, idx)}
+                        />
+                      </td>
+                      <td className="px-1.5 py-1 border-e border-[var(--border-hairline)]">
+                        <Input
+                          compact
+                          numeric
+                          type="number"
+                          min="0"
+                          step="any"
+                          value={item.unitPrice}
+                          onChange={(e) => handleUpdateItem(idx, "unitPrice", e.target.value)}
+                          onKeyDown={(e) => handleCellKeyDown(e, idx)}
+                        />
+                      </td>
+                      <td className="px-1.5 py-1 border-e border-[var(--border-hairline)]">
+                        <Select
+                          compact
+                          numeric
+                          value={item.taxRate}
+                          onChange={(e) => handleUpdateItem(idx, "taxRate", e.target.value)}
+                          onKeyDown={(e) => handleCellKeyDown(e, idx)}
+                        >
+                          <option value={0}>0%</option>
+                          <option value={14}>14%</option>
+                          <option value={15}>15%</option>
+                          <option value={5}>5%</option>
+                        </Select>
+                      </td>
+                      <td className="px-2.5 text-end font-mono tabular-nums font-semibold text-[var(--fg-primary)] border-e border-[var(--border-hairline)] whitespace-nowrap">
+                        {formatCurrency(item.total, organization.currency, locale)}
+                      </td>
+                      <td className="px-1 text-center">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          title={isAr ? "حذف السطر" : "Remove row"}
+                          className="hover:text-[var(--semantic-danger)] hover:bg-[var(--semantic-danger-bg)]"
+                          onClick={() => handleRemoveItem(idx)}
+                        >
+                          <Trash size={15} weight="regular" />
+                        </Button>
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-800">
-                    {items.map((item, idx) => (
-                      <tr key={idx} className="hover:bg-slate-900/60">
-                        <td className="p-2.5">
-                          <SearchableSelect
-                            options={productOptions}
-                            value={item.productId}
-                            onChange={(val) => handleSelectProduct(idx, val)}
-                            placeholder={isAr ? "-- اختر أو ابحث عن الصنف --" : "-- Select Product --"}
-                            searchPlaceholder={isAr ? "ابحث باسم الصنف أو الكود..." : "Search SKU or name..."}
-                            isAr={isAr}
-                            required={true}
-                            clearable={false}
-                          />
-                        </td>
-
-                        <td className="p-2.5">
-                          <input
-                            type="number"
-                            min="1"
-                            placeholder={isAr ? "الكمية" : "Qty"}
-                            value={item.quantity}
-                            onChange={(e) => handleUpdateItem(idx, "quantity", e.target.value)}
-                            className="w-full px-2.5 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white font-mono text-center focus:outline-none focus:border-emerald-500"
-                          />
-                        </td>
-
-                        <td className="p-2.5">
-                          <input
-                            type="number"
-                            min="0"
-                            step="any"
-                            placeholder={isAr ? "السعر" : "Price"}
-                            value={item.unitPrice}
-                            onChange={(e) => handleUpdateItem(idx, "unitPrice", e.target.value)}
-                            className="w-full px-2.5 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white font-mono text-center focus:outline-none focus:border-emerald-500"
-                          />
-                        </td>
-
-                        <td className="p-2.5">
-                          <select
-                            value={item.taxRate}
-                            onChange={(e) => handleUpdateItem(idx, "taxRate", Number(e.target.value))}
-                            className="w-full px-2.5 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white font-mono focus:outline-none focus:border-emerald-500"
-                          >
-                            <option value={0}>{isAr ? "0% بدون ضريبة" : "0% No Tax"}</option>
-                            <option value={14}>14% (مصر)</option>
-                            <option value={15}>15% (السعودية)</option>
-                            <option value={5}>5% (الإمارات)</option>
-                          </select>
-                        </td>
-
-                        <td className="p-2.5 text-center font-mono font-bold text-emerald-400 text-xs whitespace-nowrap">
-                          {formatCurrency(item.total, organization.currency, locale)}
-                        </td>
-
-                        <td className="p-2.5 text-center">
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveItem(idx)}
-                            className="p-1.5 text-rose-400 hover:bg-rose-950/40 rounded-lg transition-colors cursor-pointer"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
 
-          {/* Discount & Totals Breakdown */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-slate-950/40 p-4 rounded-2xl border border-slate-800">
-            <div className="space-y-3">
-              <div className="flex items-center gap-3">
-                <div className="flex-1">
-                  <label className="block text-xs font-bold text-slate-300 mb-1">
-                    {isAr ? "نوع الخصم" : "Discount Type"}
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setDiscountType("percentage")}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                        discountType === "percentage" ? "bg-emerald-600 text-white" : "bg-slate-800 text-slate-400"
-                      }`}
-                    >
-                      % نسبة
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDiscountType("fixed")}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                        discountType === "fixed" ? "bg-emerald-600 text-white" : "bg-slate-800 text-slate-400"
-                      }`}
-                    >
-                      مبلغ ثابت
-                    </button>
-                  </div>
+          {/* Bottom Split: Payment / Discount / GL Preview vs Live Totals */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 pt-1">
+            {/* Payment & Discount & Balanced Accounting Indicator */}
+            <div className="lg:col-span-7 space-y-3 p-3.5 bg-[var(--bg-subtle)] border border-[var(--border-hairline)] rounded-[var(--radius-md)]">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <FieldLabel>{isAr ? "حالة السداد" : "Payment Status"}</FieldLabel>
+                  <Select
+                    value={status}
+                    onChange={(e) => {
+                      const next = e.target.value as InvoiceStatus;
+                      setStatus(next);
+                      if (next === "paid") setPaidAmount(grandTotal);
+                      else if (next === "unpaid") setPaidAmount(0);
+                    }}
+                  >
+                    <option value="unpaid">{isAr ? "آجلة (غير مسددة)" : "Unpaid (Credit)"}</option>
+                    <option value="paid">{isAr ? "مسددة بالكامل" : "Paid in Full"}</option>
+                    <option value="partially_paid">{isAr ? "مسددة جزئياً" : "Partially Paid"}</option>
+                  </Select>
                 </div>
 
-                <div className="w-32">
-                  <label className="block text-xs font-bold text-slate-300 mb-1">
-                    {isAr ? "قيمة الخصم" : "Discount"}
-                  </label>
-                  <input
+                {status === "partially_paid" ? (
+                  <div>
+                    <FieldLabel>{isAr ? "المبلغ المسدد" : "Paid Amount"}</FieldLabel>
+                    <Input
+                      type="number"
+                      numeric
+                      min="0"
+                      max={grandTotal}
+                      step="any"
+                      value={paidAmount}
+                      onChange={(e) => setPaidAmount(parseFloat(e.target.value) || 0)}
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    <FieldLabel>{isAr ? "نوع الخصم" : "Discount Type"}</FieldLabel>
+                    <Select
+                      value={discountType}
+                      onChange={(e) => setDiscountType(e.target.value as "percentage" | "fixed")}
+                    >
+                      <option value="percentage">{isAr ? "نسبة مئوية (%)" : "Percentage (%)"}</option>
+                      <option value="fixed">{isAr ? "مبلغ ثابت" : "Fixed Amount"}</option>
+                    </Select>
+                  </div>
+                )}
+
+                <div>
+                  <FieldLabel>
+                    {isAr
+                      ? discountType === "percentage"
+                        ? "قيمة الخصم (%)"
+                        : "قيمة الخصم"
+                      : "Discount Value"}
+                  </FieldLabel>
+                  <Input
                     type="number"
+                    numeric
                     min="0"
                     step="any"
                     value={discountValue}
                     onChange={(e) => setDiscountValue(parseFloat(e.target.value) || 0)}
-                    className="w-full px-3 py-1.5 bg-slate-800 border border-slate-700 rounded-xl text-xs text-white font-mono text-center focus:outline-none focus:border-emerald-500"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-300 mb-1">
-                  {isAr ? "ملاحظات الفاتورة" : "Notes"}
-                </label>
-                <input
+                <FieldLabel>{isAr ? "ملاحظات / شروط السداد" : "Notes / Payment Terms"}</FieldLabel>
+                <Input
                   type="text"
-                  placeholder={isAr ? "شروط الدفع أو تفاصيل إضافية..." : "Invoice remarks..."}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  className="w-full px-3 py-1.5 bg-slate-800 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-emerald-500"
+                  placeholder={isAr ? "مثال: السداد خلال 30 يوماً من تاريخ الإصدار" : "e.g. Net 30 days"}
                 />
+              </div>
+
+              {/* Live Balanced GL Entry Indicator */}
+              <div className="px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-hairline)] rounded-[var(--radius-sm)] flex flex-wrap items-center justify-between gap-2 text-[12px]">
+                <span className="inline-flex items-center gap-1.5 font-medium text-[var(--semantic-success)]">
+                  <CheckCircle size={15} weight="regular" />
+                  <span>{isAr ? "القيد المحاسبي متزن (مدين = دائن)" : "GL Entry Balanced (Dr = Cr)"}</span>
+                </span>
+                <div className="flex items-center gap-3 font-mono tabular-nums text-[var(--fg-secondary)]">
+                  <span>
+                    {isAr ? "مدين:" : "Dr:"}{" "}
+                    <strong className="text-[var(--fg-primary)]">
+                      {formatCurrency(grandTotal, organization.currency, locale)}
+                    </strong>
+                  </span>
+                  <span>
+                    {isAr ? "دائن:" : "Cr:"}{" "}
+                    <strong className="text-[var(--fg-primary)]">
+                      {formatCurrency(netSubtotal + calculatedTaxTotal, organization.currency, locale)}
+                    </strong>
+                  </span>
+                </div>
               </div>
             </div>
 
-            {/* Calculations Summary */}
-            <div className="space-y-2 text-xs divide-y divide-slate-800/80">
-              <div className="flex justify-between py-1 text-slate-400">
-                <span>{isAr ? "إجمالي البنود:" : "Items Subtotal:"}</span>
-                <span className="font-mono text-white">{formatCurrency(itemsSubtotal, organization.currency, locale)}</span>
+            {/* Live Totals Breakdown */}
+            <div className="lg:col-span-5 p-3.5 bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-md)] flex flex-col justify-between space-y-2 text-[13px]">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-[var(--fg-secondary)]">
+                  <span>{isAr ? "مجموع البنود" : "Items Subtotal"}</span>
+                  <span className="font-mono tabular-nums text-[var(--fg-primary)]">
+                    {formatCurrency(itemsSubtotal, organization.currency, locale)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-[var(--fg-secondary)]">
+                  <span>{isAr ? "الخصم التجاري" : "Discount"}</span>
+                  <span
+                    className={cn(
+                      "font-mono tabular-nums",
+                      calculatedDiscountTotal > 0
+                        ? "text-[var(--semantic-danger)]"
+                        : "text-[var(--fg-muted)]"
+                    )}
+                  >
+                    -{formatCurrency(calculatedDiscountTotal, organization.currency, locale)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-[var(--fg-secondary)]">
+                  <span>{isAr ? "ضريبة القيمة المضافة" : "VAT"}</span>
+                  <span className="font-mono tabular-nums text-[var(--fg-primary)]">
+                    +{formatCurrency(calculatedTaxTotal, organization.currency, locale)}
+                  </span>
+                </div>
               </div>
-              <div className="flex justify-between py-1 text-rose-400">
-                <span>{isAr ? "قيمة الخصم:" : "Discount Amount:"}</span>
-                <span className="font-mono">-{formatCurrency(calculatedDiscountTotal, organization.currency, locale)}</span>
-              </div>
-              <div className="flex justify-between py-1 text-slate-400">
-                <span>
-                  {isAr
-                    ? `ضريبة القيمة المضافة (${calculatedTaxTotal <= 0 ? 0 : (items[0]?.taxRate ?? organization.defaultVatRate)}%):`
-                    : `VAT (${calculatedTaxTotal <= 0 ? 0 : (items[0]?.taxRate ?? organization.defaultVatRate)}%):`}
-                </span>
-                <span className="font-mono text-white">+{formatCurrency(calculatedTaxTotal, organization.currency, locale)}</span>
-              </div>
-              <div className="flex justify-between py-2 font-bold text-sm text-emerald-400">
-                <span>{isAr ? "الصافي الإجمالي المستحق:" : "Grand Total:"}</span>
-                <span className="font-mono">{formatCurrency(grandTotal, organization.currency, locale)}</span>
+
+              <div className="pt-2 border-t border-[var(--border-strong)] space-y-1">
+                <div className="flex items-center justify-between text-[15px] font-bold">
+                  <span className="text-[var(--fg-primary)]">
+                    {isAr ? "الإجمالي النهائي" : "Grand Total"}
+                  </span>
+                  <span className="font-mono tabular-nums text-[var(--accent)]">
+                    {formatCurrency(grandTotal, organization.currency, locale)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-[12px] text-[var(--fg-secondary)]">
+                  <span>{isAr ? "المسدد / المتبقي" : "Paid / Due"}</span>
+                  <span className="font-mono tabular-nums">
+                    <span className="text-[var(--semantic-success)]">
+                      {formatCurrency(effectivePaidAmount, organization.currency, locale)}
+                    </span>
+                    {" / "}
+                    <span
+                      className={
+                        calculatedDueAmount > 0
+                          ? "text-[var(--semantic-warning)] font-semibold"
+                          : "text-[var(--fg-muted)]"
+                      }
+                    >
+                      {formatCurrency(calculatedDueAmount, organization.currency, locale)}
+                    </span>
+                  </span>
+                </div>
               </div>
             </div>
           </div>
 
-          {/* Form Actions */}
-          <div className="flex items-center justify-end gap-3 pt-2">
-            <button
-              type="button"
+          {/* Modal Footer Actions */}
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-[var(--border-hairline)]">
+            <Button
+              variant="secondary"
               disabled={isSubmitting}
-              onClick={() => setIsAddModalOpen(false)}
-              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-bold transition-colors cursor-pointer"
+              onClick={() => setIsFormOpen(false)}
             >
               {isAr ? "إلغاء" : "Cancel"}
-            </button>
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="flex items-center gap-2 px-6 py-2 bg-gradient-to-r from-emerald-600 to-teal-500 hover:opacity-95 text-white rounded-xl text-xs font-bold shadow-lg shadow-emerald-950/60 transition-all cursor-pointer"
-            >
-              {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
-              <span>{editingInvoice ? (isAr ? "تحديث الفاتورة" : "Update Invoice") : (isAr ? "إصدار الفاتورة" : "Issue Invoice")}</span>
-            </button>
+            </Button>
+            <Button variant="primary" type="submit" loading={isSubmitting}>
+              {editingInvoice
+                ? isAr
+                  ? "مراجعة وتحديث الفاتورة"
+                  : "Review & Update"
+                : isAr
+                ? "مراجعة وإصدار الفاتورة"
+                : "Review & Issue Invoice"}
+            </Button>
           </div>
         </form>
       </Modal>
 
-      {/* DELETE CONFIRMATION MODAL */}
-      <Modal
-        isOpen={!!deletingInvoice}
-        onClose={() => !isSubmitting && setDeletingInvoice(null)}
-        title={isAr ? "تأكيد حذف الفاتورة نهائياً" : "Confirm Permanent Deletion"}
-        size="md"
-      >
-        <div className="space-y-4">
-          <div className="flex items-center gap-3 p-4 bg-rose-500/10 border border-rose-500/20 rounded-2xl text-rose-400">
-            <AlertTriangle className="w-8 h-8 shrink-0" />
-            <div className="text-xs">
-              <p className="font-bold text-sm mb-0.5">{isAr ? "تحذير: هذا الإجراء لا يمكن التراجع عنه" : "Warning: Irreversible action"}</p>
-              <p>{isAr ? `سيتم حذف الفاتورة رقم (${deletingInvoice?.invoiceNumber}) وكافة قيودها اليومية وحركات المخزن المرتبطة بها.` : `Invoice ${deletingInvoice?.invoiceNumber} and all linked records will be deleted.`}</p>
-            </div>
-          </div>
+      {/* MANDATORY CONFIRMATION BEFORE SAVING (FINANCIAL & STOCK IMPACT SUMMARY) */}
+      <ConfirmDialog
+        isOpen={pendingSaveConfirm}
+        onClose={() => setPendingSaveConfirm(false)}
+        onConfirm={handleCommitSave}
+        loading={isSubmitting}
+        title={
+          editingInvoice
+            ? isAr
+              ? `تأكيد تعديل الفاتورة (${editingInvoice.invoiceNumber})`
+              : `Confirm Invoice Update`
+            : isAr
+            ? "تأكيد إصدار وترحيل الفاتورة"
+            : "Confirm Invoice Posting"
+        }
+        description={
+          isAr
+            ? "سيتم ترحيل قيد يومية آلي في الأستاذ العام وخصم الكميات المباعة من رصيد المستودع المحدد."
+            : "This action will post an automatic journal entry to the General Ledger and deduct quantities from the selected warehouse."
+        }
+        summaryRows={[
+          {
+            label: isAr ? "العميل" : "Customer",
+            value: selectedCustomerObj
+              ? isAr
+                ? selectedCustomerObj.nameAr
+                : selectedCustomerObj.nameEn
+              : "—",
+          },
+          {
+            label: isAr ? "مستودع الصرف" : "Warehouse",
+            value: selectedWarehouseObj
+              ? isAr
+                ? selectedWarehouseObj.nameAr
+                : selectedWarehouseObj.nameEn
+              : "—",
+          },
+          {
+            label: isAr ? "عدد البنود / إجمالي الكمية" : "Lines / Total Qty",
+            value: `${formatNumber(items.length)} / ${formatNumber(totalQuantityInForm)}`,
+            mono: true,
+          },
+          {
+            label: isAr ? "الإجمالي النهائي" : "Grand Total",
+            value: formatCurrency(grandTotal, organization.currency, locale),
+            mono: true,
+            tone: "brand",
+          },
+          {
+            label: isAr ? "المبلغ المسدد" : "Paid Now",
+            value: formatCurrency(effectivePaidAmount, organization.currency, locale),
+            mono: true,
+            tone: "success",
+          },
+          {
+            label: isAr ? "الرصيد المستحق (آجل)" : "Balance Due",
+            value: formatCurrency(calculatedDueAmount, organization.currency, locale),
+            mono: true,
+            tone: calculatedDueAmount > 0 ? "warning" : "default",
+          },
+        ]}
+        confirmLabel={
+          editingInvoice
+            ? isAr
+              ? "تأكيد التحديث والترحيل"
+              : "Confirm Update"
+            : isAr
+            ? "تأكيد الإصدار والترحيل"
+            : "Confirm & Post"
+        }
+        cancelLabel={isAr ? "تعديل البيانات" : "Back to Edit"}
+      />
 
-          <div className="flex items-center justify-end gap-3 pt-2">
-            <button
-              type="button"
-              disabled={isSubmitting}
-              onClick={() => setDeletingInvoice(null)}
-              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-bold transition-colors cursor-pointer"
-            >
-              {isAr ? "تراجع" : "Cancel"}
-            </button>
-            <button
-              type="button"
-              disabled={isSubmitting}
-              onClick={handleConfirmDelete}
-              className="flex items-center gap-2 px-5 py-2 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-rose-950/60 transition-all cursor-pointer"
-            >
-              {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
-              <span>{isAr ? "نعم، حذف الفاتورة" : "Yes, Delete"}</span>
-            </button>
-          </div>
-        </div>
-      </Modal>
+      {/* MANDATORY CONFIRMATION BEFORE DELETING */}
+      <ConfirmDialog
+        isOpen={Boolean(deletingInvoice)}
+        onClose={() => setDeletingInvoice(null)}
+        onConfirm={handleConfirmDelete}
+        loading={isSubmitting}
+        danger
+        title={isAr ? "تأكيد حذف الفاتورة" : "Confirm Invoice Deletion"}
+        summaryRows={
+          deletingInvoice
+            ? [
+                {
+                  label: isAr ? "رقم الفاتورة" : "Invoice No.",
+                  value: deletingInvoice.invoiceNumber,
+                  mono: true,
+                },
+                {
+                  label: isAr ? "العميل" : "Customer",
+                  value: deletingInvoice.customerName,
+                },
+                {
+                  label: isAr ? "القيمة الإجمالية" : "Grand Total",
+                  value: formatCurrency(deletingInvoice.grandTotal, organization.currency, locale),
+                  mono: true,
+                  tone: "danger",
+                },
+              ]
+            : undefined
+        }
+        warningNote={
+          isAr
+            ? "هذا الإجراء نهائي: سيتم حذف الفاتورة وعكس قيد اليومية وإعادة الكميات المصروفة إلى رصيد المستودع."
+            : "Irreversible: deleting this invoice will reverse its GL entry and restore deducted stock quantities."
+        }
+        confirmLabel={isAr ? "حذف الفاتورة نهائياً" : "Delete Permanently"}
+        cancelLabel={isAr ? "إلغاء" : "Cancel"}
+      />
 
-      {/* PRINT / ZATCA INVOICE VIEW MODAL */}
-      {(selectedInvoice || printInvoice) && (
+      {/* INVOICE PREVIEW / PRINT MODAL (WITH PRINT-ONLY ARABIC-INDIC TOGGLE) */}
+      {selectedInvoice && (
         <ZatcaInvoiceModal
-          invoice={(selectedInvoice || printInvoice)!}
+          invoice={selectedInvoice}
           isOpen={true}
-          onClose={() => {
-            setSelectedInvoice(null);
-            setPrintInvoice(null);
-          }}
+          onClose={() => setSelectedInvoice(null)}
         />
       )}
     </div>

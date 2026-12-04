@@ -117,6 +117,10 @@ interface ERPContextType {
   direction: Direction;
   theme: Theme;
   setTheme: (t: Theme) => void;
+  printArabicIndicDigits: boolean;
+  setPrintArabicIndicDigits: (enabled: boolean) => void;
+  fiscalPeriod: string;
+  setFiscalPeriod: (period: string) => void;
 
   // DB Sync Status
   isDbConnected: boolean;
@@ -317,28 +321,61 @@ interface ERPContextType {
 const ERPContext = createContext<ERPContextType | undefined>(undefined);
 
 export function ERPProvider({ children }: { children: React.ReactNode }) {
-  // Localization & Theme
+  // Localization & Theme (Calm Light Mode default)
   const [locale, setLocale] = useState<Language>("ar");
-  const [theme, setThemeState] = useState<Theme>("dark");
+  const [theme, setThemeState] = useState<Theme>("light");
+  const [printArabicIndicDigits, setPrintArabicIndicDigitsState] = useState<boolean>(false);
+  const [fiscalPeriod, setFiscalPeriodState] = useState<string>(String(new Date().getFullYear()));
   const direction: Direction = locale === "ar" ? "rtl" : "ltr";
 
   useEffect(() => {
     try {
-      const savedTheme = localStorage.getItem("sanad_erp_theme") as Theme | null;
-      if (savedTheme === "light" || savedTheme === "dark") {
-        setThemeState(savedTheme);
-        document.documentElement.classList.toggle("light", savedTheme === "light");
-        document.documentElement.classList.toggle("dark", savedTheme === "dark");
+      const savedTheme = (localStorage.getItem("mokhalasa_erp_theme") || localStorage.getItem("sanad_erp_theme")) as Theme | null;
+      const effectiveTheme: Theme = savedTheme === "dark" ? "dark" : "light";
+      setThemeState(effectiveTheme);
+      document.documentElement.classList.toggle("light", effectiveTheme === "light");
+      document.documentElement.classList.toggle("dark", effectiveTheme === "dark");
+
+      const savedPrintDigits = localStorage.getItem("mokhalasa_print_arabic_digits");
+      if (savedPrintDigits === "true") {
+        setPrintArabicIndicDigitsState(true);
+      }
+
+      const savedPeriod = localStorage.getItem("mokhalasa_fiscal_period");
+      if (savedPeriod) {
+        setFiscalPeriodState(savedPeriod);
       }
     } catch (_) { }
   }, []);
 
+  useEffect(() => {
+    try {
+      document.documentElement.lang = locale;
+      document.documentElement.dir = direction;
+    } catch (_) { }
+  }, [locale, direction]);
+
   const setTheme = useCallback((newTheme: Theme) => {
     setThemeState(newTheme);
     try {
+      localStorage.setItem("mokhalasa_erp_theme", newTheme);
       localStorage.setItem("sanad_erp_theme", newTheme);
       document.documentElement.classList.toggle("light", newTheme === "light");
       document.documentElement.classList.toggle("dark", newTheme === "dark");
+    } catch (_) { }
+  }, []);
+
+  const setPrintArabicIndicDigits = useCallback((enabled: boolean) => {
+    setPrintArabicIndicDigitsState(enabled);
+    try {
+      localStorage.setItem("mokhalasa_print_arabic_digits", String(enabled));
+    } catch (_) { }
+  }, []);
+
+  const setFiscalPeriod = useCallback((period: string) => {
+    setFiscalPeriodState(period);
+    try {
+      localStorage.setItem("mokhalasa_fiscal_period", period);
     } catch (_) { }
   }, []);
 
@@ -3140,6 +3177,8 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
     <ERPContext.Provider
       value={{
         locale, setLocale, direction, theme, setTheme,
+        printArabicIndicDigits, setPrintArabicIndicDigits,
+        fiscalPeriod, setFiscalPeriod,
         isDbConnected, isLoadingData, refreshData: loadDatabaseData,
         toasts, showToast, dismissToast,
         currentUser, setCurrentUser, platformRole, isPlatformAdmin, organization, setOrganization, updateOrganization,
