@@ -9,7 +9,8 @@ export type UserRole =
   | 'accountant'
   | 'inventory_manager'
   | 'sales_rep'
-  | 'cashier';
+  | 'cashier'
+  | 'viewer';
 
 export interface Organization {
   id: string;

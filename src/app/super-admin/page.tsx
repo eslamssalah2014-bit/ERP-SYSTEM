@@ -152,7 +152,7 @@ export default function SuperAdminPortalPage() {
         if (typeof window !== "undefined") {
           window.dispatchEvent(new Event("sanad_company_switched"));
         }
-        await refreshData();
+        await refreshData(true);
         router.push("/");
       } else {
         setBannerMsg({ type: "error", text: data.error || "تعذر التبديل إلى الشركة" });

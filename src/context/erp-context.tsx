@@ -121,7 +121,7 @@ interface ERPContextType {
   // DB Sync Status
   isDbConnected: boolean;
   isLoadingData: boolean;
-  refreshData: () => Promise<void>;
+  refreshData: (clearPrevious?: boolean) => Promise<void>;
 
   // Toast Notifications
   toasts: ToastMessage[];
@@ -328,7 +328,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
         document.documentElement.classList.toggle("light", savedTheme === "light");
         document.documentElement.classList.toggle("dark", savedTheme === "dark");
       }
-    } catch (_) {}
+    } catch (_) { }
   }, []);
 
   const setTheme = useCallback((newTheme: Theme) => {
@@ -337,7 +337,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem("sanad_erp_theme", newTheme);
       document.documentElement.classList.toggle("light", newTheme === "light");
       document.documentElement.classList.toggle("dark", newTheme === "dark");
-    } catch (_) {}
+    } catch (_) { }
   }, []);
 
   // DB Sync State
@@ -368,13 +368,36 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
     return id;
   }, [dismissToast]);
 
-  // Core Multi-Tenant State
-  const [organization, setOrganization] = useState<Organization>(initialOrganization);
-  const [branches, setBranches] = useState<Branch[]>(initialBranches);
-  const [activeBranchId, setActiveBranchId] = useState<string>(initialBranches[0].id);
-  const [users, setUsers] = useState<User[]>(initialUsers);
+  // Neutral empty tenant placeholders (NEVER pre-populate with legacy Sanad seed data so zero brand/tenant flash occurs)
+  const EMPTY_ORGANIZATION: Organization = {
+    id: "",
+    nameAr: "",
+    nameEn: "",
+    taxNumber: "",
+    commercialRegister: "",
+    country: "EG",
+    currency: "EGP",
+    defaultVatRate: 14,
+    address: "",
+    planTier: "enterprise",
+  };
+  const EMPTY_USER: User = {
+    id: "",
+    organizationId: "",
+    email: "",
+    name: "",
+    role: "viewer",
+    isActive: true,
+    createdAt: "",
+  };
+
+  // Core Multi-Tenant State (Initialized neutral/empty until live tenant hydration completes)
+  const [organization, setOrganization] = useState<Organization>(EMPTY_ORGANIZATION);
+  const [branches, setBranches] = useState<Branch[]>([]);
+  const [activeBranchId, setActiveBranchId] = useState<string>("");
+  const [users, setUsers] = useState<User[]>([]);
   const [userPermissions, setUserPermissions] = useState<Record<string, string[]>>({});
-  const [currentUser, setCurrentUser] = useState<User>(initialUsers[0]);
+  const [currentUser, setCurrentUser] = useState<User>(EMPTY_USER);
 
   // Master Data State (Initialized empty to guarantee 0 stale/ghost records before API hydration)
   const [categories, setCategories] = useState<ProductCategory[]>([]);
@@ -408,26 +431,69 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
   // ==========================================
   // HYDRATE FROM SUPABASE
   // ==========================================
-  const loadDatabaseData = useCallback(async () => {
+  const loadDatabaseData = useCallback(async (clearPrevious = false) => {
     if (typeof window !== "undefined" && window.location.pathname.startsWith("/login")) {
       setIsLoadingData(false);
       return;
     }
     try {
       setIsLoadingData(true);
+      if (clearPrevious) {
+        setOrganization(EMPTY_ORGANIZATION);
+        setBranches([]);
+        setActiveBranchId("");
+        setUsers([]);
+        setProducts([]);
+        setCategories([]);
+        setCustomerCategories([]);
+        setUnits([]);
+        setCustomers([]);
+        setSuppliers([]);
+        setSalesInvoices([]);
+        setSalesReturns([]);
+        setPurchaseInvoices([]);
+        setPurchaseReturns([]);
+        setWarehouses([]);
+        setCostCenters([]);
+        setAccounts([]);
+        setTreasuryAccounts([]);
+        setCashReceipts([]);
+        setCashPayments([]);
+        setChecks([]);
+        setJournalEntries([]);
+        setStockMovements([]);
+        setAuditLogs([]);
+        setFixedAssets([]);
+        setDepreciationSettings([]);
+      }
       const liveData = await fetchFullERPData();
 
       if (liveData) {
         setIsDbConnected(true);
-        if (liveData.organization) setOrganization(liveData.organization);
+        if (liveData.organization) {
+          setOrganization(liveData.organization);
+        } else if (liveData.tenantContext) {
+          setOrganization({
+            ...EMPTY_ORGANIZATION,
+            id: liveData.tenantContext.companyId,
+            nameAr: liveData.tenantContext.companyName,
+            nameEn: liveData.tenantContext.companyName,
+          });
+        }
         if (liveData.branches && liveData.branches.length > 0) {
-          setBranches(liveData.branches);
-          if (!liveData.branches.some(b => b.id === activeBranchId)) {
-            setActiveBranchId(liveData.branches[0].id);
-          }
+          const liveBranches = liveData.branches;
+          setBranches(liveBranches);
+          setActiveBranchId((prev) =>
+            prev && liveBranches.some((b) => b.id === prev) ? prev : liveBranches[0].id
+          );
+        } else {
+          setBranches([]);
+          setActiveBranchId("");
         }
         if (liveData.users && liveData.users.length > 0) {
           setUsers(liveData.users);
+        } else {
+          setUsers([]);
         }
         if (liveData.authenticatedUser) {
           const matchedTenantUser = (liveData.users || []).find(
@@ -444,7 +510,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
           ) as UserRole;
           setCurrentUser({
             id: matchedTenantUser?.id || liveData.authenticatedUser.id,
-            organizationId: liveData.organization?.id || liveData.tenantContext?.companyId || initialOrganization.id,
+            organizationId: liveData.organization?.id || liveData.tenantContext?.companyId || "",
             email: liveData.authenticatedUser.email,
             name: liveData.authenticatedUser.name || matchedTenantUser?.name || liveData.authenticatedUser.email,
             role: effectiveRole,
@@ -456,9 +522,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
         } else if (liveData.users && liveData.users.length > 0) {
           setCurrentUser(liveData.users[0]);
         }
-        if (liveData.userPermissions) {
-          setUserPermissions(liveData.userPermissions);
-        }
+        setUserPermissions(liveData.userPermissions || {});
         setProducts(liveData.products || []);
         setCategories(liveData.categories || []);
         setCustomerCategories(liveData.customerCategories || []);
@@ -479,8 +543,8 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
         setJournalEntries(liveData.journalEntries || []);
         setStockMovements(liveData.stockMovements || []);
         setAuditLogs(liveData.auditLogs || []);
-        if (liveData.fixedAssets) setFixedAssets(liveData.fixedAssets);
-        if (liveData.depreciationSettings) setDepreciationSettings(liveData.depreciationSettings);
+        setFixedAssets(liveData.fixedAssets || []);
+        setDepreciationSettings(liveData.depreciationSettings || []);
       } else {
         setIsDbConnected(false);
       }
@@ -490,7 +554,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setIsLoadingData(false);
     }
-  }, [activeBranchId]);
+  }, []);
 
   useEffect(() => {
     loadDatabaseData();
@@ -1141,7 +1205,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
     // Deduct Stock & Create Stock Movements
     invoiceItems.forEach(item => {
       totalCogs += item.costPrice * item.quantity;
-      
+
       movementsToCreate.push({
         id: generateId(),
         organizationId: organization.id,

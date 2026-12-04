@@ -68,7 +68,7 @@ function CentralLoginContent() {
       if (typeof window !== "undefined") {
         window.dispatchEvent(new Event("sanad_company_switched"));
       }
-      await refreshData();
+      await refreshData(true);
       router.replace(destination);
     } catch {
       setError("حدث خطأ في الاتصال بالخادم المركزي.");

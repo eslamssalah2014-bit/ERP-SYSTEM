@@ -110,7 +110,7 @@ export default function Header({ onOpenSearch }: { onOpenSearch?: () => void }) 
         setShowCompanyMenu(false);
         const refreshed = await fetch("/api/saas/auth", { cache: "no-store" }).then(r => r.json());
         if (refreshed?.authenticated) setTenantAuthInfo(refreshed);
-        await refreshData();
+        await refreshData(true);
       } else {
         alert(data.error || "تعذر التبديل إلى الشركة المطلوبة");
       }
@@ -137,7 +137,7 @@ export default function Header({ onOpenSearch }: { onOpenSearch?: () => void }) 
           >
             <Layers className="w-4 h-4 text-indigo-400" />
             <span className="max-w-[170px] truncate">
-              {organization?.nameAr || tenantAuthInfo?.activeCompany?.companyName || "شركة مخالصة"}
+              {organization?.nameAr || tenantAuthInfo?.activeCompany?.companyName || (isLoadingData ? "..." : "")}
             </span>
             <ChevronDown className="w-3.5 h-3.5 text-indigo-400" />
           </button>
@@ -210,7 +210,7 @@ export default function Header({ onOpenSearch }: { onOpenSearch?: () => void }) 
             className="flex items-center gap-2 px-3 py-1.5 bg-slate-800 hover:bg-slate-700/80 border border-slate-700 text-slate-200 text-xs font-semibold rounded-lg transition-all"
           >
             <Building2 className="w-4 h-4 text-emerald-400" />
-            <span>{isAr ? activeBranch?.nameAr : activeBranch?.nameEn}</span>
+            <span>{(isAr ? activeBranch?.nameAr : activeBranch?.nameEn) || (isLoadingData ? "..." : "")}</span>
             <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
           </button>
 
@@ -389,14 +389,14 @@ export default function Header({ onOpenSearch }: { onOpenSearch?: () => void }) 
             className="flex items-center gap-2.5 hover:opacity-90 transition-opacity"
           >
             <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-slate-700 to-slate-600 flex items-center justify-center text-xs font-bold text-white border border-slate-600">
-              {currentUser.name.charAt(0)}
+              {(tenantAuthInfo?.user?.fullName || currentUser.name || "U").charAt(0)}
             </div>
             <div className="text-right hidden sm:block">
               <div className="text-xs font-bold text-slate-200 leading-tight">
-                {currentUser.name}
+                {tenantAuthInfo?.user?.fullName || currentUser.name || "..."}
               </div>
               <div className="text-[10px] text-emerald-400 font-medium capitalize">
-                {currentUser.role.replace("_", " ")}
+                {(currentUser.role || "").replace("_", " ")}
               </div>
             </div>
           </button>

@@ -24,7 +24,7 @@ interface NavItem {
 
 export default function Sidebar() {
   const pathname = usePathname();
-  const { locale, organization, currentUser } = useERP();
+  const { locale, organization, currentUser, isLoadingData } = useERP();
   const isAr = locale === "ar";
   // Requirement 13: Default collapsed state on login/app open
   const [openSections, setOpenSections] = useState<{ [key: string]: boolean }>({});
@@ -184,15 +184,19 @@ export default function Sidebar() {
         </div>
         <div
           className="sidebar-company-badge flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-800/80 border border-slate-700/70 shadow-sm"
-          title={isAr ? organization.nameAr : organization.nameEn}
+          title={(isAr ? organization.nameAr : organization.nameEn) || ""}
         >
           <div className="w-6 h-6 rounded-lg bg-[#6C00FF]/15 border border-[#6C00FF]/30 flex items-center justify-center shrink-0">
             <Building2 className="w-3.5 h-3.5 text-violet-400" />
           </div>
-          <span className="text-xs font-bold text-white truncate flex-1">
-            {isAr ? organization.nameAr : organization.nameEn}
-          </span>
-          <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+          {organization.nameAr || organization.nameEn ? (
+            <span className="text-xs font-bold text-white truncate flex-1">
+              {isAr ? organization.nameAr : organization.nameEn}
+            </span>
+          ) : (
+            <span className={"h-3.5 flex-1 rounded bg-slate-700/60 " + (isLoadingData ? "animate-pulse" : "")} />
+          )}
+          <span className={"w-2 h-2 rounded-full shrink-0 " + (organization.id ? "bg-emerald-400" : "bg-amber-400 animate-pulse")} />
         </div>
       </div>
 
