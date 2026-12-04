@@ -440,7 +440,13 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
   // HYDRATE FROM SUPABASE
   // ==========================================
   const loadDatabaseData = useCallback(async (clearPrevious = false) => {
-    if (typeof window !== "undefined" && window.location.pathname.startsWith("/login")) {
+    if (
+      !clearPrevious &&
+      typeof window !== "undefined" &&
+      (window.location.pathname.startsWith("/login") ||
+        window.location.pathname.startsWith("/signup") ||
+        window.location.pathname.startsWith("/welcome"))
+    ) {
       setIsLoadingData(false);
       return;
     }

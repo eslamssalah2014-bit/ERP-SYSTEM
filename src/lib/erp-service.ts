@@ -68,7 +68,12 @@ export async function fetchFullERPData(): Promise<HydratedERPData | null> {
       }
     });
     if (res.status === 401) {
-      if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
+      if (
+        typeof window !== "undefined" &&
+        !window.location.pathname.startsWith("/login") &&
+        !window.location.pathname.startsWith("/signup") &&
+        !window.location.pathname.startsWith("/welcome")
+      ) {
         window.location.href = `/login?next=${encodeURIComponent(window.location.pathname)}`;
       }
       return null;
