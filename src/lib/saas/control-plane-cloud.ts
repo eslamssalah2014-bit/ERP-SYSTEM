@@ -182,6 +182,7 @@ export async function loadControlPlaneFromSupabase(
         databaseRegion: d.database_region || 'eu-central-1',
         databaseStatus: d.database_status || 'connected',
         schemaVersion: d.schema_version || '00009',
+        schemaName: d.schema_name || 'public',
         applicationCompatibilityVersion: d.application_compatibility_version || '2.5.0',
         storageBucketPrefix: d.storage_bucket_prefix || `tenant-${d.company_id}`,
         encryptedSecretId: d.encrypted_secret_id || '',
@@ -488,30 +489,38 @@ export async function syncControlPlaneToSupabase(
       if (secErr) throw secErr;
     }
 
-    // 4. Tenant Database Registry
+    // 4. Tenant Database Registry (gracefully supports DBs before & after 00002_schema_per_tenant_engine.sql)
     if (state.databaseRegistry.length > 0) {
-      const { error: regErr } = await client.from('tenant_database_registry').upsert(
-        state.databaseRegistry.map((d) => ({
-          id: d.id,
-          company_id: d.companyId,
-          supabase_project_reference: d.supabaseProjectReference,
-          supabase_url: d.supabaseUrl,
-          database_region: d.databaseRegion,
-          database_status: d.databaseStatus,
-          schema_version: d.schemaVersion,
-          application_compatibility_version: d.applicationCompatibilityVersion,
-          storage_bucket_prefix: d.storageBucketPrefix,
-          encrypted_secret_id: d.encryptedSecretId || null,
-          connection_mode: d.connectionMode,
-          last_health_check: d.lastHealthCheck,
-          last_health_latency_ms: d.lastHealthLatencyMs,
-          last_migration_status: d.lastMigrationStatus,
-          last_migration_at: d.lastMigrationAt,
-          created_at: d.createdAt,
-          updated_at: d.updatedAt,
-        })),
-        { onConflict: 'id' }
-      );
+      const regRowsWithSchema = state.databaseRegistry.map((d) => ({
+        id: d.id,
+        company_id: d.companyId,
+        supabase_project_reference: d.supabaseProjectReference,
+        supabase_url: d.supabaseUrl,
+        database_region: d.databaseRegion,
+        database_status: d.databaseStatus,
+        schema_version: d.schemaVersion,
+        schema_name: d.schemaName || 'public',
+        application_compatibility_version: d.applicationCompatibilityVersion,
+        storage_bucket_prefix: d.storageBucketPrefix,
+        encrypted_secret_id: d.encryptedSecretId || null,
+        connection_mode: d.connectionMode,
+        last_health_check: d.lastHealthCheck,
+        last_health_latency_ms: d.lastHealthLatencyMs,
+        last_migration_status: d.lastMigrationStatus,
+        last_migration_at: d.lastMigrationAt,
+        created_at: d.createdAt,
+        updated_at: d.updatedAt,
+      }));
+      let { error: regErr } = await client
+        .from('tenant_database_registry')
+        .upsert(regRowsWithSchema, { onConflict: 'id' });
+      if (regErr && String(regErr.message || '').includes('schema_name')) {
+        const regRowsLegacy = regRowsWithSchema.map(({ schema_name: _ignored, ...rest }) => rest);
+        const retry = await client
+          .from('tenant_database_registry')
+          .upsert(regRowsLegacy, { onConflict: 'id' });
+        regErr = retry.error;
+      }
       if (regErr) throw regErr;
     }
 

@@ -14,6 +14,7 @@ import {
 import { IsolatedTenantDatabaseEngine } from './isolated-tenant-db';
 import { TenantSecretVault } from './secret-vault';
 import { getWritableBaseDir, safeEnsureDir, safeWriteFile } from './storage-paths';
+import { getCentralSupabaseClient, isCentralSupabaseConfigured } from './control-plane-cloud';
 import {
   CompanyMembership,
   PlatformCompany,
@@ -249,6 +250,7 @@ export class TenantDatabaseClientFactory {
   /**
    * Creates a tenant-scoped database client.
    * - For 'dedicated_supabase': decrypts credentials via TenantSecretVault and instantiates a Supabase client.
+   * - For 'schema_per_tenant': binds a Supabase client strictly to that company's isolated PostgreSQL schema (`tenant_<slug>`).
    * - For 'isolated_tenant_partition': returns an IsolatedTenantDatabaseEngine client bound strictly to companyId.
    */
   static createClientForTenant(
@@ -258,6 +260,43 @@ export class TenantDatabaseClientFactory {
     if (registry.connectionMode === 'isolated_tenant_partition') {
       IsolatedTenantDatabaseEngine.ensureInitialized(company);
       return IsolatedTenantDatabaseEngine.createClient(company.id);
+    }
+
+    if (registry.connectionMode === 'schema_per_tenant') {
+      const schemaName = (registry.schemaName || '').trim();
+      if (!/^tenant_[a-z0-9_]{2,48}$/.test(schemaName)) {
+        throw new TenantAccessError(
+          'INVALID_TENANT_SCHEMA',
+          `اسم مخطط قاعدة البيانات المعزول غير صالح (${schemaName}).`,
+          500
+        );
+      }
+
+      const centralUrl = (process.env.CENTRAL_SUPABASE_URL || registry.supabaseUrl || '').trim();
+      let centralKey = (process.env.CENTRAL_SUPABASE_SERVICE_ROLE_KEY || '').trim();
+      if (!centralKey) {
+        const creds = CentralControlPlane.getDecryptedCredentialsForCompany(company.id);
+        centralKey = creds.serviceRoleKey || creds.anonKey;
+      }
+      if (!centralUrl || !centralKey) {
+        throw new TenantAccessError(
+          'CENTRAL_SUPABASE_UNCONFIGURED',
+          'إعدادات CENTRAL_SUPABASE_URL / CENTRAL_SUPABASE_SERVICE_ROLE_KEY غير مكتملة لتشغيل Schema-per-Tenant.',
+          500
+        );
+      }
+
+      const client: any = createClient(centralUrl, centralKey, {
+        db: { schema: schemaName as any },
+        auth: {
+          autoRefreshToken: false,
+          persistSession: false,
+        },
+      });
+      client.__tenantCompanyId = company.id;
+      client.__connectionMode = 'schema_per_tenant';
+      client.__schemaName = schemaName;
+      return client;
     }
 
     const creds = CentralControlPlane.getDecryptedCredentialsForCompany(company.id);
@@ -324,7 +363,7 @@ export class TenantConnectionManager {
       );
     }
 
-    const cacheKey = `${company.id}:${registry.supabaseProjectReference}:${registry.connectionMode}`;
+    const cacheKey = `${company.id}:${registry.supabaseProjectReference}:${registry.connectionMode}:${registry.schemaName || 'public'}`;
     const existing = this.pool.get(cacheKey);
     if (existing && existing.expiresAt > Date.now()) {
       return existing.client;
@@ -638,8 +677,25 @@ export class TenantMigrationService {
           ? `[DRY-RUN VALIDATED] Migration ${migration.versionNumber} (${migration.sqlFilename}) checksum ${migration.checksumSha256.slice(0, 12)}... verified backward-compatible and non-destructive.`
           : `[APPLIED SUCCESSFULLY] Migration ${migration.versionNumber} (${migration.sqlFilename}) verified cleanly. Pre-migration backup ID: ${backupRecord?.id}.`;
 
-      // Real PostgreSQL DDL execution on dedicated Supabase projects via secure exec_sanad_migration RPC
+      // Real PostgreSQL DDL execution on schema_per_tenant via Central Supabase exec_tenant_schema_migration RPC
       if (
+        params.executionMode === 'production' &&
+        updatedRegistry.connectionMode === 'schema_per_tenant' &&
+        sqlContent.trim().length > 0
+      ) {
+        const centralClient = getCentralSupabaseClient();
+        if (!centralClient) {
+          throw new Error('CENTRAL_SUPABASE_URL غير مهيأ لتنفيذ ترقيات Schema-per-Tenant.');
+        }
+        const { error: schemaMigErr } = await centralClient.rpc('exec_tenant_schema_migration', {
+          p_schema_name: updatedRegistry.schemaName,
+          p_sql_text: sqlContent,
+        });
+        if (schemaMigErr) {
+          throw new Error(`فشل تنفيذ ترقية المخطط (${updatedRegistry.schemaName}): ${schemaMigErr.message}`);
+        }
+        executionSummary = `[SQL EXECUTED ON SCHEMA ${updatedRegistry.schemaName}] Migration ${migration.versionNumber} (${migration.sqlFilename}) applied cleanly. Backup ID: ${backupRecord?.id}.`;
+      } else if (
         params.executionMode === 'production' &&
         updatedRegistry.connectionMode === 'dedicated_supabase' &&
         sqlContent.trim().length > 0 &&
@@ -742,7 +798,7 @@ export class TenantProvisioningService {
     fiscalYearStart?: string;
     language?: string;
     subscriptionPlanId?: string;
-    connectionMode?: 'dedicated_supabase' | 'isolated_tenant_partition';
+    connectionMode?: 'schema_per_tenant' | 'dedicated_supabase' | 'isolated_tenant_partition';
     supabaseProjectReference?: string;
     supabaseUrl?: string;
     anonKey?: string;
@@ -832,8 +888,10 @@ export class TenantProvisioningService {
       updatedAt: now,
     };
 
-    const mode =
-      params.connectionMode === 'dedicated_supabase' && params.supabaseUrl && params.serviceRoleKey
+    const mode: 'schema_per_tenant' | 'dedicated_supabase' | 'isolated_tenant_partition' =
+      params.connectionMode === 'schema_per_tenant'
+        ? 'schema_per_tenant'
+        : params.connectionMode === 'dedicated_supabase' && params.supabaseUrl && params.serviceRoleKey
         ? 'dedicated_supabase'
         : 'isolated_tenant_partition';
 
@@ -842,13 +900,144 @@ export class TenantProvisioningService {
       .replace(/\/rest\/v1\/?$/i, '')
       .replace(/\/+$/, '');
 
-    const projectRef =
+    let schemaName = 'public';
+    let projectRef =
       params.supabaseProjectReference ||
       (cleanedSupabaseUrl ? cleanedSupabaseUrl.replace(/^https?:\/\//i, '').split('.')[0] : `sanad-tenant-${slug}`);
-    const supabaseUrl =
+    let supabaseUrl =
       cleanedSupabaseUrl || `https://${projectRef}.supabase.co`;
+    let effectiveAnonKey = params.anonKey || `tenant-anon-${crypto.randomUUID()}`;
+    let effectiveServiceRoleKey = params.serviceRoleKey || `tenant-service-role-${crypto.randomUUID()}`;
 
-    if (mode === 'dedicated_supabase') {
+    const seedSupabaseClientEntities = async (targetClient: any) => {
+      const { data: existingOrg } = await targetClient.from('organizations').select('id').limit(1).maybeSingle();
+      const seededOrgId = existingOrg?.id || company.id;
+      if (!existingOrg) {
+        await targetClient.from('organizations').insert([{
+          id: seededOrgId,
+          name_ar: company.companyName,
+          name_en: company.legalName || company.companyName,
+          tax_number: company.taxNumber || '',
+          commercial_register: company.commercialRegister || '',
+          country: 'EG',
+          currency: company.currency || 'EGP',
+          default_vat_rate: 14,
+          address: company.companyAddress || 'القاهرة، مصر',
+          plan_tier: 'enterprise',
+        }]);
+      }
+
+      const { data: existingBranch } = await targetClient.from('branches').select('id').limit(1).maybeSingle();
+      const seededBranchId = existingBranch?.id || crypto.randomUUID();
+      if (!existingBranch) {
+        await targetClient.from('branches').insert([{
+          id: seededBranchId,
+          organization_id: seededOrgId,
+          code: 'HQ-01',
+          name_ar: 'الفرع الرئيسي',
+          name_en: 'Main Branch',
+          city: 'القاهرة',
+          address: company.companyAddress || 'القاهرة',
+          phone: company.companyPhone || '',
+          is_headquarters: true,
+        }]);
+      }
+
+      const { count: whCount } = await targetClient.from('warehouses').select('*', { count: 'exact', head: true });
+      if (!whCount || whCount === 0) {
+        await targetClient.from('warehouses').insert([{
+          id: crypto.randomUUID(),
+          organization_id: seededOrgId,
+          branch_id: seededBranchId,
+          code: 'WH-01',
+          name_ar: 'المستودع الرئيسي',
+          name_en: 'Main Warehouse',
+          location: company.companyAddress || 'المقر الرئيسي',
+          manager_name: params.adminFullName.trim(),
+          is_default: true,
+        }]);
+      }
+
+      const { count: usrCount } = await targetClient.from('users').select('*', { count: 'exact', head: true });
+      if (!usrCount || usrCount === 0) {
+        await targetClient.from('users').insert([{
+          id: crypto.randomUUID(),
+          organization_id: seededOrgId,
+          email: params.adminEmail.trim().toLowerCase(),
+          name: params.adminFullName.trim(),
+          role: 'tenant_admin',
+          branch_id: seededBranchId,
+          is_active: true,
+        }]);
+      }
+    };
+
+    if (mode === 'schema_per_tenant') {
+      if (!isCentralSupabaseConfigured()) {
+        throw new Error(
+          'لتفعيل الإنشاء التلقائي (Schema-per-Tenant) يجب ضبط CENTRAL_SUPABASE_URL و CENTRAL_SUPABASE_SERVICE_ROLE_KEY أولاً.'
+        );
+      }
+
+      const safeSchemaSuffix = slug.replace(/[^a-z0-9]/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '').slice(0, 40) || `co_${Date.now()}`;
+      schemaName = `tenant_${safeSchemaSuffix}`;
+      if (!/^tenant_[a-z0-9_]{2,48}$/.test(schemaName)) {
+        schemaName = `tenant_co_${companyNumber}`;
+      }
+
+      const centralUrl = process.env.CENTRAL_SUPABASE_URL!.trim().replace(/\/+$/, '');
+      const centralKey = process.env.CENTRAL_SUPABASE_SERVICE_ROLE_KEY!.trim();
+      supabaseUrl = centralUrl;
+      projectRef = `${centralUrl.replace(/^https?:\/\//i, '').split('.')[0]}/${schemaName}`;
+      effectiveAnonKey = '';
+      effectiveServiceRoleKey = centralKey;
+
+      const ddlPath = path.join(process.cwd(), 'supabase', 'migrations', 'tenant_schema_ddl_only.sql');
+      if (!fs.existsSync(ddlPath)) {
+        throw new Error('ملف القالب supabase/migrations/tenant_schema_ddl_only.sql غير موجود.');
+      }
+      const ddlSql = fs.readFileSync(ddlPath, 'utf8');
+
+      const centralClient = getCentralSupabaseClient()!;
+      const { error: provRpcErr } = await centralClient.rpc('provision_tenant_schema', {
+        p_schema_name: schemaName,
+        p_ddl_sql: ddlSql,
+      });
+
+      if (provRpcErr) {
+        if (
+          String(provRpcErr.message || '').toLowerCase().includes('could not find the function') ||
+          String(provRpcErr.code || '') === 'PGRST202'
+        ) {
+          throw new Error(
+            'يلزم تشغيل ملف supabase/control-plane/00002_schema_per_tenant_engine.sql مرة واحدة فقط في SQL Editor بالمشروع المركزي لتفعيل الإنشاء التلقائي بضغطة زر.'
+          );
+        }
+        throw new Error(`فشل إنشاء مخطط قاعدة البيانات المعزول (${schemaName}): ${provRpcErr.message}`);
+      }
+
+      // Wait briefly for PostgREST to pick up NOTIFY pgrst, 'reload config', then seed baseline records
+      const schemaClient = createClient(centralUrl, centralKey, {
+        db: { schema: schemaName as any },
+        auth: { autoRefreshToken: false, persistSession: false },
+      });
+
+      let seeded = false;
+      for (let attempt = 0; attempt < 4; attempt++) {
+        await new Promise((r) => setTimeout(r, attempt === 0 ? 700 : 1000));
+        const { error: checkErr } = await schemaClient.from('organizations').select('id').limit(1);
+        if (!checkErr) {
+          await seedSupabaseClientEntities(schemaClient);
+          seeded = true;
+          break;
+        }
+      }
+
+      if (!seeded) {
+        // PostgREST schema cache may take a couple extra seconds; baseline will auto-seed on first login via ensureBaselineEntities
+        console.warn(`[Provisioning] Schema ${schemaName} created; initial seed will complete on first tenant login.`);
+      }
+    } else if (mode === 'dedicated_supabase') {
       if (!/^https:\/\/[a-z0-9-]+\.supabase\.co/i.test(supabaseUrl)) {
         throw new Error(
           'رابط Supabase غير صحيح. يجب أن يكون بالشكل https://xxxxxxxx.supabase.co (بدون /rest/v1/).'
@@ -865,74 +1054,15 @@ export class TenantProvisioningService {
         );
       }
 
-      // Auto-seed Organization, Main Branch, Admin User & Main Warehouse if brand new
-      const { data: existingOrg } = await probeClient.from('organizations').select('id').limit(1).maybeSingle();
-      const seededOrgId = existingOrg?.id || company.id;
-      if (!existingOrg) {
-        await probeClient.from('organizations').insert([{
-          id: seededOrgId,
-          name_ar: company.companyName,
-          name_en: company.legalName || company.companyName,
-          tax_number: company.taxNumber || '',
-          commercial_register: company.commercialRegister || '',
-          country: 'EG',
-          currency: company.currency || 'EGP',
-          default_vat_rate: 14,
-          address: company.companyAddress || 'القاهرة، مصر',
-          plan_tier: 'enterprise',
-        }]);
-      }
-
-      const { data: existingBranch } = await probeClient.from('branches').select('id').limit(1).maybeSingle();
-      const seededBranchId = existingBranch?.id || crypto.randomUUID();
-      if (!existingBranch) {
-        await probeClient.from('branches').insert([{
-          id: seededBranchId,
-          organization_id: seededOrgId,
-          code: 'HQ-01',
-          name_ar: 'الفرع الرئيسي',
-          name_en: 'Main Branch',
-          city: 'القاهرة',
-          address: company.companyAddress || 'القاهرة',
-          phone: company.companyPhone || '',
-          is_headquarters: true,
-        }]);
-      }
-
-      const { count: whCount } = await probeClient.from('warehouses').select('*', { count: 'exact', head: true });
-      if (!whCount || whCount === 0) {
-        await probeClient.from('warehouses').insert([{
-          id: crypto.randomUUID(),
-          organization_id: seededOrgId,
-          branch_id: seededBranchId,
-          code: 'WH-01',
-          name_ar: 'المستودع الرئيسي',
-          name_en: 'Main Warehouse',
-          location: company.companyAddress || 'المقر الرئيسي',
-          manager_name: params.adminFullName.trim(),
-          is_default: true,
-        }]);
-      }
-
-      const { count: usrCount } = await probeClient.from('users').select('*', { count: 'exact', head: true });
-      if (!usrCount || usrCount === 0) {
-        await probeClient.from('users').insert([{
-          id: crypto.randomUUID(),
-          organization_id: seededOrgId,
-          email: params.adminEmail.trim().toLowerCase(),
-          name: params.adminFullName.trim(),
-          role: 'tenant_admin',
-          branch_id: seededBranchId,
-          is_active: true,
-        }]);
-      }
+      await seedSupabaseClientEntities(probeClient);
     }
 
     const encryptedSecret = TenantSecretVault.encryptCredentials(company.id, {
       supabaseUrl,
-      anonKey: params.anonKey || `tenant-anon-${crypto.randomUUID()}`,
-      serviceRoleKey: params.serviceRoleKey || `tenant-service-role-${crypto.randomUUID()}`,
+      anonKey: effectiveAnonKey,
+      serviceRoleKey: effectiveServiceRoleKey,
       projectReference: projectRef,
+      schemaName,
     });
 
     const latestMigrationVersion =
@@ -946,6 +1076,7 @@ export class TenantProvisioningService {
       databaseRegion: params.databaseRegion || 'eu-central-1 (Frankfurt)',
       databaseStatus: 'connected',
       schemaVersion: latestMigrationVersion,
+      schemaName,
       applicationCompatibilityVersion: '2.5.0',
       storageBucketPrefix: `tenant-${slug}`,
       encryptedSecretId: encryptedSecret.id,

@@ -73,6 +73,7 @@ export interface DecryptedTenantCredentials {
   anonKey: string;
   serviceRoleKey: string;
   projectReference: string;
+  schemaName?: string;
 }
 
 export interface TenantDatabaseRegistryEntry {
@@ -83,10 +84,11 @@ export interface TenantDatabaseRegistryEntry {
   databaseRegion: string;
   databaseStatus: TenantDatabaseStatus;
   schemaVersion: string;
+  schemaName?: string;
   applicationCompatibilityVersion: string;
   storageBucketPrefix: string;
   encryptedSecretId: string;
-  connectionMode: 'dedicated_supabase' | 'isolated_tenant_partition';
+  connectionMode: 'dedicated_supabase' | 'schema_per_tenant' | 'isolated_tenant_partition';
   lastHealthCheck: string;
   lastHealthLatencyMs: number;
   lastMigrationStatus: MigrationStatus;

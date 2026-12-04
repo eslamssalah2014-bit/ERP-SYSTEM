@@ -62,7 +62,7 @@ export default function SuperAdminPortalPage() {
     fiscalYearStart: "01-01",
     language: "ar",
     subscriptionPlanId: "10000000-0000-0000-0000-000000000001",
-    connectionMode: "dedicated_supabase" as "isolated_tenant_partition" | "dedicated_supabase",
+    connectionMode: "schema_per_tenant" as "schema_per_tenant" | "dedicated_supabase" | "isolated_tenant_partition",
     supabaseProjectReference: "",
     supabaseUrl: "",
     anonKey: "",
@@ -663,13 +663,16 @@ export default function SuperAdminPortalPage() {
                     onChange={(e) =>
                       setProvForm({
                         ...provForm,
-                        connectionMode: e.target.value as "isolated_tenant_partition" | "dedicated_supabase",
+                        connectionMode: e.target.value as "schema_per_tenant" | "dedicated_supabase" | "isolated_tenant_partition",
                       })
                     }
                     className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-bold"
                   >
+                    <option value="schema_per_tenant">
+                      إنشاء مخطط معزول تلقائياً بضغطة زر (Schema-per-Tenant – $0 تكلفة إضافية – موصى به)
+                    </option>
                     <option value="dedicated_supabase">
-                      ربط مشروع Supabase سحابي خارجي مخصص (موصى به للإنتاج – Production)
+                      ربط مشروع Supabase سحابي خارجي مستقل (للشركات الكبرى – Enterprise)
                     </option>
                     <option value="isolated_tenant_partition">
                       قاعدة تجريبية محلية مؤقتة (للاختبار فقط – Demo Only)
@@ -685,6 +688,22 @@ export default function SuperAdminPortalPage() {
                   />
                 </div>
               </div>
+
+              {provForm.connectionMode === "schema_per_tenant" && (
+                <div className="p-4 rounded-2xl bg-emerald-950/30 border border-emerald-500/30 text-emerald-200 space-y-1.5">
+                  <div className="font-bold flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                    <span>تجهيز تلقائي بالكامل بدون الحاجة لإنشاء مشروع Supabase جديد ($0 تكلفة إضافية)</span>
+                  </div>
+                  <div className="text-[11px] text-slate-300">
+                    سيقوم النظام بإنشاء مخطط PostgreSQL معزول بالكامل باسم{" "}
+                    <span className="font-mono font-bold text-emerald-300">
+                      tenant_{(provForm.companySlug || "company_slug").trim().toLowerCase().replace(/[^a-z0-9]/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "") || "new_company"}
+                    </span>{" "}
+                    بـ 29 جدول مستقل، وتهيئة الفرع والمستودع وشجرة الحسابات وحساب المدير في ثوانٍ بضغطة زر واحدة.
+                  </div>
+                </div>
+              )}
 
               {provForm.connectionMode === "dedicated_supabase" && (
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-950/90 p-4 rounded-2xl border border-indigo-500/30">

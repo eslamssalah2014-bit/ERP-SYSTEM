@@ -66,3 +66,37 @@ GRANT EXECUTE ON FUNCTION public.exec_sanad_migration(TEXT) TO service_role;
 const targetFile = path.join(migrationsDir, "tenant_bootstrap_all.sql");
 fs.writeFileSync(targetFile, out, "utf8");
 console.log(`Generated ${targetFile} (${Buffer.byteLength(out, "utf8")} bytes)`);
+
+// Also generate pure DDL-only SQL (zero Company 001 seed inserts, zero CREATE EXTENSION)
+// for instant Schema-per-Tenant provisioning inside custom PostgreSQL schemas (`tenant_<slug>`)
+const ddlOnlyFiles = [
+  "00001_sanad_erp_schema.sql",
+  "00004_inventory_kardex_enhancements.sql",
+  "00005_sales_purchases_discounts_and_returns.sql",
+  "00006_treasury_and_banking_report4.sql",
+  "00007_add_cost_center_type.sql",
+  "00008_report_9_enhancements.sql",
+  "00009_fixed_assets_depreciation.sql",
+  "00010_tenant_metadata_and_storage_isolation.sql",
+];
+
+let ddlOut = [
+  "-- =============================================================================",
+  "-- SANAD ERP - PURE DDL SCHEMA TEMPLATE FOR SCHEMA-PER-TENANT PROVISIONING",
+  "-- Creates all 29 operational ERP tables cleanly inside an isolated tenant schema",
+  "-- without any hardcoded Company 001 rows or global CREATE EXTENSION calls.",
+  "-- =============================================================================",
+  "",
+].join("\n");
+
+for (const filename of ddlOnlyFiles) {
+  const fullPath = path.join(migrationsDir, filename);
+  let sql = fs.readFileSync(fullPath, "utf8");
+  // Strip global CREATE EXTENSION (already installed globally in extensions/public)
+  sql = sql.replace(/CREATE\s+EXTENSION\s+IF\s+NOT\s+EXISTS\s+[^;]+;/gi, "-- (extension installed globally)");
+  ddlOut += `\n-- BEGIN DDL: ${filename}\n${sql}\n`;
+}
+
+const ddlTargetFile = path.join(migrationsDir, "tenant_schema_ddl_only.sql");
+fs.writeFileSync(ddlTargetFile, ddlOut, "utf8");
+console.log(`Generated ${ddlTargetFile} (${Buffer.byteLength(ddlOut, "utf8")} bytes)`);
