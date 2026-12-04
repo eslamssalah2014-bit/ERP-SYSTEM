@@ -409,6 +409,10 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
   // HYDRATE FROM SUPABASE
   // ==========================================
   const loadDatabaseData = useCallback(async () => {
+    if (typeof window !== "undefined" && window.location.pathname.startsWith("/login")) {
+      setIsLoadingData(false);
+      return;
+    }
     try {
       setIsLoadingData(true);
       const liveData = await fetchFullERPData();
@@ -424,8 +428,33 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
         }
         if (liveData.users && liveData.users.length > 0) {
           setUsers(liveData.users);
-          const admin = liveData.users.find(u => u.role === "super_admin") || liveData.users[0];
-          setCurrentUser(admin);
+        }
+        if (liveData.authenticatedUser) {
+          const matchedTenantUser = (liveData.users || []).find(
+            (u) =>
+              u.id === liveData.authenticatedUser!.id ||
+              u.email.toLowerCase() === liveData.authenticatedUser!.email.toLowerCase()
+          );
+          const effectiveRole = (
+            liveData.authenticatedUser.platformRole === "super_admin"
+              ? "super_admin"
+              : liveData.authenticatedUser.role === "company_admin"
+              ? "tenant_admin"
+              : liveData.authenticatedUser.role || matchedTenantUser?.role || "viewer"
+          ) as UserRole;
+          setCurrentUser({
+            id: matchedTenantUser?.id || liveData.authenticatedUser.id,
+            organizationId: liveData.organization?.id || liveData.tenantContext?.companyId || initialOrganization.id,
+            email: liveData.authenticatedUser.email,
+            name: liveData.authenticatedUser.name || matchedTenantUser?.name || liveData.authenticatedUser.email,
+            role: effectiveRole,
+            branchId: matchedTenantUser?.branchId || liveData.branches?.[0]?.id,
+            isActive: true,
+            createdAt: matchedTenantUser?.createdAt || new Date().toISOString(),
+            permissions: matchedTenantUser?.permissions || liveData.userPermissions?.[matchedTenantUser?.id || liveData.authenticatedUser.id] || [],
+          });
+        } else if (liveData.users && liveData.users.length > 0) {
+          setCurrentUser(liveData.users[0]);
         }
         if (liveData.userPermissions) {
           setUserPermissions(liveData.userPermissions);

@@ -322,4 +322,12 @@ ALTER TABLE tenant_backups ENABLE ROW LEVEL SECURITY;
 ALTER TABLE tenant_provisioning_jobs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE platform_audit_logs ENABLE ROW LEVEL SECURITY;
 
+-- Grant full server-side privileges to service_role (required for modern Supabase Secret Keys)
+GRANT USAGE ON SCHEMA public TO service_role;
+GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO service_role;
+GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO service_role;
+
+
 

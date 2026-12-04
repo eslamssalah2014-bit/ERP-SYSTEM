@@ -4,6 +4,9 @@ import {
   requestScopedSupabaseAdmin as supabaseAdmin,
   runWithTenantContext,
   getActiveTenantCompanyId,
+  getActiveTenantDefaults,
+  remapLegacyUuidForActiveTenant,
+  resolveTenantEntityDefaults,
   TenantAccessError,
 } from "@/lib/saas/request-context";
 import { TenantStorageService } from "@/lib/saas/tenant-connection-manager";
@@ -127,16 +130,17 @@ function isValidUUID(str: any): boolean {
 }
 
 function cleanUUID(str: any, fallback: string | null = null): string | null {
-  if (!str) return fallback;
+  const mappedFallback = remapLegacyUuidForActiveTenant(fallback);
+  if (!str) return mappedFallback;
   if (typeof str !== "string") {
     if (typeof str === "object" && str !== null) {
       const candidate = (str as any).id || (str as any).customerId || (str as any).supplierId || (str as any).productId || (str as any).warehouseId || (str as any).categoryId || (str as any).unitId || (str as any).accountId || (str as any).treasuryId || (str as any).entityId || (str as any)._id;
       if (candidate && typeof candidate === "string") return cleanUUID(candidate, fallback);
     }
-    return fallback;
+    return mappedFallback;
   }
   const trimmed = str.trim();
-  return isValidUUID(trimmed) ? trimmed : (fallback !== undefined ? fallback : trimmed);
+  return isValidUUID(trimmed) ? remapLegacyUuidForActiveTenant(trimmed) : (fallback !== undefined ? mappedFallback : trimmed);
 }
 
 function extractEntityId(payload: any): string | null {
@@ -311,10 +315,12 @@ const PHYSICAL_TABLE_COLUMNS: Record<string, string[]> = {
 function sanitizeRowForTable<T = any>(tableName: string, row: Record<string, any>): T {
   const allowed = PHYSICAL_TABLE_COLUMNS[tableName];
   if (!allowed) return { ...row } as T;
+  const fkCols = new Set(["organization_id", "branch_id", "warehouse_id", "category_id", "unit_id", "treasury_account_id"]);
   const sanitized: Record<string, any> = {};
   for (const col of allowed) {
     if (col in row && row[col] !== undefined) {
-      sanitized[col] = row[col];
+      const val = row[col];
+      sanitized[col] = (fkCols.has(col) && typeof val === "string") ? remapLegacyUuidForActiveTenant(val) : val;
     }
   }
   return sanitized as T;
@@ -690,13 +696,16 @@ function mapCustomerCategory(c: any) {
 function mapCustomer(c: any, categoryName?: string) {
   if (!c) return null;
 
-  const knownOpenings: Record<string, number> = {
-    "CUST-0002": 10000,
-    "CUST-0003": 10000,
-    "CUST-POS-CASH": 0,
-    "59203276-12b3-4b22-83bf-fcbdca07d64c": 10000,
-    "07c54749-8b2c-468d-8896-d382844f0dff": 10000,
-  };
+  const isCompany001 = getActiveTenantCompanyId() === DEFAULT_ORG_ID;
+  const knownOpenings: Record<string, number> = isCompany001
+    ? {
+        "CUST-0002": 10000,
+        "CUST-0003": 10000,
+        "CUST-POS-CASH": 0,
+        "59203276-12b3-4b22-83bf-fcbdca07d64c": 10000,
+        "07c54749-8b2c-468d-8896-d382844f0dff": 10000,
+      }
+    : {};
   const resolvedOpening = c.opening_balance !== undefined
     ? Number(c.opening_balance)
     : (knownOpenings[c.code] !== undefined ? knownOpenings[c.code] : (knownOpenings[c.id] !== undefined ? knownOpenings[c.id] : 0));
@@ -1215,10 +1224,143 @@ function mapDepreciationSetting(ds: any) {
 }
 
 
-let hasSeededBaseline = false;
-async function ensureBaselineEntities(supabase: any) {
-  if (getActiveTenantCompanyId() !== DEFAULT_ORG_ID) return;
-  if (hasSeededBaseline) return;
+const seededTenantIds = new Set<string>();
+async function ensureBaselineEntities(supabase: any, tenantStore?: any) {
+  const activeCompanyId = getActiveTenantCompanyId();
+  if (seededTenantIds.has(activeCompanyId)) return;
+
+  // For newly provisioned dedicated Supabase tenants (other than Company 001),
+  // automatically seed baseline Organization, Branch, Admin User, Warehouse, Units, Categories, COA & Treasuries if empty.
+  if (activeCompanyId !== DEFAULT_ORG_ID) {
+    try {
+      const company = tenantStore?.context?.company;
+      const user = tenantStore?.context?.user;
+      const { data: existingOrg } = await supabase.from("organizations").select("id").limit(1).maybeSingle();
+      const orgId = existingOrg?.id || activeCompanyId;
+      if (!existingOrg) {
+        await supabase.from("organizations").insert([{
+          id: orgId,
+          name_ar: company?.companyName || "شركة جديدة",
+          name_en: company?.legalName || company?.companyName || "New Company",
+          tax_number: company?.taxNumber || "",
+          commercial_register: company?.commercialRegister || "",
+          country: "EG",
+          currency: company?.currency || "EGP",
+          default_vat_rate: 14,
+          address: company?.companyAddress || "القاهرة، مصر",
+          plan_tier: "enterprise",
+        }]);
+      }
+
+      const { data: existingBranch } = await supabase.from("branches").select("id").limit(1).maybeSingle();
+      const branchId = existingBranch?.id || generateId();
+      if (!existingBranch) {
+        await supabase.from("branches").insert([{
+          id: branchId,
+          organization_id: orgId,
+          code: "HQ-01",
+          name_ar: "الفرع الرئيسي",
+          name_en: "Main Branch",
+          city: "القاهرة",
+          address: company?.companyAddress || "القاهرة",
+          phone: company?.companyPhone || "",
+          is_headquarters: true,
+        }]);
+      }
+
+      const { count: userCount } = await supabase.from("users").select("*", { count: "exact", head: true });
+      if (!userCount || userCount === 0) {
+        await supabase.from("users").insert([{
+          id: user?.id || generateId(),
+          organization_id: orgId,
+          email: user?.email || company?.companyEmail || "admin@company.com",
+          name: user?.fullName || "مدير النظام",
+          role: "tenant_admin",
+          branch_id: branchId,
+          is_active: true,
+        }]);
+      }
+
+      const { count: whCount } = await supabase.from("warehouses").select("*", { count: "exact", head: true });
+      if (!whCount || whCount === 0) {
+        await supabase.from("warehouses").insert([{
+          id: generateId(),
+          organization_id: orgId,
+          branch_id: branchId,
+          code: "WH-01",
+          name_ar: "المستودع الرئيسي",
+          name_en: "Main Warehouse",
+          location: company?.companyAddress || "المقر الرئيسي",
+          manager_name: user?.fullName || "أمين المخزن",
+          is_default: true,
+        }]);
+      }
+
+      const { count: catCount } = await supabase.from("product_categories").select("*", { count: "exact", head: true });
+      if (!catCount || catCount === 0) {
+        await supabase.from("product_categories").insert([
+          { id: generateId(), organization_id: orgId, code: "CAT-GEN", name_ar: "منتجات عامة", name_en: "General Products" },
+        ]);
+      }
+
+      const { count: unitCount } = await supabase.from("product_units").select("*", { count: "exact", head: true });
+      if (!unitCount || unitCount === 0) {
+        await supabase.from("product_units").insert([
+          { id: generateId(), organization_id: orgId, code: "UNIT-PCS", name_ar: "قطعة", name_en: "Piece", symbol: "قطعة" },
+          { id: generateId(), organization_id: orgId, code: "UNIT-BOX", name_ar: "كرتونة", name_en: "Box", symbol: "كرتونة" },
+        ]);
+      }
+
+      const { count: accCount } = await supabase.from("accounts").select("*", { count: "exact", head: true });
+      if (!accCount || accCount === 0) {
+        const formattedAccounts = initialAccounts.map((a) => ({
+          id: a.id,
+          organization_id: orgId,
+          code: a.code,
+          name_ar: a.nameAr,
+          name_en: a.nameEn,
+          type: a.type,
+          parent_id: a.parentId || null,
+          level: a.level,
+          nature: a.nature,
+          balance: 0,
+          currency: company?.currency || "EGP",
+          is_active: a.isActive !== false,
+          is_system: a.isSystem !== false,
+        }));
+        await supabase.from("accounts").upsert(formattedAccounts, { onConflict: "id" });
+      }
+
+      const { count: trCount } = await supabase.from("treasury_accounts").select("*", { count: "exact", head: true });
+      if (!trCount || trCount === 0) {
+        const formattedTreasuries = initialTreasuryAccounts.map((t) => ({
+          id: generateId(),
+          organization_id: orgId,
+          branch_id: branchId,
+          gl_account_id: t.glAccountId,
+          code: t.code,
+          name_ar: t.nameAr,
+          name_en: t.nameEn,
+          type: t.type,
+          currency: company?.currency || "EGP",
+          balance: 0,
+          bank_name: t.bankName || null,
+          account_number: t.accountNumber || null,
+          is_default: t.isDefault !== false,
+        }));
+        await supabase.from("treasury_accounts").insert(formattedTreasuries);
+      }
+
+      if (tenantStore) {
+        tenantStore.defaults = await resolveTenantEntityDefaults(supabase, activeCompanyId, true);
+      }
+      seededTenantIds.add(activeCompanyId);
+    } catch (err) {
+      console.warn("Non-primary tenant baseline ensure notice:", err);
+    }
+    return;
+  }
+
   try {
     // 1. Ensure default Organization only if missing (never overwrite saved settings)
     const { data: existingOrg } = await supabase.from("organizations").select("id").eq("id", DEFAULT_ORG_ID).maybeSingle();
@@ -1386,7 +1528,7 @@ async function ensureBaselineEntities(supabase: any) {
       await supabase.from("accounts").upsert(formattedAccounts, { onConflict: "id" });
     }
 
-    hasSeededBaseline = true;
+    seededTenantIds.add(activeCompanyId);
   } catch (err) {
     console.error("Baseline entity ensuring notice:", err);
   }
@@ -1402,7 +1544,21 @@ export async function GET(request: Request) {
 
   try {
     return await runWithTenantContext(request, async (tenantStore) => {
-      await ensureBaselineEntities(supabaseAdmin);
+      await ensureBaselineEntities(supabaseAdmin, tenantStore);
+
+      const reqUrl = new URL(request.url, "http://localhost:3000");
+      const fromDateParam = reqUrl.searchParams.get("fromDate");
+      const toDateParam = reqUrl.searchParams.get("toDate");
+      const txLimitRaw = Number(reqUrl.searchParams.get("txLimit") || 0);
+      const txLimit = Number.isFinite(txLimitRaw) && txLimitRaw > 0 ? Math.min(txLimitRaw, 5000) : 0;
+
+      const applyDateWindow = (q: any, col = "date") => {
+        let next = q;
+        if (fromDateParam) next = next.gte(col, fromDateParam);
+        if (toDateParam) next = next.lte(col, toDateParam);
+        if (txLimit > 0) next = next.limit(txLimit);
+        return next;
+      };
 
     const [
       orgRes,
@@ -1443,11 +1599,11 @@ export async function GET(request: Request) {
       supabaseAdmin.from("suppliers").select("*").order("created_at", { ascending: false }),
       supabaseAdmin.from("products").select("*").order("created_at", { ascending: false }),
       supabaseAdmin.from("product_warehouse_stock").select("*"),
-      supabaseAdmin.from("sales_invoices").select("*").order("date", { ascending: false }),
+      applyDateWindow(supabaseAdmin.from("sales_invoices").select("*").order("date", { ascending: false })),
       supabaseAdmin.from("sales_invoice_items").select("*"),
       supabaseAdmin.from("sales_returns").select("*").order("date", { ascending: false }),
       supabaseAdmin.from("sales_return_items").select("*"),
-      supabaseAdmin.from("purchase_invoices").select("*").order("date", { ascending: false }),
+      applyDateWindow(supabaseAdmin.from("purchase_invoices").select("*").order("date", { ascending: false })),
       supabaseAdmin.from("purchase_invoice_items").select("*"),
       supabaseAdmin.from("purchase_returns").select("*").order("date", { ascending: false }),
       supabaseAdmin.from("purchase_return_items").select("*"),
@@ -1458,9 +1614,9 @@ export async function GET(request: Request) {
       supabaseAdmin.from("cash_receipts").select("*").order("date", { ascending: false }),
       supabaseAdmin.from("cash_payments").select("*").order("date", { ascending: false }),
       supabaseAdmin.from("check_records").select("*").order("created_at", { ascending: false }),
-      supabaseAdmin.from("journal_entries").select("*").order("date", { ascending: false }),
+      applyDateWindow(supabaseAdmin.from("journal_entries").select("*").order("date", { ascending: false })),
       supabaseAdmin.from("journal_lines").select("*"),
-      supabaseAdmin.from("stock_movements").select("*").order("created_at", { ascending: false }),
+      applyDateWindow(supabaseAdmin.from("stock_movements").select("*").order("created_at", { ascending: false }), "date"),
       supabaseAdmin.from("audit_logs").select("*").order("created_at", { ascending: false }).limit(100),
       supabaseAdmin.from("product_categories").select("*"),
       supabaseAdmin.from("product_units").select("*"),
@@ -1472,18 +1628,38 @@ export async function GET(request: Request) {
     // Map Branches
     const branches = (branchesRes.data || []).map(mapBranch).filter(Boolean);
 
-    // Map Users
-    const localUserPermissions = loadLocalUserPermissions();
+    // Map Users & Cloud-Persisted User Permissions (Supabase audit_logs primary + legacy local fallback)
+    const mergedUserPermissions: Record<string, string[]> = { ...loadLocalUserPermissions() };
+    try {
+      const { data: permAuditRows } = await supabaseAdmin
+        .from("audit_logs")
+        .select("*")
+        .eq("entity_type", "user_permissions_matrix")
+        .order("created_at", { ascending: false });
+      const seenPermUsers = new Set<string>();
+      for (const row of permAuditRows || []) {
+        if (!row.entity_id || seenPermUsers.has(row.entity_id)) continue;
+        try {
+          const parsed = JSON.parse(row.details || "{}");
+          if (Array.isArray(parsed.permissions)) {
+            mergedUserPermissions[row.entity_id] = parsed.permissions;
+            seenPermUsers.add(row.entity_id);
+          }
+        } catch (_) {}
+      }
+    } catch (_) {}
+    const localUserPermissions = mergedUserPermissions;
     const users = (usersRes.data || []).map((u: any) =>
       mapUser(u, localUserPermissions[u.id] || [])
     ).filter(Boolean);
 
     // Report 18 Item 5: Build warehouse stock map per product directly from stock_movements (Kardex source of truth)
     // so that top of Stock Card, bottom of Stock Card, Inventory list, and Reports match 100%.
+    const activeDefaultWhId = getActiveTenantDefaults().warehouseId;
     const stockMap: { [productId: string]: { [whId: string]: number } } = {};
     (stockMovementsRes.data || []).forEach((mov: any) => {
       if (!mov.product_id) return;
-      const whId = mov.warehouse_id || DEFAULT_WAREHOUSE_ID;
+      const whId = mov.warehouse_id || activeDefaultWhId;
       if (!stockMap[mov.product_id]) stockMap[mov.product_id] = {};
       stockMap[mov.product_id][whId] = (stockMap[mov.product_id][whId] || 0) + (Number(mov.quantity) || 0);
     });
@@ -1771,6 +1947,13 @@ export async function GET(request: Request) {
         depreciationSettings,
         productChangeLogs: [],
         periodClosings: [],
+        authenticatedUser: {
+          id: tenantStore.context.user.id,
+          email: tenantStore.context.user.email,
+          name: tenantStore.context.user.fullName,
+          role: tenantStore.context.membership.roleCode,
+          platformRole: tenantStore.context.user.platformRole,
+        },
         tenantContext: {
           companyId: tenantStore.context.company.id,
           companyCode: tenantStore.context.company.companyCode,
@@ -1779,6 +1962,14 @@ export async function GET(request: Request) {
           companyStatus: tenantStore.context.company.companyStatus,
           roleCode: tenantStore.context.membership.roleCode,
           schemaVersion: tenantStore.context.databaseRegistry.schemaVersion,
+          planCode: tenantStore.context.plan.planCode,
+          enabledModules: tenantStore.context.plan.enabledModules,
+          planLimits: {
+            maxUsers: tenantStore.context.plan.maxUsers,
+            maxBranches: tenantStore.context.plan.maxBranches,
+            maxWarehouses: tenantStore.context.plan.maxWarehouses,
+            maxMonthlyInvoices: tenantStore.context.plan.maxMonthlyInvoices,
+          },
         },
       },
     });
@@ -1808,7 +1999,7 @@ async function getNextSequentialNumber(
 ): Promise<string> {
   const currentYear = new Date().getFullYear();
   const yearPrefix = `${prefix}-${currentYear}-`;
-  const effectiveOrgId = orgId || DEFAULT_ORG_ID;
+  const effectiveOrgId = remapLegacyUuidForActiveTenant(orgId || null) || getActiveTenantDefaults().organizationId;
 
   if (!supabaseAdmin) return `${yearPrefix}0001`;
 
@@ -1855,11 +2046,127 @@ export async function POST(request: Request) {
 
   try {
     return await runWithTenantContext(request, async (tenantStore) => {
-    const activeTenantOrgId = tenantStore.context.company.id;
+    const activeTenantOrgId = tenantStore.defaults.organizationId;
     const body = await request.json();
     const { action, payload } = body;
     if (payload && typeof payload === "object" && !payload.organizationId) {
       payload.organizationId = activeTenantOrgId;
+    }
+
+    // -------------------------------------------------------------------------
+    // SERVER-SIDE RBAC & SUBSCRIPTION PLAN QUOTA ENFORCEMENT
+    // -------------------------------------------------------------------------
+    const isPlatformSuperAdmin = tenantStore.context.user.platformRole === "super_admin";
+    const tenantRole = tenantStore.context.membership.roleCode;
+    const plan = tenantStore.context.plan;
+
+    // 1. Block read-only 'viewer' role from any write mutation
+    if (!isPlatformSuperAdmin && tenantRole === "viewer") {
+      return noCacheResponse(
+        {
+          success: false,
+          code: "FORBIDDEN_READ_ONLY_ROLE",
+          error: "صلاحيتك الحالية (مراقب قراءة فقط) لا تسمح بإجراء تعديلات أو إضافة سجلات.",
+        },
+        403
+      );
+    }
+
+    // 2. Restrict admin-only mutations strictly to super_admin or company_admin
+    const adminOnlyActions = new Set([
+      "update_organization",
+      "create_user",
+      "update_user",
+      "delete_user",
+      "reset_user_password",
+      "save_user_permissions",
+    ]);
+    if (!isPlatformSuperAdmin && tenantRole !== "company_admin" && adminOnlyActions.has(action)) {
+      return noCacheResponse(
+        {
+          success: false,
+          code: "ADMIN_ROLE_REQUIRED",
+          error: "هذه العملية مقتصرة على مدير الشركة (Company Admin) أو مدير المنصة فقط.",
+        },
+        403
+      );
+    }
+
+    // 3. Enforce Plan Module Access & Resource Quotas
+    const enabledModules = Array.isArray(plan?.enabledModules) ? plan.enabledModules : [];
+    if (
+      (action === "create_fixed_asset" || action === "update_fixed_asset" || action === "save_depreciation_setting") &&
+      enabledModules.length > 0 &&
+      !enabledModules.includes("fixed_assets")
+    ) {
+      return noCacheResponse(
+        {
+          success: false,
+          code: "MODULE_NOT_IN_PLAN",
+          error: `موديول الأصول الثابتة والإهلاك غير مشمول في باقتك الحالية (${plan.planNameAr}). يرجى الترقية.`,
+        },
+        403
+      );
+    }
+
+    if (action === "create_user" && plan?.maxUsers > 0) {
+      const { count } = await supabaseAdmin.from("users").select("*", { count: "exact", head: true });
+      if ((count || 0) >= plan.maxUsers) {
+        return noCacheResponse(
+          {
+            success: false,
+            code: "PLAN_LIMIT_EXCEEDED",
+            error: `تم الوصول للحد الأقصى للمستخدمين في باقتك (${plan.maxUsers} مستخدم). يرجى ترقية الباقة.`,
+          },
+          403
+        );
+      }
+    }
+
+    if (action === "create_branch" && plan?.maxBranches > 0) {
+      const { count } = await supabaseAdmin.from("branches").select("*", { count: "exact", head: true });
+      if ((count || 0) >= plan.maxBranches) {
+        return noCacheResponse(
+          {
+            success: false,
+            code: "PLAN_LIMIT_EXCEEDED",
+            error: `تم الوصول للحد الأقصى للفروع في باقتك (${plan.maxBranches} فروع). يرجى ترقية الباقة.`,
+          },
+          403
+        );
+      }
+    }
+
+    if (action === "create_warehouse" && plan?.maxWarehouses > 0) {
+      const { count } = await supabaseAdmin.from("warehouses").select("*", { count: "exact", head: true });
+      if ((count || 0) >= plan.maxWarehouses) {
+        return noCacheResponse(
+          {
+            success: false,
+            code: "PLAN_LIMIT_EXCEEDED",
+            error: `تم الوصول للحد الأقصى للمستودعات في باقتك (${plan.maxWarehouses} مستودعات). يرجى ترقية الباقة.`,
+          },
+          403
+        );
+      }
+    }
+
+    if (action === "create_sales_invoice" && plan?.maxMonthlyInvoices > 0) {
+      const monthStart = new Date().toISOString().slice(0, 7) + "-01";
+      const { count } = await supabaseAdmin
+        .from("sales_invoices")
+        .select("*", { count: "exact", head: true })
+        .gte("date", monthStart);
+      if ((count || 0) >= plan.maxMonthlyInvoices) {
+        return noCacheResponse(
+          {
+            success: false,
+            code: "PLAN_LIMIT_EXCEEDED",
+            error: `تم الوصول للحد الأقصى لفواتير الشهر في باقتك (${plan.maxMonthlyInvoices} فاتورة/شهر). يرجى ترقية الباقة.`,
+          },
+          403
+        );
+      }
     }
 
     switch (action) {
@@ -5234,14 +5541,14 @@ export async function POST(request: Request) {
         allPerms[targetUserId] = permissions;
         saveLocalUserPermissions(allPerms);
 
-        // Also record to audit_logs dual layer
+        // Primary cloud persistence in tenant's Supabase audit_logs table (survives Render/Vercel redeploys)
         try {
           await supabaseAdmin.from("audit_logs").insert({
-            organization_id: DEFAULT_ORG_ID,
+            organization_id: getActiveTenantDefaults().organizationId,
             action: "update_permissions",
-            entity_type: "user_permissions",
+            entity_type: "user_permissions_matrix",
             entity_id: targetUserId,
-            details: JSON.stringify({ permissionsCount: permissions.length }),
+            details: JSON.stringify({ permissions, permissionsCount: permissions.length }),
             created_at: new Date().toISOString(),
           });
         } catch (_) {}

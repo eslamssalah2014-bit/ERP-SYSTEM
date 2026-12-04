@@ -62,7 +62,7 @@ export default function SuperAdminPortalPage() {
     fiscalYearStart: "01-01",
     language: "ar",
     subscriptionPlanId: "10000000-0000-0000-0000-000000000001",
-    connectionMode: "isolated_tenant_partition" as "isolated_tenant_partition" | "dedicated_supabase",
+    connectionMode: "dedicated_supabase" as "isolated_tenant_partition" | "dedicated_supabase",
     supabaseProjectReference: "",
     supabaseUrl: "",
     anonKey: "",
@@ -668,11 +668,11 @@ export default function SuperAdminPortalPage() {
                     }
                     className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-bold"
                   >
-                    <option value="isolated_tenant_partition">
-                      تجهيز قاعدة بيانات معزولة فورية (Isolated Dedicated Tenant DB)
-                    </option>
                     <option value="dedicated_supabase">
-                      ربط مشروع Supabase سحابي خارجي مخصص (External Supabase Project)
+                      ربط مشروع Supabase سحابي خارجي مخصص (موصى به للإنتاج – Production)
+                    </option>
+                    <option value="isolated_tenant_partition">
+                      قاعدة تجريبية محلية مؤقتة (للاختبار فقط – Demo Only)
                     </option>
                   </select>
                 </div>

@@ -265,10 +265,53 @@ export async function POST(request: Request) {
       return response;
     }
 
+    if (action === 'change_password') {
+      const { currentPassword, newPassword } = body;
+      if (!currentPassword || !newPassword || String(newPassword).length < 8) {
+        return NextResponse.json(
+          { success: false, error: 'يجب إدخال كلمة المرور الحالية وكلمة مرور جديدة لا تقل عن 8 أحرف.' },
+          { status: 400 }
+        );
+      }
+
+      const { userId } = TenantResolver.extractRequestIdentity(request);
+      const state = CentralControlPlane.getState();
+      const user = state.users.find((u) => u.id === userId);
+      if (!user) {
+        return NextResponse.json({ success: false, error: 'المستخدم غير موجود.' }, { status: 404 });
+      }
+
+      if (!TenantSecretVault.verifyPassword(currentPassword, user.passwordHash)) {
+        return NextResponse.json(
+          { success: false, error: 'كلمة المرور الحالية غير صحيحة.' },
+          { status: 401 }
+        );
+      }
+
+      user.passwordHash = TenantSecretVault.hashPassword(newPassword);
+      user.updatedAt = new Date().toISOString();
+      CentralControlPlane.saveState(state);
+      CentralControlPlane.appendAuditLog({
+        actorUserId: user.id,
+        actorEmail: user.email,
+        actorRole: user.platformRole,
+        actionType: 'CENTRAL_PASSWORD_CHANGED',
+        actionCategory: 'security',
+        severity: 'info',
+        description: `قام المستخدم (${user.email}) بتحديث كلمة المرور المركزية بنجاح.`,
+      });
+      await CentralControlPlane.flushToCloud();
+
+      return NextResponse.json({
+        success: true,
+        message: 'تم تحديث كلمة المرور بنجاح.',
+      });
+    }
+
     if (action === 'logout') {
       const response = NextResponse.json({ success: true });
       response.cookies.delete('sanad_session_token');
-      response.cookies.set('sanad_active_company_id', COMPANY_001_ID, { path: '/' });
+      response.cookies.delete('sanad_active_company_id');
       return response;
     }
 

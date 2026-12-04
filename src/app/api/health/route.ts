@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { TenantConnectionManager } from "@/lib/saas/tenant-connection-manager";
-import { CentralControlPlane } from "@/lib/saas/control-plane";
+import { COMPANY_001_ID, CentralControlPlane } from "@/lib/saas/control-plane";
 
 export const dynamic = "force-dynamic";
 
 const startTime = Date.now();
 
-export async function GET(request: Request) {
+export async function GET() {
   let dbStatus = "unconfigured";
   let dbLatencyMs = 0;
   let activeTenantSlug = "company-001";
@@ -15,9 +15,12 @@ export async function GET(request: Request) {
   try {
     await CentralControlPlane.ensureReady();
     const t0 = Date.now();
-    const { client, context } = TenantConnectionManager.resolveRequestTenant(request);
-    activeTenantSlug = context.company.companySlug;
-    activeSchemaVersion = context.databaseRegistry.schemaVersion;
+    const company001 = CentralControlPlane.getCompanyById(COMPANY_001_ID);
+    const registry001 = CentralControlPlane.getDatabaseRegistryForCompany(COMPANY_001_ID);
+    activeTenantSlug = company001?.companySlug || "company-001";
+    activeSchemaVersion = registry001?.schemaVersion || "00009";
+
+    const client = TenantConnectionManager.getClientForCompany(COMPANY_001_ID);
     const { error } = await client.from("organizations").select("id").limit(1);
     dbLatencyMs = Date.now() - t0;
 

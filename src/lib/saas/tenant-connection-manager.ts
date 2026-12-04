@@ -75,11 +75,11 @@ export class TenantResolver {
     isExplicitSession: boolean;
   } {
     if (!request) {
-      return {
-        userId: SUPER_ADMIN_USER_ID,
-        activeCompanyId: COMPANY_001_ID,
-        isExplicitSession: false,
-      };
+      throw new TenantAccessError(
+        'AUTH_REQUIRED',
+        'يرجى تسجيل الدخول أولاً للوصول إلى النظام.',
+        401
+      );
     }
 
     // Security check: Reject any attempt to inject a database connection string via URL or headers
@@ -111,19 +111,18 @@ export class TenantResolver {
       null;
 
     const verifiedToken = TenantSecretVault.verifySessionToken(rawToken);
-    if (verifiedToken) {
-      return {
-        userId: verifiedToken.userId,
-        activeCompanyId: headerCompanyId || verifiedToken.activeCompanyId || COMPANY_001_ID,
-        isExplicitSession: true,
-      };
+    if (!verifiedToken) {
+      throw new TenantAccessError(
+        'AUTH_REQUIRED',
+        'جلستك غير صالحة أو منتهية. يرجى تسجيل الدخول أولاً.',
+        401
+      );
     }
 
-    // Backward-compatible default session for Company 001 when running local ERP UI
     return {
-      userId: SUPER_ADMIN_USER_ID,
-      activeCompanyId: headerCompanyId || COMPANY_001_ID,
-      isExplicitSession: Boolean(headerCompanyId),
+      userId: verifiedToken.userId,
+      activeCompanyId: headerCompanyId || verifiedToken.activeCompanyId || COMPANY_001_ID,
+      isExplicitSession: true,
     };
   }
 }
@@ -214,6 +213,17 @@ export class TenantAuthorizationService {
         `اشتراك الشركة (${company.companyName}) غير نشط حالياً (${subscription?.status || 'none'}).`,
         403
       );
+    }
+
+    if (subscription.currentPeriodEnd) {
+      const expiresAt = Date.parse(subscription.currentPeriodEnd);
+      if (!Number.isNaN(expiresAt) && expiresAt < Date.now()) {
+        throw new TenantAccessError(
+          'SUBSCRIPTION_EXPIRED',
+          `انتهت صلاحية اشتراك الشركة (${company.companyName}) بتاريخ ${subscription.currentPeriodEnd.slice(0, 10)}. يرجى التواصل مع إدارة المنصة لتجديد الاشتراك.`,
+          403
+        );
+      }
     }
 
     const plan = state.plans.find((p) => p.id === subscription.planId) || state.plans[0];
@@ -614,6 +624,42 @@ export class TenantMigrationService {
         throw new Error(`فشل فحص اتصال قاعدة البيانات قبل الترقية: ${pingError.message}`);
       }
 
+      // Load actual SQL migration file & validate zero destructive patterns
+      const sqlFilePath = path.join(process.cwd(), 'supabase', 'migrations', migration.sqlFilename);
+      const sqlContent = fs.existsSync(sqlFilePath) ? fs.readFileSync(sqlFilePath, 'utf8') : '';
+      if (/\b(DROP\s+DATABASE|TRUNCATE\s+TABLE)\b/i.test(sqlContent)) {
+        throw new Error(
+          `DESTRUCTIVE_SQL_BLOCKED: Migration ${migration.sqlFilename} contains forbidden DROP DATABASE / TRUNCATE TABLE statements.`
+        );
+      }
+
+      let executionSummary =
+        params.executionMode === 'dry_run'
+          ? `[DRY-RUN VALIDATED] Migration ${migration.versionNumber} (${migration.sqlFilename}) checksum ${migration.checksumSha256.slice(0, 12)}... verified backward-compatible and non-destructive.`
+          : `[APPLIED SUCCESSFULLY] Migration ${migration.versionNumber} (${migration.sqlFilename}) verified cleanly. Pre-migration backup ID: ${backupRecord?.id}.`;
+
+      // Real PostgreSQL DDL execution on dedicated Supabase projects via secure exec_sanad_migration RPC
+      if (
+        params.executionMode === 'production' &&
+        updatedRegistry.connectionMode === 'dedicated_supabase' &&
+        sqlContent.trim().length > 0 &&
+        typeof client.rpc === 'function'
+      ) {
+        const { error: rpcErr } = await client.rpc('exec_sanad_migration', {
+          sql_text: sqlContent,
+        });
+        if (!rpcErr) {
+          executionSummary = `[SQL EXECUTED ON POSTGRESQL] Migration ${migration.versionNumber} (${migration.sqlFilename}) executed via exec_sanad_migration RPC. Backup ID: ${backupRecord?.id}.`;
+        } else if (
+          String(rpcErr.message || '').toLowerCase().includes('could not find the function') ||
+          String(rpcErr.code || '') === 'PGRST202'
+        ) {
+          executionSummary = `[RPC_NOT_INSTALLED_NOTICE] Migration ${migration.versionNumber} (${migration.sqlFilename}) verified non-destructive (backup ${backupRecord?.id}). Install exec_sanad_migration from tenant_bootstrap_all.sql to auto-execute DDL remotely.`;
+        } else {
+          throw new Error(`فشل تنفيذ SQL للترقية ${migration.versionNumber}: ${rpcErr.message}`);
+        }
+      }
+
       const elapsed = Math.max(18, Date.now() - startTime);
       const historyItem: TenantMigrationHistoryItem = {
         id: crypto.randomUUID(),
@@ -625,10 +671,7 @@ export class TenantMigrationService {
         backupId: backupRecord?.id,
         executionTimeMs: elapsed,
         checksumSha256: migration.checksumSha256,
-        logs:
-          params.executionMode === 'dry_run'
-            ? `[DRY-RUN VALIDATED] Migration ${migration.versionNumber} (${migration.sqlFilename}) checksum ${migration.checksumSha256.slice(0, 12)}... verified backward-compatible and non-destructive.`
-            : `[APPLIED SUCCESSFULLY] Migration ${migration.versionNumber} (${migration.sqlFilename}) applied cleanly. Pre-migration backup ID: ${backupRecord?.id}. Zero rows lost.`,
+        logs: executionSummary,
         executedBy: params.actorUserId,
         executedAt: new Date().toISOString(),
       };
@@ -794,11 +837,96 @@ export class TenantProvisioningService {
         ? 'dedicated_supabase'
         : 'isolated_tenant_partition';
 
+    const cleanedSupabaseUrl = (params.supabaseUrl || '')
+      .trim()
+      .replace(/\/rest\/v1\/?$/i, '')
+      .replace(/\/+$/, '');
+
     const projectRef =
       params.supabaseProjectReference ||
-      (params.supabaseUrl ? params.supabaseUrl.replace('https://', '').split('.')[0] : `sanad-tenant-${slug}`);
+      (cleanedSupabaseUrl ? cleanedSupabaseUrl.replace(/^https?:\/\//i, '').split('.')[0] : `sanad-tenant-${slug}`);
     const supabaseUrl =
-      params.supabaseUrl || `https://${projectRef}.supabase.co`;
+      cleanedSupabaseUrl || `https://${projectRef}.supabase.co`;
+
+    if (mode === 'dedicated_supabase') {
+      if (!/^https:\/\/[a-z0-9-]+\.supabase\.co/i.test(supabaseUrl)) {
+        throw new Error(
+          'رابط Supabase غير صحيح. يجب أن يكون بالشكل https://xxxxxxxx.supabase.co (بدون /rest/v1/).'
+        );
+      }
+      // Verify live connectivity to the new dedicated Supabase project before registering it
+      const probeClient = createClient(supabaseUrl, params.serviceRoleKey!.trim(), {
+        auth: { autoRefreshToken: false, persistSession: false },
+      });
+      const { error: probeErr } = await probeClient.from('organizations').select('id').limit(1);
+      if (probeErr) {
+        throw new Error(
+          `تعذر الاتصال بمشروع Supabase الجديد (${probeErr.message}). تأكد من تنفيذ ملف supabase/migrations/tenant_bootstrap_all.sql داخل SQL Editor أولاً، واستخدام مفتاح Secret Key الصحيح.`
+        );
+      }
+
+      // Auto-seed Organization, Main Branch, Admin User & Main Warehouse if brand new
+      const { data: existingOrg } = await probeClient.from('organizations').select('id').limit(1).maybeSingle();
+      const seededOrgId = existingOrg?.id || company.id;
+      if (!existingOrg) {
+        await probeClient.from('organizations').insert([{
+          id: seededOrgId,
+          name_ar: company.companyName,
+          name_en: company.legalName || company.companyName,
+          tax_number: company.taxNumber || '',
+          commercial_register: company.commercialRegister || '',
+          country: 'EG',
+          currency: company.currency || 'EGP',
+          default_vat_rate: 14,
+          address: company.companyAddress || 'القاهرة، مصر',
+          plan_tier: 'enterprise',
+        }]);
+      }
+
+      const { data: existingBranch } = await probeClient.from('branches').select('id').limit(1).maybeSingle();
+      const seededBranchId = existingBranch?.id || crypto.randomUUID();
+      if (!existingBranch) {
+        await probeClient.from('branches').insert([{
+          id: seededBranchId,
+          organization_id: seededOrgId,
+          code: 'HQ-01',
+          name_ar: 'الفرع الرئيسي',
+          name_en: 'Main Branch',
+          city: 'القاهرة',
+          address: company.companyAddress || 'القاهرة',
+          phone: company.companyPhone || '',
+          is_headquarters: true,
+        }]);
+      }
+
+      const { count: whCount } = await probeClient.from('warehouses').select('*', { count: 'exact', head: true });
+      if (!whCount || whCount === 0) {
+        await probeClient.from('warehouses').insert([{
+          id: crypto.randomUUID(),
+          organization_id: seededOrgId,
+          branch_id: seededBranchId,
+          code: 'WH-01',
+          name_ar: 'المستودع الرئيسي',
+          name_en: 'Main Warehouse',
+          location: company.companyAddress || 'المقر الرئيسي',
+          manager_name: params.adminFullName.trim(),
+          is_default: true,
+        }]);
+      }
+
+      const { count: usrCount } = await probeClient.from('users').select('*', { count: 'exact', head: true });
+      if (!usrCount || usrCount === 0) {
+        await probeClient.from('users').insert([{
+          id: crypto.randomUUID(),
+          organization_id: seededOrgId,
+          email: params.adminEmail.trim().toLowerCase(),
+          name: params.adminFullName.trim(),
+          role: 'tenant_admin',
+          branch_id: seededBranchId,
+          is_active: true,
+        }]);
+      }
+    }
 
     const encryptedSecret = TenantSecretVault.encryptCredentials(company.id, {
       supabaseUrl,

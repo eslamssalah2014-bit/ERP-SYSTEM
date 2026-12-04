@@ -35,6 +35,24 @@ export interface HydratedERPData {
   branches?: Branch[];
   users?: User[];
   userPermissions?: Record<string, string[]>;
+  authenticatedUser?: {
+    id: string;
+    email: string;
+    name: string;
+    role: string;
+    platformRole: string;
+  };
+  tenantContext?: {
+    companyId: string;
+    companyCode: string;
+    companyName: string;
+    companySlug: string;
+    companyStatus: string;
+    roleCode: string;
+    schemaVersion: string;
+    planCode?: string;
+    enabledModules?: string[];
+  };
 }
 
 /**
@@ -49,6 +67,12 @@ export async function fetchFullERPData(): Promise<HydratedERPData | null> {
         "Pragma": "no-cache"
       }
     });
+    if (res.status === 401) {
+      if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
+        window.location.href = `/login?next=${encodeURIComponent(window.location.pathname)}`;
+      }
+      return null;
+    }
     if (!res.ok) {
       console.warn("Could not fetch live ERP data:", res.statusText);
       return null;
