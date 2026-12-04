@@ -278,6 +278,47 @@ html.light textarea::placeholder {
   color: #64748b !important;
 }
 
+/* Light Mode Sidebar & Interactive Hover/Active Styling:
+   - Default (not hovered/active): Logo Deep Navy Blue (#051329) text on clean white
+   - Hovered or Active: Solid Logo Deep Navy Blue (#051329) pill shape + pure White (#FFFFFF) text & icons */
+html.light aside nav .sidebar-nav-item,
+html.light aside nav .sidebar-sub-item {
+  color: #051329 !important;
+  background-color: transparent !important;
+}
+
+html.light aside nav .sidebar-nav-item svg {
+  color: #051329 !important;
+}
+
+html.light aside nav .sidebar-nav-item:hover,
+html.light aside nav .sidebar-nav-item.sidebar-nav-active,
+html.light aside nav .sidebar-sub-item:hover,
+html.light aside nav .sidebar-sub-item.sidebar-sub-active {
+  background-color: #051329 !important;
+  color: #ffffff !important;
+  border-color: #6c00ff !important;
+}
+
+html.light aside nav .sidebar-nav-item:hover *,
+html.light aside nav .sidebar-nav-item.sidebar-nav-active *,
+html.light aside nav .sidebar-sub-item:hover *,
+html.light aside nav .sidebar-sub-item.sidebar-sub-active * {
+  color: #ffffff !important;
+}
+
+/* Also ensure any Light Mode hover:bg-slate-800 / hover:text-white button or link stays crisp navy-pill + white text */
+html.light header button:hover,
+html.light [class*="hover:text-white"]:hover {
+  background-color: #051329 !important;
+  color: #ffffff !important;
+}
+
+html.light header button:hover *,
+html.light [class*="hover:text-white"]:hover * {
+  color: #ffffff !important;
+}
+
 /* Dark hero banners -> crisp Mokhalasa lavender-white banner in Light Mode */
 html.light [class*="from-slate-900"],
 html.light [class*="from-slate-950"] {

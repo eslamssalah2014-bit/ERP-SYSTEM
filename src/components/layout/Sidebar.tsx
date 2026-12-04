@@ -201,9 +201,9 @@ export default function Sidebar() {
                 <div>
                   <button
                     onClick={() => toggleSection(sectionKey)}
-                    className={"w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm font-semibold transition-all cursor-pointer " + (
+                    className={"sidebar-nav-item w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm font-semibold transition-all cursor-pointer " + (
                       isActive
-                        ? "bg-[#6C00FF]/20 text-violet-200 border-r-2 border-[#7C22FF] shadow-sm shadow-[#6C00FF]/20"
+                        ? "sidebar-nav-active bg-[#6C00FF]/20 text-violet-200 border-r-2 border-[#7C22FF] shadow-sm shadow-[#6C00FF]/20"
                         : "text-slate-200 hover:bg-[#6C00FF]/12 hover:text-white"
                     )}
                   >
@@ -226,9 +226,9 @@ export default function Sidebar() {
                           <Link
                             key={cIdx}
                             href={child.href}
-                            className={"block px-3 py-1.5 rounded-lg text-xs font-medium transition-all " + (
+                            className={"sidebar-sub-item block px-3 py-1.5 rounded-lg text-xs font-medium transition-all " + (
                               isChildActive
-                                ? "bg-[#6C00FF]/20 text-violet-200 font-bold border-r-2 border-[#8B3DFF] shadow-sm"
+                                ? "sidebar-sub-active bg-[#6C00FF]/20 text-violet-200 font-bold border-r-2 border-[#8B3DFF] shadow-sm"
                                 : "text-slate-300 hover:text-white hover:bg-[#6C00FF]/10"
                             )}
                           >
@@ -242,9 +242,9 @@ export default function Sidebar() {
               ) : (
                 <Link
                   href={item.href}
-                  className={"flex items-center justify-between px-3 py-2 rounded-xl text-sm font-semibold transition-all " + (
+                  className={"sidebar-nav-item flex items-center justify-between px-3 py-2 rounded-xl text-sm font-semibold transition-all " + (
                     isActive
-                      ? "bg-[#6C00FF]/20 text-violet-200 border-r-2 border-[#7C22FF] shadow-sm shadow-[#6C00FF]/20"
+                      ? "sidebar-nav-active bg-[#6C00FF]/20 text-violet-200 border-r-2 border-[#7C22FF] shadow-sm shadow-[#6C00FF]/20"
                       : "text-slate-200 hover:bg-[#6C00FF]/12 hover:text-white"
                   )}
                 >
