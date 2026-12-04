@@ -1,9 +1,9 @@
 /* =============================================================================
-   MOKHALASA ERP — DESIGN TOKENS (SINGLE SOURCE OF TRUTH)
-   Calm, high-density accounting & warehouse design system.
-   Default: Calm Light Mode. Dark Mode: driven purely via token overrides.
-   Brand Accent: Deep Ledger Teal (#0F5C55)
-   Semantic Success: Distinct Leaf Olive Green (#2F6E24) — clearly separated hue.
+   MOKHALASA ERP — CLICKUP-INSPIRED CRISP NEUTRAL DESIGN TOKENS
+   Light Mode (Default): Crisp Pure White (#FFFFFF) + Cool Frost Sidebar (#F8F9FA)
+   + Carbon Dark Shortcut Rail (#0E0F12) + Sharp Carbon Primary Actions (#141519)
+   + Deep Ledger Teal Accent (#0F5C55) + Distinct Semantic Leaf Green (#1F7A3E).
+   Dark Mode: Driven purely via the same CSS tokens.
    ============================================================================= */
 
 :root,
@@ -14,160 +14,183 @@ html.light {
   --font-sans: var(--font-arabic), var(--font-latin), "IBM Plex Sans Arabic", "IBM Plex Sans", system-ui, -apple-system, sans-serif;
   --font-mono-num: var(--font-mono), "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --text-xs: 0.75rem;      /* 12px — labels, badges, table headers */
-  --text-table: 0.8125rem; /* 13px — dense table cells */
-  --text-sm: 0.875rem;     /* 14px — body, form inputs */
-  --text-md: 1rem;         /* 16px — section & modal headings */
-  --text-lg: 1.25rem;      /* 20px — page titles */
-  --text-xl: 1.5rem;       /* 24px — primary financial figures */
+  --text-xs: 0.75rem;      /* 12px */
+  --text-table: 0.8125rem; /* 13px */
+  --text-sm: 0.875rem;     /* 14px */
+  --text-md: 1rem;         /* 16px */
+  --text-lg: 1.25rem;      /* 20px */
+  --text-xl: 1.5rem;       /* 24px */
 
-  /* --- Surfaces (Warm Paper Neutral — NO Tailwind slate defaults) --- */
-  --bg-canvas: #F6F5F1;
+  /* --- ClickUp Crisp Light Surfaces (Pure White + Cool Neutral Frost) --- */
+  --bg-canvas: #FFFFFF;
   --bg-surface: #FFFFFF;
-  --bg-subtle: #F0EFEA;
-  --bg-hover: #EAE8E1;
-  --bg-active: #E3E0D7;
-  --bg-sidebar: #F2F1EC;
+  --bg-subtle: #F7F8FA;
+  --bg-hover: #F1F3F6;
+  --bg-active: #E8ECF1;
+  --bg-sidebar: #F8F9FB;
   --bg-input: #FFFFFF;
-  --bg-overlay: rgba(24, 23, 20, 0.42);
+  --bg-overlay: rgba(15, 17, 21, 0.42);
 
-  /* --- Borders --- */
-  --border-hairline: #E4E2DA;
-  --border-strong: #CECBC0;
-  --border-focus: #0F5C55;
+  /* --- ClickUp Dark Shortcut Rail (Left/Start Outer Strip) --- */
+  --rail-bg: #0E0F12;
+  --rail-border: #1F2128;
+  --rail-fg: #9BA1AE;
+  --rail-fg-hover: #FFFFFF;
+  --rail-fg-active: #FFFFFF;
+  --rail-hover: #1D1F26;
+  --rail-active: #272A33;
 
-  /* --- Typography Ink --- */
-  --fg-primary: #1C1B18;
-  --fg-secondary: #525048;
-  --fg-muted: #78756A;
+  /* --- Borders (Hairline Cool Gray — Zero Yellow Tint) --- */
+  --border-hairline: #E8EAEE;
+  --border-strong: #D5D9E0;
+  --border-focus: #141519;
+
+  /* --- Typography Ink (Sharp Carbon Neutral) --- */
+  --fg-primary: #14161A;
+  --fg-secondary: #4B5260;
+  --fg-muted: #7C8494;
   --fg-inverse: #FFFFFF;
 
-  /* --- Brand Accent: Deep Ledger Teal (#0F5C55, Hue ~174deg) --- */
+  /* --- Primary Action & Brand Accent --- */
+  --btn-primary-bg: #141519;
+  --btn-primary-hover: #262930;
+  --btn-primary-active: #0B0C0E;
+  --btn-primary-fg: #FFFFFF;
+
   --accent: #0F5C55;
   --accent-hover: #0B4943;
   --accent-active: #083B36;
-  --accent-tint: #E6F2F0;
-  --accent-border: #B2D5D0;
+  --accent-tint: #EBF5F3;
+  --accent-border: #B5DBD5;
   --accent-fg: #FFFFFF;
 
-  /* --- Semantic: Success / Profit / Paid / In-Stock (Leaf Green, Hue ~115deg) --- */
-  --semantic-success: #2F6E24;
-  --semantic-success-bg: #ECF5E9;
-  --semantic-success-border: #C3DFBC;
+  /* --- Semantic: Success / Profit / Paid / In-Stock (Distinct Crisp Green) --- */
+  --semantic-success: #1E7A3E;
+  --semantic-success-bg: #ECF8F0;
+  --semantic-success-border: #BCE3C9;
 
-  /* --- Semantic: Danger / Loss / Overdue / Out-of-Stock / Debit --- */
-  --semantic-danger: #A63232;
-  --semantic-danger-bg: #FBECEC;
-  --semantic-danger-border: #E8C1C1;
+  /* --- Semantic: Danger / Loss / Overdue / Debit --- */
+  --semantic-danger: #C53030;
+  --semantic-danger-bg: #FEF2F2;
+  --semantic-danger-border: #F5C2C2;
 
   /* --- Semantic: Warning / Partial / Low-Stock --- */
-  --semantic-warning: #925B12;
-  --semantic-warning-bg: #FDF4E6;
-  --semantic-warning-border: #E9D3AD;
+  --semantic-warning: #B45309;
+  --semantic-warning-bg: #FFF8EB;
+  --semantic-warning-border: #F3D6A4;
 
-  /* --- Semantic: Info / Credit / Ledger Reference --- */
-  --semantic-info: #265682;
-  --semantic-info-bg: #EAF1F8;
-  --semantic-info-border: #C1D5EA;
+  /* --- Semantic: Info / Credit / Links --- */
+  --semantic-info: #1D5FA7;
+  --semantic-info-bg: #EFF6FF;
+  --semantic-info-border: #C2D9F8;
 
   /* --- Semantic: Neutral / Draft --- */
-  --semantic-neutral: #525048;
-  --semantic-neutral-bg: #EFEDE7;
-  --semantic-neutral-border: #D9D6CC;
+  --semantic-neutral: #4B5260;
+  --semantic-neutral-bg: #F3F4F6;
+  --semantic-neutral-border: #DDE1E7;
 
-  /* --- Shape (Strict Small Radius: 4px / 6px / 8px max) --- */
-  --radius-sm: 4px;  /* buttons, inputs, selects, badges */
-  --radius-md: 6px;  /* cards, tables, panels */
-  --radius-lg: 8px;  /* modals, popovers, dropdowns */
+  /* --- Shape (Crisp ClickUp Radius: 4px / 6px / 8px max) --- */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
 
-  /* --- Elevation (Shadows ONLY for popovers & modals) --- */
+  /* --- Elevation (Shadows ONLY on popovers & modals) --- */
   --shadow-none: none;
-  --shadow-popover: 0 4px 14px -2px rgba(28, 27, 24, 0.10), 0 1px 3px rgba(28, 27, 24, 0.06);
-  --shadow-modal: 0 12px 32px -4px rgba(28, 27, 24, 0.18), 0 2px 6px rgba(28, 27, 24, 0.08);
+  --shadow-popover: 0 4px 16px -2px rgba(16, 20, 28, 0.10), 0 1px 3px rgba(16, 20, 28, 0.06);
+  --shadow-modal: 0 14px 36px -4px rgba(16, 20, 28, 0.18), 0 2px 6px rgba(16, 20, 28, 0.08);
 
   /* --- Layout Dimensions --- */
-  --sidebar-width: 232px;
+  --rail-width: 60px;
+  --sidebar-width: 214px;
   --topbar-height: 48px;
   --row-height: 38px;
 
-  /* --- Motion (Subtle, crisp, zero bounce) --- */
+  /* --- Motion --- */
   --transition-fast: 120ms ease;
 
-  /* --- Chart Palette (Muted, Token-Aligned) --- */
-  --chart-1: #0F5C55;
-  --chart-2: #265682;
-  --chart-3: #925B12;
-  --chart-4: #2F6E24;
-  --chart-5: #78756A;
-  --chart-grid: #E8E6DF;
+  /* --- Charts --- */
+  --chart-1: #141519;
+  --chart-2: #0F5C55;
+  --chart-3: #1D5FA7;
+  --chart-4: #1E7A3E;
+  --chart-5: #7C8494;
+  --chart-grid: #ECEEF2;
 }
 
 html.dark {
   color-scheme: dark;
 
-  /* --- Surfaces (Warm Charcoal Neutral) --- */
-  --bg-canvas: #131311;
-  --bg-surface: #1B1B18;
-  --bg-subtle: #22221E;
-  --bg-hover: #292924;
-  --bg-active: #31312B;
-  --bg-sidebar: #161613;
-  --bg-input: #171714;
-  --bg-overlay: rgba(0, 0, 0, 0.62);
+  /* --- Crisp Carbon Dark Surfaces --- */
+  --bg-canvas: #111215;
+  --bg-surface: #17191E;
+  --bg-subtle: #1D2026;
+  --bg-hover: #252830;
+  --bg-active: #2D313B;
+  --bg-sidebar: #14161A;
+  --bg-input: #131519;
+  --bg-overlay: rgba(0, 0, 0, 0.65);
+
+  /* --- Dark Shortcut Rail --- */
+  --rail-bg: #0A0B0D;
+  --rail-border: #1E2028;
+  --rail-fg: #8B92A1;
+  --rail-fg-hover: #FFFFFF;
+  --rail-fg-active: #FFFFFF;
+  --rail-hover: #1A1C22;
+  --rail-active: #252832;
 
   /* --- Borders --- */
-  --border-hairline: #2C2C27;
-  --border-strong: #3F3F38;
+  --border-hairline: #262932;
+  --border-strong: #363B47;
   --border-focus: #38A89D;
 
   /* --- Typography Ink --- */
-  --fg-primary: #F2F1EC;
-  --fg-secondary: #B4B2A8;
-  --fg-muted: #828076;
-  --fg-inverse: #131311;
+  --fg-primary: #F3F4F6;
+  --fg-secondary: #A9B0BE;
+  --fg-muted: #767E8E;
+  --fg-inverse: #111215;
 
-  /* --- Brand Accent: Deep Ledger Teal (Dark-adapted) --- */
+  /* --- Primary Action & Brand Accent --- */
+  --btn-primary-bg: #F3F4F6;
+  --btn-primary-hover: #FFFFFF;
+  --btn-primary-active: #DDE1E7;
+  --btn-primary-fg: #111215;
+
   --accent: #329A8F;
   --accent-hover: #3EB3A7;
   --accent-active: #278077;
-  --accent-tint: #132B29;
-  --accent-border: #23504B;
+  --accent-tint: #132A28;
+  --accent-border: #224F4A;
   --accent-fg: #0D1615;
 
-  /* --- Semantic: Success / Profit / Paid / In-Stock (Distinct Leaf Green) --- */
-  --semantic-success: #79C168;
-  --semantic-success-bg: #182617;
-  --semantic-success-border: #2C4729;
+  /* --- Semantic --- */
+  --semantic-success: #5AC47D;
+  --semantic-success-bg: #14261B;
+  --semantic-success-border: #234730;
 
-  /* --- Semantic: Danger / Loss / Overdue / Debit --- */
-  --semantic-danger: #E07070;
-  --semantic-danger-bg: #2A1818;
-  --semantic-danger-border: #4D2828;
+  --semantic-danger: #EB7373;
+  --semantic-danger-bg: #2A1617;
+  --semantic-danger-border: #4F2628;
 
-  /* --- Semantic: Warning / Partial / Low-Stock --- */
-  --semantic-warning: #DFA24B;
-  --semantic-warning-bg: #292014;
-  --semantic-warning-border: #4D3B22;
+  --semantic-warning: #E5A74E;
+  --semantic-warning-bg: #292013;
+  --semantic-warning-border: #4E3B20;
 
-  /* --- Semantic: Info / Credit --- */
-  --semantic-info: #6EA4D6;
-  --semantic-info-bg: #16222E;
-  --semantic-info-border: #283E54;
+  --semantic-info: #6CA6E8;
+  --semantic-info-bg: #152233;
+  --semantic-info-border: #263F5E;
 
-  /* --- Semantic: Neutral / Draft --- */
-  --semantic-neutral: #B4B2A8;
-  --semantic-neutral-bg: #242420;
-  --semantic-neutral-border: #383832;
+  --semantic-neutral: #A9B0BE;
+  --semantic-neutral-bg: #20232B;
+  --semantic-neutral-border: #323744;
 
-  /* --- Elevation --- */
-  --shadow-popover: 0 6px 20px -2px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.35);
-  --shadow-modal: 0 18px 40px -6px rgba(0, 0, 0, 0.65), 0 2px 8px rgba(0, 0, 0, 0.4);
+  --shadow-popover: 0 6px 22px -2px rgba(0, 0, 0, 0.50), 0 1px 3px rgba(0, 0, 0, 0.35);
+  --shadow-modal: 0 18px 42px -6px rgba(0, 0, 0, 0.68), 0 2px 8px rgba(0, 0, 0, 0.4);
 
-  /* --- Chart Palette --- */
-  --chart-1: #329A8F;
-  --chart-2: #6EA4D6;
-  --chart-3: #DFA24B;
-  --chart-4: #79C168;
-  --chart-5: #828076;
-  --chart-grid: #282823;
+  --chart-1: #F3F4F6;
+  --chart-2: #329A8F;
+  --chart-3: #6CA6E8;
+  --chart-4: #5AC47D;
+  --chart-5: #767E8E;
+  --chart-grid: #23262E;
 }
