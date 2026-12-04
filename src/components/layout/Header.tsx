@@ -85,12 +85,17 @@ export default function Header({ onOpenSearch }: { onOpenSearch?: () => void }) 
   };
 
   useEffect(() => {
-    fetch("/api/saas/auth", { cache: "no-store" })
-      .then(r => r.json())
-      .then(data => {
-        if (data?.authenticated) setTenantAuthInfo(data);
-      })
-      .catch(() => {});
+    const syncAuth = () => {
+      fetch("/api/saas/auth", { cache: "no-store" })
+        .then(r => (r.ok ? r.json() : null))
+        .then(data => {
+          if (data?.authenticated) setTenantAuthInfo(data);
+        })
+        .catch(() => {});
+    };
+    syncAuth();
+    window.addEventListener("sanad_company_switched", syncAuth);
+    return () => window.removeEventListener("sanad_company_switched", syncAuth);
   }, []);
 
   const handleSwitchCompany = async (companyId: string) => {
