@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useERP } from "@/context/erp-context";
 import {
-  Search, Bell, Globe, Sun, Moon, Building2, Check,
+  Search, Bell, Globe, Sun, Moon, Building2, Check, Database,
   ChevronDown, AlertTriangle, Info, CheckCircle2, ShieldAlert, Layers, LogIn, LogOut, KeyRound, X
 } from "lucide-react";
 
@@ -137,7 +137,7 @@ export default function Header({ onOpenSearch }: { onOpenSearch?: () => void }) 
           >
             <Layers className="w-4 h-4 text-indigo-400" />
             <span className="max-w-[170px] truncate">
-              {tenantAuthInfo?.activeCompany?.companyName || organization?.nameAr || "شركة سند القائمة"}
+              {organization?.nameAr || tenantAuthInfo?.activeCompany?.companyName || "شركة سند القائمة"}
             </span>
             <ChevronDown className="w-3.5 h-3.5 text-indigo-400" />
           </button>
@@ -257,50 +257,73 @@ export default function Header({ onOpenSearch }: { onOpenSearch?: () => void }) 
 
       {/* Right Controls */}
       <div className="flex items-center gap-2">
-        {/* Super Admin Portal Quick Access */}
-        {isSuperAdmin && (
-          <Link
-            href="/super-admin"
-            className="hidden md:flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-amber-500/20 to-orange-500/20 hover:from-amber-500/30 hover:to-orange-500/30 border border-amber-500/40 text-amber-300 rounded-xl text-xs font-bold transition-all"
-          >
-            <ShieldAlert className="w-3.5 h-3.5 text-amber-400" />
-            <span>{isAr ? "إدارة المنصة (SaaS)" : "SaaS Admin"}</span>
-          </Link>
-        )}
-
-        {/* Database Connection Status Badge */}
-        <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-950/80 border border-slate-800 rounded-xl text-[11px]">
-          <span className={"w-2 h-2 rounded-full " + (isDbConnected ? "bg-emerald-400" : isLoadingData ? "bg-amber-400 animate-pulse" : "bg-slate-500")} />
-          <span className={isDbConnected ? "text-emerald-400 font-bold" : "text-slate-400"}>
-            {isLoadingData ? (isAr ? "مزامنة..." : "Syncing...") : isDbConnected ? (isAr ? "قاعدة البيانات متصلة" : "Cloud DB Live") : (isAr ? "غير متصل" : "Offline")}
-          </span>
+        {/* Database Connection Status Icon (Icon-only with tooltip) */}
+        <div
+          title={
+            isLoadingData
+              ? isAr
+                ? "جاري مزامنة قاعدة البيانات..."
+                : "Syncing Database..."
+              : isDbConnected
+              ? isAr
+                ? "قاعدة البيانات متصلة"
+                : "Cloud DB Live"
+              : isAr
+              ? "قاعدة البيانات غير متصلة"
+              : "Offline"
+          }
+          className="relative p-2 bg-slate-950/80 border border-slate-800 rounded-lg flex items-center justify-center"
+        >
+          <Database
+            className={
+              "w-4 h-4 " +
+              (isDbConnected
+                ? "text-emerald-400"
+                : isLoadingData
+                ? "text-amber-400 animate-pulse"
+                : "text-slate-500")
+            }
+          />
+          <span
+            className={
+              "w-2 h-2 rounded-full absolute top-1 right-1 " +
+              (isDbConnected
+                ? "bg-emerald-400"
+                : isLoadingData
+                ? "bg-amber-400 animate-pulse"
+                : "bg-slate-500")
+            }
+          />
         </div>
 
         {/* Language Switch */}
         <button
           onClick={() => setLocale(locale === "ar" ? "en" : "ar")}
-          className="flex items-center gap-1.5 px-2.5 py-1.5 text-slate-300 hover:bg-slate-800 rounded-lg text-xs font-semibold border border-slate-700/50 transition-colors"
+          className="flex items-center gap-1.5 px-2.5 py-1.5 text-slate-300 hover:bg-slate-800 rounded-lg text-xs font-semibold border border-slate-700/50 transition-colors cursor-pointer"
         >
           <Globe className="w-4 h-4 text-emerald-400" />
           <span>{locale === "ar" ? "English" : "العربية"}</span>
         </button>
 
-        {/* Theme Toggle - Report 18 Item 2 */}
+        {/* Theme Toggle Icon (Icon-only with tooltip) */}
         <button
           onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-          title={theme === "dark" ? (isAr ? "تفعيل الوضع النهاري" : "Switch to Light Mode") : (isAr ? "تفعيل الوضع الليلي" : "Switch to Dark Mode")}
-          className="flex items-center gap-1.5 px-2.5 py-1.5 text-slate-300 hover:bg-slate-800 rounded-lg text-xs font-semibold border border-slate-700/50 transition-colors cursor-pointer"
+          title={
+            theme === "dark"
+              ? isAr
+                ? "تفعيل الوضع النهاري"
+                : "Switch to Light Mode"
+              : isAr
+              ? "تفعيل الوضع الليلي"
+              : "Switch to Dark Mode"
+          }
+          aria-label={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
+          className="p-2 text-slate-300 hover:bg-slate-800 rounded-lg border border-slate-700/50 transition-colors cursor-pointer flex items-center justify-center"
         >
           {theme === "dark" ? (
-            <>
-              <Sun className="w-4 h-4 text-amber-400" />
-              <span className="hidden md:inline">{isAr ? "الوضع النهاري" : "Light"}</span>
-            </>
+            <Sun className="w-4 h-4 text-amber-400" />
           ) : (
-            <>
-              <Moon className="w-4 h-4 text-indigo-600" />
-              <span className="hidden md:inline">{isAr ? "الوضع الليلي" : "Dark"}</span>
-            </>
+            <Moon className="w-4 h-4 text-indigo-600" />
           )}
         </button>
 
