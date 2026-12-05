@@ -6,7 +6,7 @@ import { MotionConfig } from "framer-motion";
 import BrandLogo from "@/components/layout/BrandLogo";
 import { useERP } from "@/context/erp-context";
 import { cn, formatNumber } from "@/lib/utils";
-import { MOTION, useInViewOnce, usePrefersReducedMotion } from "@/lib/motion";
+import { MOTION, usePrefersReducedMotion } from "@/lib/motion";
 import {
   DEFAULT_TRIAL_DAYS,
   OFFICIAL_SUBSCRIPTION_PLANS,
@@ -17,56 +17,13 @@ import { Badge } from "@/components/ui/primitives/Badge";
 import { BdiCode } from "@/components/ui/primitives/Numeric";
 import { CountUp } from "@/components/marketing/motion/CountUp";
 import { Reveal } from "@/components/marketing/motion/Reveal";
-import { AnimatedIcon, AnimatedIconName } from "@/components/marketing/motion/AnimatedIcon";
 import { HeroInteractiveMockup } from "@/components/marketing/HeroInteractiveMockup";
+import { ExcelToLedgerSection } from "@/components/marketing/ExcelToLedgerSection";
 import { InteractiveJournalDemo } from "@/components/marketing/InteractiveJournalDemo";
-import { AccountingFlowSection } from "@/components/marketing/AccountingFlowSection";
+import { ProductTourSection } from "@/components/marketing/ProductTourSection";
+import { ModulesBentoSection } from "@/components/marketing/ModulesBentoSection";
 import { ArrowLeft, Check, CaretDown, Sun, Moon } from "@phosphor-icons/react";
 import "@/styles/welcome-motion.css";
-
-interface ModuleItem {
-  icon: AnimatedIconName;
-  title: string;
-  desc: string;
-}
-
-const MODULES: ModuleItem[] = [
-  {
-    icon: "ledger",
-    title: "الحسابات العامة والأستاذ العام",
-    desc: "دليل حسابات هرمي، قيود يومية متزنة تلقائياً، دفتر أستاذ، ميزان مراجعة، قائمة دخل، وميزانية عمومية.",
-  },
-  {
-    icon: "sales",
-    title: "المبيعات والفواتير ونقطة البيع",
-    desc: "إصدار فواتير ضريبية، عروض أسعار، مرتجعات، وشاشة كاشير سريعة مرتبطة مباشرة بالمخزون والعملاء.",
-  },
-  {
-    icon: "inventory",
-    title: "المخزون والأصناف والتقييم",
-    desc: "تتبع كميات وتكلفة كل صنف بدقة، تنبيهات حد الطلب، وكارت الصنف التفصيلي (Kardex).",
-  },
-  {
-    icon: "warehouses",
-    title: "المستودعات والتحويلات المخزنية",
-    desc: "إدارة متعددة الفروع والمستودعات مع تحويلات مخزنية موثقة وجرد فعلي مطابق للأستاذ العام.",
-  },
-  {
-    icon: "cheques",
-    title: "الخزينة والشيكات والبنوك",
-    desc: "سندات قبض وصرف نقدي، ومتابعة دورة حياة أوراق القبض والدفع من الاستلام حتى التحصيل أو التظهير.",
-  },
-  {
-    icon: "reports",
-    title: "التقارير التحليلية ومراكز التكلفة",
-    desc: "قوائم مالية فورية وتقارير ربحية ومراكز تكلفة وإهلاك الأصول الثابتة وتصدير فوري لـ CSV.",
-  },
-  {
-    icon: "taxes",
-    title: "الفوترة الضريبية ورمز QR",
-    desc: "حساب ضريبة القيمة المضافة آلياً، إقرار ضريبي جاهز، ورمز QR متوافق مع متطلبات الفوترة الإلكترونية.",
-  },
-];
 
 const FAQS = [
   {
@@ -88,36 +45,6 @@ const FAQS = [
 ];
 
 const HEADLINE_WORDS = ["نظام", "مخالصة", "للمحاسبة", "وإدارة", "المخزون"];
-
-function ModuleCard({ mod, index }: { mod: ModuleItem; index: number }) {
-  const { ref, inView } = useInViewOnce<HTMLDivElement>(0.2);
-  const [hoverPlayKey, setHoverPlayKey] = useState(0);
-  const [hovered, setHovered] = useState(false);
-
-  return (
-    <Reveal delayMs={index * MOTION.stagger.children}>
-      <div
-        ref={ref}
-        onMouseEnter={() => {
-          setHovered(true);
-          setHoverPlayKey((k) => k + 1);
-        }}
-        onMouseLeave={() => setHovered(false)}
-        className="mk-module-card h-full p-5 bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] space-y-2.5"
-      >
-        <AnimatedIcon
-          name={mod.icon}
-          active={inView || hovered}
-          playKey={hoverPlayKey}
-          size={22}
-          className="text-[var(--brand)]"
-        />
-        <h3 className="text-[15px] font-semibold text-[var(--text-primary)]">{mod.title}</h3>
-        <p className="text-[13px] text-[var(--text-secondary)] leading-relaxed">{mod.desc}</p>
-      </div>
-    </Reveal>
-  );
-}
 
 export default function MokhalasaWebsitePage() {
   const { theme, setTheme } = useERP();
@@ -335,35 +262,24 @@ export default function MokhalasaWebsitePage() {
       </section>
 
       {/* ================================================================= */}
-      {/* INTERACTIVE LIVE JOURNAL DEMO ("جرّب القيد بنفسك" — --bg-surface) */}
+      {/* SECTION 2: "من Excel للنظام" — BEFORE / AFTER (--bg-surface)      */}
+      {/* ================================================================= */}
+      <ExcelToLedgerSection />
+
+      {/* ================================================================= */}
+      {/* SECTION 3: INTERACTIVE LIVE JOURNAL DEMO (--bg-app)               */}
       {/* ================================================================= */}
       <InteractiveJournalDemo />
 
       {/* ================================================================= */}
-      {/* MODULES GRID WITH ANIMATED INLINE SVG ICONS                       */}
+      {/* SECTION 4: STICKY SCROLLYTELLING PRODUCT TOUR (--bg-surface)      */}
       {/* ================================================================= */}
-      <section id="modules" className="py-16 max-w-6xl mx-auto px-5">
-        <Reveal className="max-w-2xl space-y-2 mb-10">
-          <h2 className="text-[22px] font-bold text-[var(--text-primary)]">
-            وحدات محاسبية ومخزنية مترابطة في نظام واحد
-          </h2>
-          <p className="text-[14px] text-[var(--text-secondary)]">
-            كل فاتورة أو حركة مخزن تُنشئ قيدها المحاسبي تلقائياً وتحدّث أرصدة العملاء والموردين
-            والمستودعات لحظياً.
-          </p>
-        </Reveal>
-
-        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {MODULES.map((mod, idx) => (
-            <ModuleCard key={mod.icon} mod={mod} index={idx} />
-          ))}
-        </div>
-      </section>
+      <ProductTourSection />
 
       {/* ================================================================= */}
-      {/* MOTION-DRIVEN ACCOUNTING FLOW SECTION (RTL HORIZONTAL / VERTICAL) */}
+      {/* SECTION 5: MODULES ASYMMETRIC BENTO GRID (--bg-app)               */}
       {/* ================================================================= */}
-      <AccountingFlowSection />
+      <ModulesBentoSection />
 
       {/* ================================================================= */}
       {/* PRICING SECTION WITH ANIMATED COUNTING PRICES & SAVINGS BADGE     */}

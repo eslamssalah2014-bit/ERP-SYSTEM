@@ -210,7 +210,7 @@ export function InteractiveJournalDemo() {
   return (
     <section
       id="interactive-demo"
-      className="py-24 lg:py-32 bg-[var(--bg-surface)] border-b border-[var(--border)]"
+      className="py-24 lg:py-36 bg-[var(--bg-app)] border-b border-[var(--border)]"
     >
       <div className="max-w-6xl mx-auto px-5 space-y-10">
         {/* Section Eyebrow + Heading (36-44px rhythm) */}
@@ -234,7 +234,7 @@ export function InteractiveJournalDemo() {
 
         {/* Interactive Workspace Box */}
         <Reveal delayMs={80}>
-          <div className="bg-[var(--bg-app)] border border-[var(--border)] rounded-[var(--radius-lg)] p-4 sm:p-6 space-y-5">
+          <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-lg)] p-4 sm:p-6 space-y-5">
             {/* Controls Bar */}
             <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-end">
               {/* Operation Picker */}
