@@ -27,13 +27,17 @@ export const MOTION = {
   easing: {
     enter: "cubic-bezier(0.22, 1, 0.36, 1)",
     state: "cubic-bezier(0.4, 0, 0.2, 1)",
+    enterTuple: [0.22, 1, 0.36, 1] as const,
+    stateTuple: [0.4, 0, 0.2, 1] as const,
   },
   stagger: {
     headlineWord: 80,
     children: 70,
+    demoRow: 60,
     bars: 70,
     flowNode: 340,
   },
+  heroTabsRotateMs: 5000,
   viewport: {
     threshold: 0.2,
     rootMargin: "0px 0px -40px 0px",

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { MotionConfig } from "framer-motion";
 import BrandLogo from "@/components/layout/BrandLogo";
 import { useERP } from "@/context/erp-context";
 import { cn, formatNumber } from "@/lib/utils";
@@ -17,7 +18,8 @@ import { BdiCode } from "@/components/ui/primitives/Numeric";
 import { CountUp } from "@/components/marketing/motion/CountUp";
 import { Reveal } from "@/components/marketing/motion/Reveal";
 import { AnimatedIcon, AnimatedIconName } from "@/components/marketing/motion/AnimatedIcon";
-import { HeroDashboardCard } from "@/components/marketing/HeroDashboardCard";
+import { HeroInteractiveMockup } from "@/components/marketing/HeroInteractiveMockup";
+import { InteractiveJournalDemo } from "@/components/marketing/InteractiveJournalDemo";
 import { AccountingFlowSection } from "@/components/marketing/AccountingFlowSection";
 import { ArrowLeft, Check, CaretDown, Sun, Moon } from "@phosphor-icons/react";
 import "@/styles/welcome-motion.css";
@@ -137,7 +139,8 @@ export default function MokhalasaWebsitePage() {
   const isDark = theme === "dark";
 
   return (
-    <div dir="rtl" className="min-h-screen bg-[var(--bg-app)] text-[var(--text-primary)]">
+    <MotionConfig reducedMotion="user">
+      <div dir="rtl" className="min-h-screen bg-[var(--bg-app)] text-[var(--text-primary)]">
       {/* ================================================================= */}
       {/* STICKY NAVBAR (64px -> 56px on scroll > 8px, NO blur)             */}
       {/* ================================================================= */}
@@ -148,6 +151,9 @@ export default function MokhalasaWebsitePage() {
               <BrandLogo size="md" />
             </Link>
             <nav className="hidden md:flex items-center gap-6 text-[13px] font-medium text-[var(--text-secondary)]">
+              <a href="#interactive-demo" className="mk-nav-link hover:text-[var(--text-primary)] transition-colors">
+                جرّب بنفسك
+              </a>
               <a href="#modules" className="mk-nav-link hover:text-[var(--text-primary)] transition-colors">
                 المنظومات
               </a>
@@ -215,19 +221,19 @@ export default function MokhalasaWebsitePage() {
       </header>
 
       {/* ================================================================= */}
-      {/* HERO SECTION WITH FAINT LEDGER-PAPER GRID + ORCHESTRATED REVEAL   */}
+      {/* HERO SECTION WITH FAINT LEDGER-PAPER GRID + 4-TAB TILTED MOCKUP   */}
       {/* ================================================================= */}
-      <section className="relative overflow-hidden py-14 sm:py-20 border-b border-[var(--border)]">
+      <section className="relative overflow-hidden py-16 sm:py-24 lg:py-28 border-b border-[var(--border)] bg-[var(--bg-app)]">
         {/* Faint Ledger-Paper Grid (1px --border at ~42% opacity, masked at edges) */}
         <div
           aria-hidden="true"
           className="mk-ledger-grid pointer-events-none absolute -inset-12 z-0"
         />
 
-        <div className="relative z-10 max-w-6xl mx-auto px-5 grid lg:grid-cols-12 gap-10 items-center">
-          <div className="lg:col-span-6 space-y-5">
+        <div className="relative z-10 max-w-6xl mx-auto px-5 grid lg:grid-cols-12 gap-10 lg:gap-8 items-center">
+          <div className="lg:col-span-5 space-y-5">
             {/* Sequential Word-by-Word Headline + Teal RTL Underline under "مخالصة" */}
-            <h1 className="text-[30px] sm:text-[40px] font-bold leading-[1.24] tracking-tight text-[var(--text-primary)] flex flex-wrap gap-x-2.5 gap-y-1">
+            <h1 className="text-[32px] sm:text-[42px] font-bold leading-[1.2] tracking-tight text-[var(--text-primary)] flex flex-wrap gap-x-2.5 gap-y-1">
               {HEADLINE_WORDS.map((word, idx) => {
                 const isBrandWord = word === "مخالصة";
                 return (
@@ -321,12 +327,17 @@ export default function MokhalasaWebsitePage() {
             </div>
           </div>
 
-          {/* Live Hero Dashboard Card */}
-          <div className="lg:col-span-6">
-            <HeroDashboardCard />
+          {/* Larger Perspective-Tilted 4-Tab Interactive Product Mockup */}
+          <div className="lg:col-span-7">
+            <HeroInteractiveMockup />
           </div>
         </div>
       </section>
+
+      {/* ================================================================= */}
+      {/* INTERACTIVE LIVE JOURNAL DEMO ("جرّب القيد بنفسك" — --bg-surface) */}
+      {/* ================================================================= */}
+      <InteractiveJournalDemo />
 
       {/* ================================================================= */}
       {/* MODULES GRID WITH ANIMATED INLINE SVG ICONS                       */}
@@ -588,6 +599,7 @@ export default function MokhalasaWebsitePage() {
           </div>
         </div>
       </footer>
-    </div>
+      </div>
+    </MotionConfig>
   );
 }
