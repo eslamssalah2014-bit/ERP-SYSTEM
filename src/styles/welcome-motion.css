@@ -1,0 +1,334 @@
+/* =============================================================================
+   MOKHALASA /welcome MOTION STYLES (STRICTLY SCOPED TO MARKETING LANDING PAGE)
+   - Only animates transform, opacity, stroke-dashoffset, and grid-template-rows.
+   - Zero gradients, zero glows, zero blur, zero bounce.
+   - Respects prefers-reduced-motion: reduce globally.
+   ============================================================================= */
+
+/* 1. Faint Masked Ledger-Paper Grid Background (1px --border at ~40% opacity) */
+.mk-ledger-grid {
+  background-image:
+    linear-gradient(to left, color-mix(in srgb, var(--border) 42%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--border) 42%, transparent) 1px, transparent 1px);
+  background-size: 36px 36px;
+  mask-image: radial-gradient(ellipse 72% 68% at 50% 42%, #000 35%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 72% 68% at 50% 42%, #000 35%, transparent 100%);
+  animation: mk-ledger-drift 72s linear infinite;
+  will-change: transform;
+}
+
+@keyframes mk-ledger-drift {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-36px, 36px, 0);
+  }
+}
+
+/* 2. Hero Brand Underline Draw (Right -> Left in RTL) */
+.mk-brand-underline {
+  transform-origin: right center;
+  transform: scaleX(0);
+  animation: mk-underline-draw 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes mk-underline-draw {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* 3. Hero Word / Element Enter */
+.mk-enter-up {
+  opacity: 0;
+  transform: translate3d(0, 12px, 0);
+  animation: mk-fade-up 480ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes mk-fade-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* 4. Sole Subtle Pulse Ring on "متزن محاسبياً" Status Dot (2.5s, low opacity) */
+.mk-balanced-pulse {
+  position: relative;
+}
+
+.mk-balanced-pulse::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 9999px;
+  border: 1.5px solid var(--positive);
+  opacity: 0;
+  animation: mk-dot-ring 2.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes mk-dot-ring {
+  0% {
+    transform: scale(0.75);
+    opacity: 0.45;
+  }
+  70% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+}
+
+/* 5. Navbar Scroll State (85% --bg-surface, NO blur, smooth 200ms height shrink) */
+.mk-navbar {
+  height: 64px;
+  background-color: var(--bg-app);
+  border-bottom: 1px solid transparent;
+  transition:
+    height 200ms cubic-bezier(0.4, 0, 0.2, 1),
+    background-color 200ms cubic-bezier(0.4, 0, 0.2, 1),
+    border-color 200ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.mk-navbar-scrolled {
+  height: 56px;
+  background-color: color-mix(in srgb, var(--bg-surface) 88%, transparent);
+  border-bottom-color: var(--border);
+}
+
+/* 6. Nav Link Center-Out Underline */
+.mk-nav-link {
+  position: relative;
+  padding-bottom: 2px;
+}
+
+.mk-nav-link::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -2px;
+  height: 1.5px;
+  background-color: var(--brand);
+  transform: scaleX(0);
+  transform-origin: center;
+  transition: transform 180ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.mk-nav-link:hover::after,
+.mk-nav-link:focus-visible::after {
+  transform: scaleX(1);
+}
+
+/* 7. Primary Button Micro-Interactions (Arrow Nudge Left in RTL + Press Scale 0.98) */
+.mk-cta-btn {
+  transition:
+    background-color 160ms cubic-bezier(0.4, 0, 0.2, 1),
+    border-color 160ms cubic-bezier(0.4, 0, 0.2, 1),
+    transform 150ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.mk-cta-btn:active {
+  transform: scale(0.98);
+}
+
+.mk-cta-btn .mk-cta-arrow {
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mk-cta-btn:hover .mk-cta-arrow {
+  transform: translateX(-3px);
+}
+
+/* 8. Module Card Hover (Border -> --border-strong, -2px lift, ZERO shadow glow) */
+.mk-module-card {
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.mk-module-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--border-strong);
+}
+
+/* 9. Animated Inline SVG Icons (300-480ms, <=3px / <=8deg, single color) */
+.mk-icon-sales-body {
+  transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.mk-icon-active .mk-icon-sales-body {
+  animation: mk-cart-nudge 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.mk-icon-active .mk-icon-sales-wheel {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mk-wheel-turn 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes mk-cart-nudge {
+  0%, 100% { transform: translateX(0); }
+  45% { transform: translateX(-2.5px); }
+}
+@keyframes mk-wheel-turn {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-8deg); }
+}
+
+.mk-icon-active .mk-icon-box-lid {
+  animation: mk-lid-open 440ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes mk-lid-open {
+  0%, 100% { transform: translateY(0); }
+  45% { transform: translateY(-2.5px); }
+}
+
+.mk-icon-active .mk-icon-ledger-line {
+  stroke-dasharray: 12;
+  stroke-dashoffset: 12;
+  animation: mk-stroke-write 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.mk-icon-active .mk-icon-ledger-line-2 {
+  animation-delay: 80ms;
+}
+@keyframes mk-stroke-write {
+  to { stroke-dashoffset: 0; }
+}
+
+.mk-icon-active .mk-icon-cheque-slip {
+  animation: mk-cheque-slide 460ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes mk-cheque-slide {
+  0%, 100% { transform: translateY(0); }
+  45% { transform: translateY(-3px); }
+}
+
+.mk-icon-active .mk-icon-transfer-arrow {
+  animation: mk-transfer-move 440ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes mk-transfer-move {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(-3px); }
+}
+
+.mk-icon-active .mk-icon-bar {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: mk-bar-grow 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.mk-icon-active .mk-icon-bar-2 { animation-delay: 65ms; }
+.mk-icon-active .mk-icon-bar-3 { animation-delay: 130ms; }
+@keyframes mk-bar-grow {
+  from { transform: scaleY(0.15); }
+  to { transform: scaleY(1); }
+}
+
+.mk-icon-scan-line {
+  opacity: 0;
+}
+.mk-icon-active .mk-icon-scan-line {
+  animation: mk-qr-scan 460ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes mk-qr-scan {
+  0% { transform: translateY(-6px); opacity: 0; }
+  20% { opacity: 1; }
+  80% { opacity: 1; }
+  100% { transform: translateY(6px); opacity: 0; }
+}
+
+/* 10. Live Entry Ticker & Checkmark Draw */
+.mk-ticker-enter {
+  animation: mk-ticker-in 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes mk-ticker-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.mk-check-draw {
+  stroke-dasharray: 18;
+  stroke-dashoffset: 18;
+  animation: mk-stroke-write 320ms cubic-bezier(0.22, 1, 0.36, 1) 80ms forwards;
+}
+
+/* 11. Smooth FAQ Accordion (Grid Row Transition) */
+.mk-accordion-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 200ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.mk-accordion-body[data-open="true"] {
+  grid-template-rows: 1fr;
+}
+
+.mk-accordion-inner {
+  overflow: hidden;
+}
+
+/* 12. Savings Badge Slide-In */
+.mk-badge-slide {
+  animation: mk-badge-in 200ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes mk-badge-in {
+  from {
+    opacity: 0;
+    transform: translateX(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* 13. Reduced Motion: Instant Final State Everywhere */
+@media (prefers-reduced-motion: reduce) {
+  .mk-ledger-grid,
+  .mk-brand-underline,
+  .mk-enter-up,
+  .mk-balanced-pulse::after,
+  .mk-icon-active *,
+  .mk-ticker-enter,
+  .mk-check-draw,
+  .mk-badge-slide {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .mk-brand-underline {
+    transform: scaleX(1) !important;
+  }
+
+  .mk-enter-up {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .mk-check-draw {
+    stroke-dashoffset: 0 !important;
+  }
+
+  .mk-navbar,
+  .mk-accordion-body,
+  .mk-module-card,
+  .mk-cta-btn,
+  .mk-cta-btn .mk-cta-arrow,
+  .mk-nav-link::after {
+    transition: none !important;
+  }
+}
