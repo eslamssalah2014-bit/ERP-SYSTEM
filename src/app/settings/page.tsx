@@ -6,9 +6,24 @@ import { Currency, CustomerCategory, ProductCategory, CostCenter, CostCenterType
 import Modal from "@/components/ui/Modal";
 import TableSkeleton from "@/components/ui/TableSkeleton";
 import {
-  Settings, Building2, Globe, Shield, Save, Check, Users, Plus,
-  Edit, Trash2, Tag, Layers, Package, Loader2, AlertCircle, TrendingDown, Calculator
-} from "lucide-react";
+  GearSix as Settings,
+  Buildings as Building2,
+  Globe,
+  Shield,
+  FloppyDisk as Save,
+  Check,
+  Users,
+  Plus,
+  PencilSimple as Edit,
+  Trash as Trash2,
+  Tag,
+  Stack as Layers,
+  Package,
+  CircleNotch as Loader2,
+  WarningCircle as AlertCircle,
+  TrendDown as TrendingDown,
+  Calculator,
+} from "@phosphor-icons/react";
 import UserManagementSection from "@/components/settings/UserManagementSection";
 
 export default function SettingsPage() {

@@ -7,6 +7,7 @@ import { useERP } from "@/context/erp-context";
 import BrandLogo from "@/components/layout/BrandLogo";
 import { Button } from "@/components/ui/primitives/Button";
 import { Input, FieldLabel } from "@/components/ui/primitives/Input";
+import { SlantedDash } from "@/components/ui/primitives/BrandMotifs";
 import { WarningCircle, ArrowLeft, Sun, Moon } from "@phosphor-icons/react";
 
 const PLATFORM_STAFF_ROLES = new Set([
@@ -95,13 +96,16 @@ function CentralLoginContent() {
       </div>
 
       <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-lg)] p-6 space-y-5">
-        <div className="space-y-1">
-          <h1 className="text-[18px] font-semibold text-[var(--text-primary)]">
+        <div className="space-y-1.5">
+          <h1 className="text-[20px] font-semibold text-[var(--text-primary)]">
             تسجيل الدخول
           </h1>
-          <p className="text-[13px] text-[var(--text-secondary)]">
-            أدخل البريد الإلكتروني وكلمة المرور للوصول إلى حساب شركتك
-          </p>
+          <div className="flex items-center gap-2">
+            <SlantedDash width={24} />
+            <p className="text-[13px] text-[var(--text-secondary)]">
+              أدخل البريد الإلكتروني وكلمة المرور للوصول إلى حساب شركتك
+            </p>
+          </div>
         </div>
 
         {error && (

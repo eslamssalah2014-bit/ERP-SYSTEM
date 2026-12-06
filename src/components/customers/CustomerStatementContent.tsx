@@ -8,9 +8,9 @@ import TableSkeleton from "@/components/ui/TableSkeleton";
 import {
   FileText,
   Printer,
-  Download,
+  DownloadSimple as Download,
   User,
-} from "lucide-react";
+} from "@phosphor-icons/react";
 
 export function CustomerStatementContent({ paramId }: { paramId?: string }) {
   const { customers, getCustomerStatement, organization, locale, isLoadingData } = useERP();
@@ -157,10 +157,10 @@ export function CustomerStatementContent({ paramId }: { paramId?: string }) {
       </div>
 
       {selectedCustomer && statement && (
-        <div className="bg-[var(--bg-surface)] print:bg-[var(--bg-surface)] border border-[var(--border)] print:border-none rounded-[var(--radius-md)] p-6 print:p-0 text-xs print:text-black space-y-6">
+        <div className="bg-[var(--bg-surface)] print:bg-[var(--bg-surface)] border border-[var(--border)] print:border-none rounded-[var(--radius-md)] p-6 print:p-0 text-xs print:text-[var(--text-primary)] space-y-6">
           <div className="flex justify-between items-start border-b border-[var(--border)] print:border-[var(--border-strong)] pb-6">
             <div>
-              <h2 className="text-xl font-bold text-[var(--text-primary)] print:text-black mb-1">{organization.nameAr}</h2>
+              <h2 className="text-xl font-bold text-[var(--text-primary)] print:text-[var(--text-primary)] mb-1">{organization.nameAr}</h2>
               <p className="text-[var(--text-secondary)] print:text-[var(--text-secondary)]">{organization.nameEn}</p>
               <div className="text-[11px] text-[var(--text-secondary)] print:text-[var(--text-secondary)] mt-2 space-y-0.5 font-mono">
                 <p>{isAr ? "الرقم الضريبي للمنشأة:" : "VAT ID:"} {organization.taxNumber}</p>
@@ -180,24 +180,24 @@ export function CustomerStatementContent({ paramId }: { paramId?: string }) {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-[var(--bg-subtle)] print:bg-[var(--bg-subtle)] p-4 rounded-[var(--radius-md)] border border-[var(--border)] print:border-[var(--border)]">
             <div>
               <span className="text-[var(--text-secondary)] print:text-[var(--text-secondary)] block text-[10px]">{isAr ? "اسم العميل" : "Customer"}</span>
-              <span className="text-sm font-bold text-[var(--text-primary)] print:text-black">{selectedCustomer.nameAr}</span>
+              <span className="text-sm font-bold text-[var(--text-primary)] print:text-[var(--text-primary)]">{selectedCustomer.nameAr}</span>
               <span className="text-[var(--text-secondary)] print:text-[var(--text-secondary)] block text-[10px] font-mono">{selectedCustomer.code}</span>
             </div>
             <div>
               <span className="text-[var(--text-secondary)] print:text-[var(--text-secondary)] block text-[10px]">{isAr ? "الرقم الضريبي للعميل" : "Tax No"}</span>
-              <span className="font-mono text-[var(--text-primary)] print:text-black font-bold">{selectedCustomer.taxNumber || "---"}</span>
+              <span className="font-mono text-[var(--text-primary)] print:text-[var(--text-primary)] font-bold">{selectedCustomer.taxNumber || "---"}</span>
               <span className="text-[var(--text-secondary)] print:text-[var(--text-secondary)] block text-[10px]">{selectedCustomer.mobile || "---"}</span>
             </div>
             <div>
               <span className="text-[var(--text-secondary)] print:text-[var(--text-secondary)] block text-[10px]">{isAr ? "العنوان والمدينة" : "Address"}</span>
-              <span className="text-[var(--text-primary)] print:text-black">{selectedCustomer.city} - {selectedCustomer.address || "---"}</span>
+              <span className="text-[var(--text-primary)] print:text-[var(--text-primary)]">{selectedCustomer.city} - {selectedCustomer.address || "---"}</span>
             </div>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="p-4 bg-[var(--bg-subtle)] print:bg-[var(--bg-subtle)] rounded-[var(--radius-md)] border border-[var(--border)] print:border-[var(--border)]">
               <span className="text-[var(--text-secondary)] print:text-[var(--text-secondary)] block text-[11px] mb-1">{isAr ? "رصيد أول المدة" : "Opening Balance"}</span>
-              <span className="text-base font-black font-mono text-[var(--text-primary)] print:text-black">
+              <span className="text-base font-black font-mono text-[var(--text-primary)] print:text-[var(--text-primary)]">
                 {formatCurrency(statement.openingBalance, organization.currency, locale)}
               </span>
             </div>
@@ -239,14 +239,14 @@ export function CustomerStatementContent({ paramId }: { paramId?: string }) {
                 {statement.transactions.map((tx, idx) => (
                   <tr key={tx.id} className="hover:bg-[var(--bg-subtle)] print:hover:bg-transparent">
                     <td className="p-3 text-[var(--text-secondary)] font-mono">{idx + 1}</td>
-                    <td className="p-3 font-sans text-[var(--text-primary)] print:text-black">{formatDate(tx.date, locale)}</td>
+                    <td className="p-3 font-sans text-[var(--text-primary)] print:text-[var(--text-primary)]">{formatDate(tx.date, locale)}</td>
                     <td className="p-3">
                       <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
                         tx.type === "invoice" ? "bg-[var(--negative-subtle)] text-[var(--negative)] print:text-[var(--negative)]" :
                         tx.type === "payment" ? "bg-[var(--positive-subtle)] text-[var(--positive)] print:text-[var(--positive)]" :
                         tx.type === "check_receipt" ? "bg-[var(--brand-subtle)] text-[var(--brand)] print:text-[var(--brand)]" :
                         tx.type === "return" ? "bg-[var(--warning-subtle)] text-[var(--warning)] print:text-[var(--warning)]" :
-                        "bg-[var(--bg-subtle)] text-[var(--text-primary)] print:text-black"
+                        "bg-[var(--bg-subtle)] text-[var(--text-primary)] print:text-[var(--text-primary)]"
                       }`}>
                         {tx.type === "invoice" ? (isAr ? "فاتورة مبيعات" : "Invoice") :
                          tx.type === "payment" ? (isAr ? "سند قبض نقدي" : "Cash Receipt") :
@@ -255,7 +255,7 @@ export function CustomerStatementContent({ paramId }: { paramId?: string }) {
                          (isAr ? "رصيد افتتاح" : "Opening")}
                       </span>
                     </td>
-                    <td className="p-3 font-mono font-bold text-[var(--text-primary)] print:text-black">{tx.referenceNumber}</td>
+                    <td className="p-3 font-mono font-bold text-[var(--text-primary)] print:text-[var(--text-primary)]">{tx.referenceNumber}</td>
                     <td className="p-3 text-[var(--text-secondary)] print:text-[var(--text-secondary)]">{tx.description}</td>
                     <td className="p-3 text-center font-mono font-bold text-[var(--negative)] print:text-[var(--negative)]">
                       {tx.debit > 0 ? formatCurrency(tx.debit, organization.currency, locale) : "-"}
@@ -263,7 +263,7 @@ export function CustomerStatementContent({ paramId }: { paramId?: string }) {
                     <td className="p-3 text-center font-mono font-bold text-[var(--positive)] print:text-[var(--positive)]">
                       {tx.credit > 0 ? formatCurrency(tx.credit, organization.currency, locale) : "-"}
                     </td>
-                    <td className="p-3 text-left font-mono font-black text-[var(--text-primary)] print:text-black">
+                    <td className="p-3 text-left font-mono font-black text-[var(--text-primary)] print:text-[var(--text-primary)]">
                       {formatCurrency(tx.balance, organization.currency, locale)}
                     </td>
                   </tr>
@@ -277,7 +277,7 @@ export function CustomerStatementContent({ paramId }: { paramId?: string }) {
                 )}
               </tbody>
               <tfoot>
-                <tr className="bg-[var(--bg-subtle)] font-black text-[var(--text-primary)] print:bg-[var(--bg-subtle)] print:text-black border-t-2 border-[var(--border-strong)] print:border-[var(--border-strong)]">
+                <tr className="bg-[var(--bg-subtle)] font-black text-[var(--text-primary)] print:bg-[var(--bg-subtle)] print:text-[var(--text-primary)] border-t-2 border-[var(--border-strong)] print:border-[var(--border-strong)]">
                   <td colSpan={5} className="p-3 text-right">{isAr ? "إجمالي الحركات والرصيد الختامي المستحق:" : "Totals & Closing Balance:"}</td>
                   <td className="p-3 text-center font-mono text-[var(--negative)] print:text-[var(--negative)]">{formatCurrency(statement.totalDebit, organization.currency, locale)}</td>
                   <td className="p-3 text-center font-mono text-[var(--positive)] print:text-[var(--positive)]">{formatCurrency(statement.totalCredit, organization.currency, locale)}</td>

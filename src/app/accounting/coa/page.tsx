@@ -8,10 +8,22 @@ import TableSkeleton from "@/components/ui/TableSkeleton";
 import { Account, AccountType } from "@/types/erp";
 import { buildHierarchicalAccountTree } from "@/lib/accounting-engine";
 import {
-  BookOpen, Plus, Search, Loader2, AlertCircle, Edit2, Trash2,
-  FolderTree, ChevronRight, ChevronDown, Layers, ShieldCheck,
-  CheckCircle2, ArrowRightLeft, Sparkles
-} from "lucide-react";
+  BookOpen,
+  Plus,
+  MagnifyingGlass as Search,
+  CircleNotch as Loader2,
+  WarningCircle as AlertCircle,
+  PencilSimple as Edit2,
+  Trash as Trash2,
+  TreeStructure as FolderTree,
+  CaretRight as ChevronRight,
+  CaretDown as ChevronDown,
+  Stack as Layers,
+  ShieldCheck,
+  CheckCircle as CheckCircle2,
+  ArrowsLeftRight as ArrowRightLeft,
+  Sparkle as Sparkles,
+} from "@phosphor-icons/react";
 
 export default function ChartOfAccountsPage() {
   const { accounts, addAccount, updateAccount, deleteAccount, organization, currentUser, locale, hasPermission, showToast, isLoadingData } = useERP();

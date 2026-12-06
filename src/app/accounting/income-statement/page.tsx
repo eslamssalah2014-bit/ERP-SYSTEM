@@ -7,7 +7,15 @@ import { formatCurrency } from "@/lib/utils";
 import { exportTableToExcel } from "@/lib/excel-export";
 import { ReportPrintHeader, ReportPrintFooter } from "@/components/ui/ReportPrintHeader";
 import TableSkeleton from "@/components/ui/TableSkeleton";
-import { TrendingUp, Printer, Package, ArrowDownRight, Layers, FileText, Download } from "lucide-react";
+import {
+  TrendUp as TrendingUp,
+  Printer,
+  Package,
+  ArrowDownRight,
+  Stack as Layers,
+  FileText,
+  DownloadSimple as Download,
+} from "@phosphor-icons/react";
 
 export default function IncomeStatementPage() {
   const { accounts, journalEntries, products, purchaseInvoices, stockMovements, organization, locale, isLoadingData } = useERP();
@@ -188,7 +196,7 @@ export default function IncomeStatementPage() {
                   <td className="p-3 text-left text-[var(--text-secondary)]">-</td>
                 </tr>
               ))}
-              <tr className="bg-slate-850 font-bold border-t border-[var(--border-strong)] text-[var(--positive)] font-mono">
+              <tr className="bg-[var(--bg-subtle)] font-bold border-t border-[var(--border-strong)] text-[var(--positive)] font-mono">
                 <td colSpan={3} className="p-3 font-sans text-right">{isAr ? "إجمالي الإيرادات والمبيعات:" : "Total Revenues:"}</td>
                 <td className="p-3 text-left">{formatCurrency(totalRevenue, organization.currency, locale)}</td>
               </tr>
@@ -207,7 +215,7 @@ export default function IncomeStatementPage() {
                   <td className="p-3 text-left text-[var(--text-secondary)]">-</td>
                 </tr>
               ))}
-              <tr className="bg-slate-850 font-bold border-t border-[var(--border-strong)] text-[var(--brand)] font-mono">
+              <tr className="bg-[var(--bg-subtle)] font-bold border-t border-[var(--border-strong)] text-[var(--brand)] font-mono">
                 <td colSpan={3} className="p-3 font-sans text-right">{isAr ? "إجمالي تكلفة البضاعة المباعة:" : "Total COGS:"}</td>
                 <td className="p-3 text-left">({formatCurrency(totalCOGS, organization.currency, locale)})</td>
               </tr>
@@ -232,7 +240,7 @@ export default function IncomeStatementPage() {
                   <td className="p-3 text-left text-[var(--text-secondary)]">-</td>
                 </tr>
               ))}
-              <tr className="bg-slate-850 font-bold border-t border-[var(--border-strong)] text-[var(--warning)] font-mono">
+              <tr className="bg-[var(--bg-subtle)] font-bold border-t border-[var(--border-strong)] text-[var(--warning)] font-mono">
                 <td colSpan={3} className="p-3 font-sans text-right">{isAr ? "إجمالي المصروفات التشغيلية:" : "Total Operating Expenses:"}</td>
                 <td className="p-3 text-left">({formatCurrency(totalExpenses, organization.currency, locale)})</td>
               </tr>

@@ -7,7 +7,16 @@ import { formatCurrency } from "@/lib/utils";
 import { exportTableToExcel } from "@/lib/excel-export";
 import { ReportPrintHeader, ReportPrintFooter } from "@/components/ui/ReportPrintHeader";
 import TableSkeleton from "@/components/ui/TableSkeleton";
-import { Scale, Printer, CheckCircle2, AlertTriangle, Building2, Layers, DollarSign, Download } from "lucide-react";
+import {
+  Scales as Scale,
+  Printer,
+  CheckCircle as CheckCircle2,
+  Warning as AlertTriangle,
+  Buildings as Building2,
+  Stack as Layers,
+  CurrencyDollar as DollarSign,
+  DownloadSimple as Download,
+} from "@phosphor-icons/react";
 
 export default function BalanceSheetPage() {
   const { accounts, journalEntries, organization, locale, isLoadingData } = useERP();
@@ -425,7 +434,7 @@ export default function BalanceSheetPage() {
                   {isAr ? "أولاً: الأصول والموجودات (Assets)" : "I. Assets"}
                 </td>
               </tr>
-              <tr className="bg-slate-850 font-bold text-[var(--positive)] font-sans">
+              <tr className="bg-[var(--bg-subtle)] font-bold text-[var(--positive)] font-sans">
                 <td colSpan={4} className="p-2.5 pr-6">
                   {isAr ? "1. الأصول المتداولة (Current Assets)" : "1. Current Assets"}
                 </td>
@@ -443,7 +452,7 @@ export default function BalanceSheetPage() {
                 <td className="p-2.5 text-left">{formatCurrency(totalCurrentAssets, organization.currency, locale)}</td>
               </tr>
 
-              <tr className="bg-slate-850 font-bold text-[var(--positive)] font-sans">
+              <tr className="bg-[var(--bg-subtle)] font-bold text-[var(--positive)] font-sans">
                 <td colSpan={4} className="p-2.5 pr-6">
                   {isAr ? "2. الأصول الثابتة وصافي القيمة الدفترية (Fixed Assets Net NBV)" : "2. Net Fixed Assets"}
                 </td>
@@ -470,7 +479,7 @@ export default function BalanceSheetPage() {
 
               {otherNonCurrentAssets.length > 0 && (
                 <>
-                  <tr className="bg-slate-850 font-bold text-[var(--positive)] font-sans">
+                  <tr className="bg-[var(--bg-subtle)] font-bold text-[var(--positive)] font-sans">
                     <td colSpan={4} className="p-2.5 pr-6">
                       {isAr ? "3. أصول غير متداولة أخرى" : "3. Other Non-Current Assets"}
                     </td>
@@ -497,7 +506,7 @@ export default function BalanceSheetPage() {
                   {isAr ? "ثانياً: الخصوم والالتزامات (Liabilities)" : "II. Liabilities"}
                 </td>
               </tr>
-              <tr className="bg-slate-850 font-bold text-[var(--brand)] font-sans">
+              <tr className="bg-[var(--bg-subtle)] font-bold text-[var(--brand)] font-sans">
                 <td colSpan={4} className="p-2.5 pr-6">
                   {isAr ? "1. الالتزامات المتداولة (قصيرة الأجل)" : "1. Current Liabilities"}
                 </td>
@@ -517,7 +526,7 @@ export default function BalanceSheetPage() {
 
               {nonCurrentLiabilities.length > 0 && (
                 <>
-                  <tr className="bg-slate-850 font-bold text-[var(--brand)] font-sans">
+                  <tr className="bg-[var(--bg-subtle)] font-bold text-[var(--brand)] font-sans">
                     <td colSpan={4} className="p-2.5 pr-6">
                       {isAr ? "2. الالتزامات طويلة الأجل (غير المتداولة)" : "2. Non-Current Liabilities"}
                     </td>
@@ -537,7 +546,7 @@ export default function BalanceSheetPage() {
                 </>
               )}
 
-              <tr className="bg-slate-850 font-bold text-[var(--brand)] border-t border-[var(--border-strong)]">
+              <tr className="bg-[var(--bg-subtle)] font-bold text-[var(--brand)] border-t border-[var(--border-strong)]">
                 <td colSpan={3} className="p-3 font-sans text-right">{isAr ? "إجمالي الخصوم والالتزامات:" : "Total Liabilities:"}</td>
                 <td className="p-3 text-left">{formatCurrency(totalLiabilities, organization.currency, locale)}</td>
               </tr>
@@ -562,7 +571,7 @@ export default function BalanceSheetPage() {
                 <td className="p-2.5 text-left">{formatCurrency(netIncome, organization.currency, locale)}</td>
                 <td className="p-2.5 text-left text-[var(--text-secondary)]">-</td>
               </tr>
-              <tr className="bg-slate-850 font-bold text-[var(--brand)] border-t border-[var(--border-strong)]">
+              <tr className="bg-[var(--bg-subtle)] font-bold text-[var(--brand)] border-t border-[var(--border-strong)]">
                 <td colSpan={3} className="p-3 font-sans text-right">{isAr ? "إجمالي حقوق الملكية:" : "Total Owner's Equity:"}</td>
                 <td className="p-3 text-left">{formatCurrency(totalEquity, organization.currency, locale)}</td>
               </tr>

@@ -8,11 +8,26 @@ import Modal from "@/components/ui/Modal";
 import VoucherPrintModal, { VoucherPrintData } from "@/components/ui/VoucherPrintModal";
 import TableSkeleton from "@/components/ui/TableSkeleton";
 import {
-  CheckSquare, Plus, ArrowDownLeft, Search, Filter,
-  Printer, Edit2, Trash2, CheckCircle2, Building2,
-  Calendar, FileText, User, Layers, Trash, Loader2, Eye, DollarSign,
-  AlertCircle
-} from "lucide-react";
+  CheckSquare,
+  Plus,
+  ArrowDownLeft,
+  MagnifyingGlass as Search,
+  Funnel as Filter,
+  Printer,
+  PencilSimple as Edit2,
+  Trash as Trash2,
+  CheckCircle as CheckCircle2,
+  Buildings as Building2,
+  CalendarBlank as Calendar,
+  FileText,
+  User,
+  Stack as Layers,
+  Trash,
+  CircleNotch as Loader2,
+  Eye,
+  CurrencyDollar as DollarSign,
+  WarningCircle as AlertCircle,
+} from "@phosphor-icons/react";
 import { CheckRecord, CheckStatus } from "@/types/erp";
 import SearchableSelect, { SearchableOption } from "@/components/ui/SearchableSelect";
 

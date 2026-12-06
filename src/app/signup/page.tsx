@@ -14,11 +14,11 @@ import { Button } from "@/components/ui/primitives/Button";
 import { Input, Select, FieldLabel } from "@/components/ui/primitives/Input";
 import { Badge } from "@/components/ui/primitives/Badge";
 import { BdiCode } from "@/components/ui/primitives/Numeric";
+import { SlantedDash, TwoDotsLoader } from "@/components/ui/primitives/BrandMotifs";
 import {
   WarningCircle,
   ArrowLeft,
   CheckCircle,
-  CircleNotch,
   Sun,
   Moon,
 } from "@phosphor-icons/react";
@@ -256,15 +256,18 @@ function SignupFormContent() {
 
         {/* Registration Form */}
         <div className="lg:col-span-7 bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-lg)] p-6 space-y-4">
-          <div className="space-y-1">
-            <h1 className="text-[18px] font-semibold text-[var(--text-primary)]">
+          <div className="space-y-1.5">
+            <h1 className="text-[20px] font-semibold text-[var(--text-primary)]">
               إنشاء حساب شركة جديدة
             </h1>
-            <p className="text-[13px] text-[var(--text-secondary)]">
-              {isFreePlan
-                ? "الباقة المجانية — يتم تجهيز قاعدة بيانات شركتك تلقائياً."
-                : `${selectedPlan.planNameAr} — تجربة مجانية ${DEFAULT_TRIAL_DAYS} يوماً بدون بطاقة دفع.`}
-            </p>
+            <div className="flex items-center gap-2">
+              <SlantedDash width={24} />
+              <p className="text-[13px] text-[var(--text-secondary)]">
+                {isFreePlan
+                  ? "الباقة المجانية — يتم تجهيز قاعدة بيانات شركتك تلقائياً."
+                  : `${selectedPlan.planNameAr} — تجربة مجانية ${DEFAULT_TRIAL_DAYS} يوماً بدون بطاقة دفع.`}
+              </p>
+            </div>
           </div>
 
           {error && (
@@ -309,9 +312,9 @@ function SignupFormContent() {
           )}
 
           {loading && (
-            <div className="p-3 rounded-[var(--radius-md)] bg-[var(--brand-subtle)] text-[12px] space-y-1.5">
+            <div className="p-3 rounded-[var(--radius-md)] bg-[var(--brand-subtle)] border border-[var(--brand-subtle-border)] text-[12px] space-y-1.5">
               <div className="flex items-center gap-2 font-semibold text-[var(--brand)]">
-                <CircleNotch size={15} weight="regular" className="animate-spin" />
+                <TwoDotsLoader size={5} />
                 <span>جاري تأسيس قاعدة بيانات شركتك وتجهيز الحساب...</span>
               </div>
               <div className="text-[var(--text-secondary)] ps-6 space-y-0.5">

@@ -56,23 +56,26 @@ html.light {
   --sidebar-collapsed:   64px;
   --topbar-height:       52px;
 
-  /* --- Temporary Marketing Surface Tokens (migrated in Step 6) --- */
-  --ink-bg:              #0E1A18;
-  --ink-surface:         #142421;
-  --ink-border:          #223B36;
-  --ink-text:            #EDEFEC;
-  --ink-text-muted:      #9FAEA9;
-  --ink-accent:          #3FA796;
-  --ink-accent-hover:    #4CB8A6;
-  --ink-accent-subtle:   #15352F;
-  --ink-accent-on:       #091412;
-  --ink-negative:        #E06C65;
-  --ink-negative-bg:     #2D1918;
-  --cta-band-bg:         #0F5C55;
-  --cta-band-surface:    #FFFFFF;
+  /* --- Deliberate Deep Navy Ink Surface (Security Band & Pro Card) --- */
+  --ink-bg:              #0B1530;
+  --ink-surface:         #111D3E;
+  --ink-border:          #223059;
+  --ink-text:            #F0F2F8;
+  --ink-text-muted:      #9FA8C4;
+  --ink-accent:          #8A5BFF;
+  --ink-accent-hover:    #9E76FF;
+  --ink-accent-subtle:   #1D1847;
+  --ink-accent-on:       #FFFFFF;
+  --ink-negative:        #F06E65;
+  --ink-negative-bg:     #32181B;
+
+  /* --- Full-Width Deep Navy CTA Band with Precise Violet Accent --- */
+  --cta-band-bg:         #0B1530;
+  --cta-band-surface:    #5B12F5;
+  --cta-band-surface-on: #FFFFFF;
   --cta-band-text:       #FFFFFF;
-  --cta-band-muted:      #D1E4E1;
-  --cta-band-border:     #2E7A73;
+  --cta-band-muted:      #B8C0D9;
+  --cta-band-border:     #2B3A67;
 }
 
 [data-theme="dark"],

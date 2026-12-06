@@ -6,9 +6,19 @@ import { formatCurrency, formatDate } from "@/lib/utils";
 import VoucherPrintModal, { VoucherPrintData } from "@/components/ui/VoucherPrintModal";
 import TableSkeleton from "@/components/ui/TableSkeleton";
 import {
-  FileSpreadsheet, Search, Filter, Printer, Edit2, Trash2,
-  ArrowDownLeft, ArrowUpRight, Wallet, Download, Eye, Layers
-} from "lucide-react";
+  FileXls as FileSpreadsheet,
+  MagnifyingGlass as Search,
+  Funnel as Filter,
+  Printer,
+  PencilSimple as Edit2,
+  Trash as Trash2,
+  ArrowDownLeft,
+  ArrowUpRight,
+  Wallet,
+  DownloadSimple as Download,
+  Eye,
+  Stack as Layers,
+} from "@phosphor-icons/react";
 import Link from "next/link";
 import { CashReceipt, CashPayment } from "@/types/erp";
 

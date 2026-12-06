@@ -162,7 +162,7 @@ export function FaqSection() {
 }
 
 /* ============================================================================
- * SECTION 9: FULL-WIDTH TEAL (#0F5C55) FINAL CTA BAND + ANIMATED LEDGER LINES
+ * SECTION 9: FULL-WIDTH DEEP NAVY FINAL CTA BAND + ANIMATED LEDGER LINES
  * ========================================================================== */
 const LEDGER_BG_LINES = [
   "M 0 48 L 1200 48",
@@ -221,7 +221,7 @@ export function FinalCtaBand() {
         <Reveal delayMs={100} className="flex flex-wrap items-center justify-center gap-3 pt-2">
           <Link
             href="/signup?plan=professional&trial=1"
-            className="mk-cta-btn h-11 px-6 rounded-[var(--radius-md)] bg-[var(--cta-band-surface)] text-[var(--cta-band-bg)] hover:opacity-95 font-semibold text-[14px] inline-flex items-center justify-center gap-2 transition-opacity"
+            className="mk-cta-btn h-11 px-6 rounded-[var(--radius-md)] bg-[var(--cta-band-surface)] text-[var(--cta-band-surface-on)] hover:bg-[var(--brand-hover)] font-semibold text-[14px] inline-flex items-center justify-center gap-2 transition-colors"
           >
             <span>إنشاء حساب شركة (تجربة 14 يوم)</span>
             <ArrowLeft size={16} weight="bold" className="mk-cta-arrow" />

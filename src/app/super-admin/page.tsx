@@ -4,27 +4,27 @@ import React, { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { useERP } from "@/context/erp-context";
 import {
-  ShieldAlert,
-  Building2,
+  ShieldWarning as ShieldAlert,
+  Buildings as Building2,
   Database,
   Users,
   GitBranch,
   HardDrive,
-  Activity,
+  Pulse as Activity,
   Plus,
-  CheckCircle2,
+  CheckCircle as CheckCircle2,
   PauseCircle,
   PlayCircle,
-  RefreshCw,
-  Layers,
+  ArrowsClockwise as RefreshCw,
+  Stack as Layers,
   Lock,
-  FileCode2,
+  FileCode as FileCode2,
   Archive,
-  Sparkles,
+  Sparkle as Sparkles,
   Eye,
-  ExternalLink,
-  AlertTriangle,
-} from "lucide-react";
+  ArrowSquareOut as ExternalLink,
+  Warning as AlertTriangle,
+} from "@phosphor-icons/react";
 
 type SuperAdminTab =
   | "dashboard"

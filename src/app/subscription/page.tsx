@@ -4,21 +4,21 @@ import React, { useEffect, useState, useCallback } from "react";
 import { useERP } from "@/context/erp-context";
 import { DEFAULT_TRIAL_DAYS } from "@/lib/saas/plans-catalog";
 import {
-  AlertTriangle,
-  Building2,
-  CheckCircle2,
+  Warning as AlertTriangle,
+  Buildings as Building2,
+  CheckCircle as CheckCircle2,
   Clock,
   CreditCard,
   FileText,
-  History,
-  Loader2,
-  RefreshCw,
+  ClockCounterClockwise as History,
+  CircleNotch as Loader2,
+  ArrowsClockwise as RefreshCw,
   ShieldCheck,
-  Sparkles,
+  Sparkle as Sparkles,
   Users,
   Warehouse,
-  Zap,
-} from "lucide-react";
+  Lightning as Zap,
+} from "@phosphor-icons/react";
 
 interface PlanItem {
   id: string;

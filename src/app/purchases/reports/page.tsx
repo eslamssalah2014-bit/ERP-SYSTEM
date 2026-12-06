@@ -7,10 +7,22 @@ import { formatCurrency, formatDate } from "@/lib/utils";
 import { exportTableToExcel } from "@/lib/excel-export";
 import { ReportPrintHeader } from "@/components/ui/ReportPrintHeader";
 import {
-  ShoppingBag, FileSpreadsheet, Printer, Download, Filter,
-  Calendar, Truck, Package, Layers, TrendingDown, DollarSign,
-  FileText, Search, ArrowRight, RotateCcw
-} from "lucide-react";
+  ShoppingBag,
+  FileXls as FileSpreadsheet,
+  Printer,
+  DownloadSimple as Download,
+  Funnel as Filter,
+  CalendarBlank as Calendar,
+  Truck,
+  Package,
+  Stack as Layers,
+  TrendDown as TrendingDown,
+  CurrencyDollar as DollarSign,
+  FileText,
+  MagnifyingGlass as Search,
+  ArrowRight,
+  ArrowCounterClockwise as RotateCcw,
+} from "@phosphor-icons/react";
 
 type ReportType = "monthly" | "supplier" | "product" | "group" | "period";
 

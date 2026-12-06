@@ -9,10 +9,26 @@ import ZatcaInvoiceModal from "@/components/ui/ZatcaInvoiceModal";
 import SearchableSelect, { SearchableOption } from "@/components/ui/SearchableSelect";
 import { SalesInvoice, SalesInvoiceItem } from "@/types/erp";
 import {
-  FileText, Plus, Search, Eye, Printer, Edit, Trash2,
-  CheckCircle2, AlertCircle, Clock, Loader2, DollarSign,
-  Tag, Calendar, User, Building, AlertTriangle, Send, Check
-} from "lucide-react";
+  FileText,
+  Plus,
+  MagnifyingGlass as Search,
+  Eye,
+  Printer,
+  PencilSimple as Edit,
+  Trash as Trash2,
+  CheckCircle as CheckCircle2,
+  WarningCircle as AlertCircle,
+  Clock,
+  CircleNotch as Loader2,
+  CurrencyDollar as DollarSign,
+  Tag,
+  CalendarBlank as Calendar,
+  User,
+  Building,
+  Warning as AlertTriangle,
+  PaperPlaneTilt as Send,
+  Check,
+} from "@phosphor-icons/react";
 
 export default function SalesQuotationsPage() {
   const {

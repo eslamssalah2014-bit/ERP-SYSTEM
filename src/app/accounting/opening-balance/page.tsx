@@ -8,10 +8,27 @@ import TableSkeleton from "@/components/ui/TableSkeleton";
 import { JournalEntry, JournalLine, Account, AccountType } from "@/types/erp";
 import { buildHierarchicalAccountTree } from "@/lib/accounting-engine";
 import {
-  Scale, CheckCircle2, AlertTriangle, Printer, Download, Save,
-  RotateCcw, Lock, Unlock, Search, Layers, FileSpreadsheet,
-  Building, Calendar, ShieldCheck, Check, Info, FileText, ChevronDown, ChevronRight
-} from "lucide-react";
+  Scales as Scale,
+  CheckCircle as CheckCircle2,
+  Warning as AlertTriangle,
+  Printer,
+  DownloadSimple as Download,
+  FloppyDisk as Save,
+  ArrowCounterClockwise as RotateCcw,
+  Lock,
+  LockOpen as Unlock,
+  MagnifyingGlass as Search,
+  Stack as Layers,
+  FileXls as FileSpreadsheet,
+  Building,
+  CalendarBlank as Calendar,
+  ShieldCheck,
+  Check,
+  Info,
+  FileText,
+  CaretDown as ChevronDown,
+  CaretRight as ChevronRight,
+} from "@phosphor-icons/react";
 
 export default function OpeningBalancePage() {
   const {

@@ -4,7 +4,11 @@ import React from "react";
 import { useERP } from "@/context/erp-context";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import TableSkeleton from "@/components/ui/TableSkeleton";
-import { ShieldCheck, User, Clock } from "lucide-react";
+import {
+  ShieldCheck,
+  User,
+  Clock,
+} from "@phosphor-icons/react";
 
 export default function AuditTrailPage() {
   const { auditLogs, locale, isLoadingData } = useERP();

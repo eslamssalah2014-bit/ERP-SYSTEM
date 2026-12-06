@@ -7,10 +7,25 @@ import Modal from "@/components/ui/Modal";
 import TableSkeleton from "@/components/ui/TableSkeleton";
 import { Supplier } from "@/types/erp";
 import {
-  Truck, Plus, Search, MapPin, Eye, Edit, Trash2,
-  AlertTriangle, Phone, Mail, Building2, CreditCard, Loader2, AlertCircle,
-  FileSpreadsheet, FileText, ArrowRight, Landmark
-} from "lucide-react";
+  Truck,
+  Plus,
+  MagnifyingGlass as Search,
+  MapPin,
+  Eye,
+  PencilSimple as Edit,
+  Trash as Trash2,
+  Warning as AlertTriangle,
+  Phone,
+  EnvelopeSimple as Mail,
+  Buildings as Building2,
+  CreditCard,
+  CircleNotch as Loader2,
+  WarningCircle as AlertCircle,
+  FileXls as FileSpreadsheet,
+  FileText,
+  ArrowRight,
+  Bank as Landmark,
+} from "@phosphor-icons/react";
 
 export default function SuppliersPage() {
   const { suppliers, accounts, treasuryAccounts, addSupplier, updateSupplier, deleteSupplier, organization, locale, showToast, isLoadingData } = useERP();

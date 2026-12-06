@@ -6,9 +6,19 @@ import { useERP } from "@/context/erp-context";
 import { formatCurrency } from "@/lib/utils";
 import TableSkeleton from "@/components/ui/TableSkeleton";
 import {
-  FileSpreadsheet, Download, Printer, Search, Tag, Filter,
-  Users, TrendingUp, ArrowUpRight, ArrowDownLeft, FileText, ArrowRight
-} from "lucide-react";
+  FileXls as FileSpreadsheet,
+  DownloadSimple as Download,
+  Printer,
+  MagnifyingGlass as Search,
+  Tag,
+  Funnel as Filter,
+  Users,
+  TrendUp as TrendingUp,
+  ArrowUpRight,
+  ArrowDownLeft,
+  FileText,
+  ArrowRight,
+} from "@phosphor-icons/react";
 
 export default function CustomerBalancesReportPage() {
   const {
@@ -164,11 +174,11 @@ export default function CustomerBalancesReportPage() {
       </div>
 
       {/* Printable Report Document */}
-      <div className="bg-[var(--bg-surface)] print:bg-[var(--bg-surface)] border border-[var(--border)] print:border-none rounded-[var(--radius-md)] p-6 print:p-0 text-xs print:text-black space-y-6">
+      <div className="bg-[var(--bg-surface)] print:bg-[var(--bg-surface)] border border-[var(--border)] print:border-none rounded-[var(--radius-md)] p-6 print:p-0 text-xs print:text-[var(--text-primary)] space-y-6">
         {/* Letterhead */}
         <div className="flex justify-between items-start border-b border-[var(--border)] print:border-[var(--border-strong)] pb-4">
           <div>
-            <h2 className="text-xl font-bold text-[var(--text-primary)] print:text-black">{organization.nameAr}</h2>
+            <h2 className="text-xl font-bold text-[var(--text-primary)] print:text-[var(--text-primary)]">{organization.nameAr}</h2>
             <p className="text-[var(--text-secondary)] print:text-[var(--text-secondary)] text-xs">{organization.nameEn}</p>
           </div>
           <div className="text-left print:text-left">
@@ -183,7 +193,7 @@ export default function CustomerBalancesReportPage() {
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div className="p-4 bg-[var(--bg-subtle)] print:bg-[var(--bg-subtle)] rounded-[var(--radius-md)] border border-[var(--border)] print:border-[var(--border)]">
             <span className="text-[var(--text-secondary)] print:text-[var(--text-secondary)] block text-[11px] mb-1">{isAr ? "إجمالي أرصدة أول المدة" : "Total Opening"}</span>
-            <span className="text-base font-black font-mono text-[var(--text-primary)] print:text-black">
+            <span className="text-base font-black font-mono text-[var(--text-primary)] print:text-[var(--text-primary)]">
               {formatCurrency(totalOpening, organization.currency, locale)}
             </span>
           </div>
@@ -226,13 +236,13 @@ export default function CustomerBalancesReportPage() {
               {filteredData.map((r, idx) => (
                 <tr key={r.customerId} className="hover:bg-[var(--bg-subtle)] print:hover:bg-transparent">
                   <td className="p-3 text-[var(--text-secondary)] font-mono">{idx + 1}</td>
-                  <td className="p-3 font-bold text-[var(--text-primary)] print:text-black">{r.customerName}</td>
+                  <td className="p-3 font-bold text-[var(--text-primary)] print:text-[var(--text-primary)]">{r.customerName}</td>
                   <td className="p-3 text-[var(--text-secondary)] print:text-[var(--text-secondary)]">
-                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-[var(--bg-subtle)] text-[var(--text-primary)] print:text-black">
+                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-[var(--bg-subtle)] text-[var(--text-primary)] print:text-[var(--text-primary)]">
                       {r.categoryName || (isAr ? "عام" : "General")}
                     </span>
                   </td>
-                  <td className="p-3 text-center font-mono text-[var(--text-primary)] print:text-black">
+                  <td className="p-3 text-center font-mono text-[var(--text-primary)] print:text-[var(--text-primary)]">
                     {formatCurrency(r.openingBalance, organization.currency, locale)}
                   </td>
                   <td className="p-3 text-center font-mono font-bold text-[var(--negative)] print:text-[var(--negative)]">
@@ -264,7 +274,7 @@ export default function CustomerBalancesReportPage() {
               )}
             </tbody>
             <tfoot>
-              <tr className="bg-[var(--bg-subtle)] font-black text-[var(--text-primary)] print:bg-[var(--bg-subtle)] print:text-black border-t-2 border-[var(--border-strong)] print:border-[var(--border-strong)]">
+              <tr className="bg-[var(--bg-subtle)] font-black text-[var(--text-primary)] print:bg-[var(--bg-subtle)] print:text-[var(--text-primary)] border-t-2 border-[var(--border-strong)] print:border-[var(--border-strong)]">
                 <td colSpan={3} className="p-3 text-right">{isAr ? "الإجمالي العام لجميع العملاء:" : "Grand Total:"}</td>
                 <td className="p-3 text-center font-mono">{formatCurrency(totalOpening, organization.currency, locale)}</td>
                 <td className="p-3 text-center font-mono text-[var(--negative)] print:text-[var(--negative)]">{formatCurrency(totalDebit, organization.currency, locale)}</td>

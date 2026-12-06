@@ -6,9 +6,18 @@ import { formatCurrency, formatDate } from "@/lib/utils";
 import { computeTreasuryStatement } from "@/lib/accounting-engine";
 import TableSkeleton from "@/components/ui/TableSkeleton";
 import {
-  FileSpreadsheet, Search, Filter, Printer, Download,
-  Wallet, ArrowDownLeft, ArrowUpRight, Calendar, Building2, CheckCircle2
-} from "lucide-react";
+  FileXls as FileSpreadsheet,
+  MagnifyingGlass as Search,
+  Funnel as Filter,
+  Printer,
+  DownloadSimple as Download,
+  Wallet,
+  ArrowDownLeft,
+  ArrowUpRight,
+  CalendarBlank as Calendar,
+  Buildings as Building2,
+  CheckCircle as CheckCircle2,
+} from "@phosphor-icons/react";
 
 export default function TreasuryStatementPage() {
   const {
@@ -209,7 +218,7 @@ export default function TreasuryStatementPage() {
       </div>
 
       {/* Printable Report Header */}
-      <div className="hidden print:block space-y-4 text-black pb-4 border-b border-black">
+      <div className="hidden print:block space-y-4 text-[var(--text-primary)] pb-4 border-b border-[var(--border-strong)]">
         <div className="flex justify-between items-start">
           <div>
             <h2 className="text-xl font-bold">{organization.nameAr}</h2>
@@ -229,7 +238,7 @@ export default function TreasuryStatementPage() {
       </div>
 
       {/* Statement Table */}
-      <div className="bg-[var(--bg-surface)] rounded-[var(--radius-md)] border border-[var(--border)] overflow-hidden print:border-none print:bg-[var(--bg-surface)] print:text-black">
+      <div className="bg-[var(--bg-surface)] rounded-[var(--radius-md)] border border-[var(--border)] overflow-hidden print:border-none print:bg-[var(--bg-surface)] print:text-[var(--text-primary)]">
         {isLoadingData ? (
           <div className="p-6">
             <TableSkeleton rows={6} columns={7} />
@@ -244,7 +253,7 @@ export default function TreasuryStatementPage() {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-right text-xs">
-              <thead className="bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-b border-[var(--border)] font-semibold print:bg-[var(--bg-subtle)] print:text-black">
+              <thead className="bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-b border-[var(--border)] font-semibold print:bg-[var(--bg-subtle)] print:text-[var(--text-primary)]">
                 <tr>
                   <th className="p-3.5">{isAr ? "التاريخ" : "Date"}</th>
                   <th className="p-3.5">{isAr ? "رقم السند / المرجع" : "Ref #"}</th>
@@ -271,10 +280,10 @@ export default function TreasuryStatementPage() {
                           : "hover:bg-[var(--bg-subtle)] transition-colors text-[var(--text-primary)]"
                       }
                     >
-                      <td className="p-3.5 font-mono text-[var(--text-primary)] print:text-black">
+                      <td className="p-3.5 font-mono text-[var(--text-primary)] print:text-[var(--text-primary)]">
                         {r.date}
                       </td>
-                      <td className="p-3.5 font-mono font-bold text-[var(--text-primary)] print:text-black">
+                      <td className="p-3.5 font-mono font-bold text-[var(--text-primary)] print:text-[var(--text-primary)]">
                         {r.referenceNumber}
                       </td>
                       <td className="p-3.5">
@@ -294,7 +303,7 @@ export default function TreasuryStatementPage() {
                           </span>
                         )}
                       </td>
-                      <td className="p-3.5 font-medium max-w-xs truncate print:text-black">
+                      <td className="p-3.5 font-medium max-w-xs truncate print:text-[var(--text-primary)]">
                         {r.description}
                       </td>
                       <td className="p-3.5 text-left font-mono font-bold text-[var(--positive)]">
@@ -303,14 +312,14 @@ export default function TreasuryStatementPage() {
                       <td className="p-3.5 text-left font-mono font-bold text-[var(--warning)]">
                         {outflowVal > 0 ? formatCurrency(outflowVal, organization.currency, locale) : "-"}
                       </td>
-                      <td className="p-3.5 text-left font-mono font-bold text-[var(--text-primary)] text-sm print:text-black">
+                      <td className="p-3.5 text-left font-mono font-bold text-[var(--text-primary)] text-sm print:text-[var(--text-primary)]">
                         {formatCurrency(balanceVal, organization.currency, locale)}
                       </td>
                     </tr>
                   );
                 })}
               </tbody>
-              <tfoot className="bg-[var(--bg-subtle)] text-[var(--text-primary)] font-bold border-t-2 border-[var(--border-strong)] print:bg-[var(--bg-subtle)] print:text-black">
+              <tfoot className="bg-[var(--bg-subtle)] text-[var(--text-primary)] font-bold border-t-2 border-[var(--border-strong)] print:bg-[var(--bg-subtle)] print:text-[var(--text-primary)]">
                 <tr>
                   <td colSpan={4} className="p-3.5 text-right">
                     {isAr ? "الإجماليات والحركة الصافية:" : "Totals & Net Movement:"}
@@ -321,7 +330,7 @@ export default function TreasuryStatementPage() {
                   <td className="p-3.5 text-left font-mono text-[var(--warning)]">
                     {formatCurrency(totalOutflow, organization.currency, locale)}
                   </td>
-                  <td className="p-3.5 text-left font-mono text-[var(--text-primary)] text-sm print:text-black">
+                  <td className="p-3.5 text-left font-mono text-[var(--text-primary)] text-sm print:text-[var(--text-primary)]">
                     {formatCurrency(finalBalance, organization.currency, locale)}
                   </td>
                 </tr>

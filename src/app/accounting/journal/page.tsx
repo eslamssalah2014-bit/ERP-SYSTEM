@@ -10,9 +10,19 @@ import TableSkeleton from "@/components/ui/TableSkeleton";
 import { JournalLine, JournalEntry } from "@/types/erp";
 import SearchableSelect, { SearchableOption } from "@/components/ui/SearchableSelect";
 import {
-  FileText, Plus, Search, CheckCircle2, AlertTriangle,
-  Trash2, Scale, Loader2, AlertCircle, Printer, Clock, ShieldCheck
-} from "lucide-react";
+  FileText,
+  Plus,
+  MagnifyingGlass as Search,
+  CheckCircle as CheckCircle2,
+  Warning as AlertTriangle,
+  Trash as Trash2,
+  Scales as Scale,
+  CircleNotch as Loader2,
+  WarningCircle as AlertCircle,
+  Printer,
+  Clock,
+  ShieldCheck,
+} from "@phosphor-icons/react";
 
 export default function JournalPage() {
   const {
@@ -141,7 +151,7 @@ export default function JournalPage() {
         code: ca.code,
         subtitle: isAr ? "حساب فرعي من دليل الحسابات" : "Child Account",
         badge: isAr ? "فرعي" : "Sub",
-        badgeColor: "bg-slate-500/10 text-[var(--text-secondary)] border border-[var(--border-strong)]",
+        badgeColor: "bg-[var(--bg-subtle)] text-[var(--text-secondary)] border border-[var(--border-strong)]",
       }));
     }
 

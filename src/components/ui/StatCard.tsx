@@ -1,10 +1,14 @@
 "use client";
 
 import React from "react";
-import { LucideIcon, TrendingUp, TrendingDown } from "lucide-react";
+import {
+  TrendUp as TrendingUp,
+  TrendDown as TrendingDown,
+} from "@phosphor-icons/react";
 import { formatCurrency } from "@/lib/utils";
 import { useERP } from "@/context/erp-context";
 import { Currency } from "@/types/erp";
+import { BdiCode } from "@/components/ui/primitives/Numeric";
 
 interface StatCardProps {
   titleAr: string;
@@ -13,11 +17,15 @@ interface StatCardProps {
   isCurrency?: boolean;
   currency?: Currency;
   changePercent?: number;
-  icon: LucideIcon;
+  icon?: React.ElementType;
   color?: "emerald" | "blue" | "amber" | "rose" | "purple";
   subtitle?: string;
 }
 
+/**
+ * Quiet, border-only StatCard — removes decorative colored icon boxes,
+ * keeps values tabular in --text-primary, color only for meaningful change deltas.
+ */
 export default function StatCard({
   titleAr,
   titleEn,
@@ -25,53 +33,43 @@ export default function StatCard({
   isCurrency = false,
   currency,
   changePercent,
-  icon: Icon,
-  color = "emerald",
-  subtitle
+  subtitle,
 }: StatCardProps) {
   const { locale, organization } = useERP();
   const isAr = locale === "ar";
   const curr: Currency = currency || organization.currency;
 
-  const colorStyles = {
-    emerald: "bg-[var(--positive-subtle)] text-[var(--positive)] border-[var(--border-strong)]",
-    blue: "bg-[var(--brand-subtle)] text-[var(--brand)] border-[var(--border-strong)]",
-    amber: "bg-[var(--warning-subtle)] text-[var(--warning)] border-[var(--warning)]",
-    rose: "bg-[var(--negative-subtle)] text-[var(--negative)] border-[var(--negative)]",
-    purple: "bg-[var(--brand-subtle)] text-[var(--brand)] border-[var(--border-strong)]",
-  }[color];
-
   return (
-    <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] p-5 hover:border-[var(--border-strong)] transition-all">
-      <div className="flex items-center justify-between mb-3">
-        <span className="text-xs font-semibold text-[var(--text-secondary)]">
-          {isAr ? titleAr : titleEn}
-        </span>
-        <div className={"p-2.5 rounded-[var(--radius-sm)] border " + colorStyles}>
-          <Icon className="w-5 h-5" />
-        </div>
+    <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] px-4 py-3.5 transition-colors duration-[150ms] hover:border-[var(--border-strong)]">
+      <div className="text-[12px] font-medium text-[var(--text-secondary)]">
+        {isAr ? titleAr : titleEn}
       </div>
 
-      <div className="flex items-baseline justify-between">
-        <div className="text-2xl font-bold text-[var(--text-primary)] tracking-tight">
-          {typeof value === "number" && isCurrency ? formatCurrency(value, curr, locale) : value}
+      <div className="flex items-baseline justify-between gap-2 mt-1">
+        <div className="text-[20px] font-semibold text-[var(--text-primary)] tracking-tight">
+          <BdiCode>
+            {typeof value === "number" && isCurrency ? formatCurrency(value, curr, locale) : value}
+          </BdiCode>
         </div>
         {changePercent !== undefined && (
           <div
-            className={"flex items-center gap-1 text-xs font-bold " + (
-              changePercent >= 0 ? "text-[var(--positive)]" : "text-[var(--negative)]"
-            )}
+            className={
+              "inline-flex items-center gap-1 text-[12px] font-semibold " +
+              (changePercent >= 0 ? "text-[var(--positive)]" : "text-[var(--negative)]")
+            }
           >
-            {changePercent >= 0 ? <TrendingUp className="w-3.5 h-3.5" /> : <TrendingDown className="w-3.5 h-3.5" />}
-            <span>{Math.abs(changePercent)}%</span>
+            {changePercent >= 0 ? (
+              <TrendingUp size={13} weight="bold" />
+            ) : (
+              <TrendingDown size={13} weight="bold" />
+            )}
+            <BdiCode>{Math.abs(changePercent)}%</BdiCode>
           </div>
         )}
       </div>
 
       {subtitle && (
-        <div className="text-xs text-[var(--text-secondary)] mt-2 font-medium">
-          {subtitle}
-        </div>
+        <div className="text-[12px] text-[var(--text-muted)] mt-1">{subtitle}</div>
       )}
     </div>
   );

@@ -9,10 +9,25 @@ import Modal from "@/components/ui/Modal";
 import TableSkeleton from "@/components/ui/TableSkeleton";
 import { StockCardRecord, StockMovement } from "@/types/erp";
 import {
-  FileSpreadsheet, Package, Warehouse as WarehouseIcon, Calendar,
-  ArrowDownRight, ArrowUpRight, Printer, Download, Eye, Edit, Trash2,
-  Image as ImageIcon, Filter, CheckCircle2, AlertCircle, Building2, User, Loader2
-} from "lucide-react";
+  FileXls as FileSpreadsheet,
+  Package,
+  Warehouse as WarehouseIcon,
+  CalendarBlank as Calendar,
+  ArrowDownRight,
+  ArrowUpRight,
+  Printer,
+  DownloadSimple as Download,
+  Eye,
+  PencilSimple as Edit,
+  Trash as Trash2,
+  Image as ImageIcon,
+  Funnel as Filter,
+  CheckCircle as CheckCircle2,
+  WarningCircle as AlertCircle,
+  Buildings as Building2,
+  User,
+  CircleNotch as Loader2,
+} from "@phosphor-icons/react";
 
 export default function KardexPage() {
   return (
@@ -289,7 +304,7 @@ function KardexContent() {
       </div>
 
       {/* Printable Document Header (Visible only when printing) */}
-      <div className="hidden print:block border-b-2 border-[var(--border)] pb-4 mb-4 text-black font-sans">
+      <div className="hidden print:block border-b-2 border-[var(--border)] pb-4 mb-4 text-[var(--text-primary)] font-sans">
         <div className="flex justify-between items-start">
           <div>
             <h2 className="text-xl font-black">{organization.nameAr}</h2>
@@ -371,19 +386,19 @@ function KardexContent() {
       {/* Kardex Ledger Table */}
       <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-xs text-right border-collapse print:text-black">
+          <table className="w-full text-xs text-right border-collapse print:text-[var(--text-primary)]">
             <thead>
-              <tr className="bg-[var(--bg-subtle)] text-[var(--text-secondary)] font-bold border-b border-[var(--border-strong)] print:bg-[var(--bg-subtle)] print:text-black">
+              <tr className="bg-[var(--bg-subtle)] text-[var(--text-secondary)] font-bold border-b border-[var(--border-strong)] print:bg-[var(--bg-subtle)] print:text-[var(--text-primary)]">
                 <th className="p-3.5 rounded-r-lg">{isAr ? "التاريخ" : "Date"}</th>
                 <th className="p-3.5">{isAr ? "نوع الحركة" : "Movement Type"}</th>
                 <th className="p-3.5 font-mono">{isAr ? "رقم المرجع" : "Ref Number"}</th>
                 <th className="p-3.5">{isAr ? "الطرف (العميل / المورد / المصدر)" : "Party / Partner"}</th>
                 <th className="p-3.5">{isAr ? "المستودع" : "Warehouse"}</th>
-                <th className="p-3.5 text-center text-[var(--positive)] print:text-black">{isAr ? "الوارد (In)" : "In Qty"}</th>
-                <th className="p-3.5 text-center text-[var(--negative)] print:text-black">{isAr ? "المنصرف (Out)" : "Out Qty"}</th>
+                <th className="p-3.5 text-center text-[var(--positive)] print:text-[var(--text-primary)]">{isAr ? "الوارد (In)" : "In Qty"}</th>
+                <th className="p-3.5 text-center text-[var(--negative)] print:text-[var(--text-primary)]">{isAr ? "المنصرف (Out)" : "Out Qty"}</th>
                 <th className="p-3.5 text-center font-mono">{isAr ? "تكلفة الوحدة" : "Unit Cost"}</th>
                 <th className="p-3.5 text-center font-mono">{isAr ? "إجمالي الحركة" : "Total Cost"}</th>
-                <th className="p-3.5 text-center font-mono text-[var(--positive)] print:text-black">{isAr ? "الرصيد التراكمي" : "Running Balance"}</th>
+                <th className="p-3.5 text-center font-mono text-[var(--positive)] print:text-[var(--text-primary)]">{isAr ? "الرصيد التراكمي" : "Running Balance"}</th>
                 <th className="p-3.5 rounded-l-lg text-center print:hidden">{isAr ? "إجراءات" : "Actions"}</th>
               </tr>
             </thead>
@@ -397,7 +412,7 @@ function KardexContent() {
               ) : (
                 kardexRecords.map((r, idx) => (
                   <tr key={idx} className="hover:bg-[var(--bg-subtle)] transition-colors print:hover:bg-transparent">
-                    <td className="p-3.5 text-[var(--text-primary)] font-sans print:text-black">{formatDate(r.date, locale)}</td>
+                    <td className="p-3.5 text-[var(--text-primary)] font-sans print:text-[var(--text-primary)]">{formatDate(r.date, locale)}</td>
                     <td className="p-3.5 font-sans font-bold">
                       {r.movementType === "opening_balance" && (
                         <span className="px-2 py-0.5 rounded-lg bg-[var(--positive-subtle)] text-[var(--positive)] border border-[var(--border-strong)] text-[11px]">
@@ -435,26 +450,26 @@ function KardexContent() {
                         </span>
                       )}
                     </td>
-                    <td className="p-3.5 text-[var(--text-primary)] font-bold print:text-black">{r.referenceNumber}</td>
-                    <td className="p-3.5 font-sans font-semibold text-[var(--text-primary)] print:text-black">
+                    <td className="p-3.5 text-[var(--text-primary)] font-bold print:text-[var(--text-primary)]">{r.referenceNumber}</td>
+                    <td className="p-3.5 font-sans font-semibold text-[var(--text-primary)] print:text-[var(--text-primary)]">
                       {r.partnerName || "---"}
                     </td>
-                    <td className="p-3.5 font-sans text-[var(--text-secondary)] print:text-black">
+                    <td className="p-3.5 font-sans text-[var(--text-secondary)] print:text-[var(--text-primary)]">
                       {r.warehouseName || "---"}
                     </td>
-                    <td className="p-3.5 text-center font-bold text-[var(--positive)] print:text-black">
+                    <td className="p-3.5 text-center font-bold text-[var(--positive)] print:text-[var(--text-primary)]">
                       {r.inQuantity > 0 ? ("+" + r.inQuantity) : "-"}
                     </td>
-                    <td className="p-3.5 text-center font-bold text-[var(--negative)] print:text-black">
+                    <td className="p-3.5 text-center font-bold text-[var(--negative)] print:text-[var(--text-primary)]">
                       {r.outQuantity > 0 ? ("-" + r.outQuantity) : "-"}
                     </td>
-                    <td className="p-3.5 text-center text-[var(--text-primary)] print:text-black">
+                    <td className="p-3.5 text-center text-[var(--text-primary)] print:text-[var(--text-primary)]">
                       {formatCurrency(r.unitCost, organization.currency, locale)}
                     </td>
-                    <td className="p-3.5 text-center text-[var(--text-primary)] print:text-black">
+                    <td className="p-3.5 text-center text-[var(--text-primary)] print:text-[var(--text-primary)]">
                       {formatCurrency(r.totalCost, organization.currency, locale)}
                     </td>
-                    <td className="p-3.5 text-center font-black text-[var(--text-primary)] bg-[var(--bg-subtle)] print:bg-transparent print:text-black">
+                    <td className="p-3.5 text-center font-black text-[var(--text-primary)] bg-[var(--bg-subtle)] print:bg-transparent print:text-[var(--text-primary)]">
                       {r.runningBalance}
                     </td>
                     <td className="p-3.5 text-center print:hidden">
@@ -492,20 +507,20 @@ function KardexContent() {
             </tbody>
             {kardexRecords.length > 0 && (
               <tfoot>
-                <tr className="bg-[var(--bg-subtle)] text-[var(--text-primary)] font-bold border-t border-[var(--border-strong)] font-mono print:bg-[var(--bg-subtle)] print:text-black">
+                <tr className="bg-[var(--bg-subtle)] text-[var(--text-primary)] font-bold border-t border-[var(--border-strong)] font-mono print:bg-[var(--bg-subtle)] print:text-[var(--text-primary)]">
                   <td colSpan={5} className="p-3.5 font-sans">
                     {isAr ? "الإجمالي الكلي للحركات المعروضة:" : "Totals:"}
                   </td>
-                  <td className="p-3.5 text-center text-[var(--positive)] print:text-black font-bold">
+                  <td className="p-3.5 text-center text-[var(--positive)] print:text-[var(--text-primary)] font-bold">
                     +{kardexRecords.reduce((sum, r) => sum + r.inQuantity, 0)}
                   </td>
-                  <td className="p-3.5 text-center text-[var(--negative)] print:text-black font-bold">
+                  <td className="p-3.5 text-center text-[var(--negative)] print:text-[var(--text-primary)] font-bold">
                     -{kardexRecords.reduce((sum, r) => sum + r.outQuantity, 0)}
                   </td>
-                  <td colSpan={2} className="p-3.5 text-center text-[var(--text-secondary)] print:text-black">
+                  <td colSpan={2} className="p-3.5 text-center text-[var(--text-secondary)] print:text-[var(--text-primary)]">
                     {formatCurrency(kardexRecords.reduce((sum, r) => sum + r.totalCost, 0), organization.currency, locale)}
                   </td>
-                  <td className="p-3.5 text-center text-[var(--positive)] font-black text-sm print:text-black">
+                  <td className="p-3.5 text-center text-[var(--positive)] font-black text-sm print:text-[var(--text-primary)]">
                     {kardexRecords[kardexRecords.length - 1]?.runningBalance || 0}
                   </td>
                   <td className="print:hidden"></td>

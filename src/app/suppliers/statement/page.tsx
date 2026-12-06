@@ -5,9 +5,20 @@ import { useERP } from "@/context/erp-context";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import TableSkeleton from "@/components/ui/TableSkeleton";
 import {
-  FileText, Search, Printer, Download, ArrowRight, Building2,
-  Calendar, Filter, User, DollarSign, ArrowUpRight, ArrowDownLeft, Truck
-} from "lucide-react";
+  FileText,
+  MagnifyingGlass as Search,
+  Printer,
+  DownloadSimple as Download,
+  ArrowRight,
+  Buildings as Building2,
+  CalendarBlank as Calendar,
+  Funnel as Filter,
+  User,
+  CurrencyDollar as DollarSign,
+  ArrowUpRight,
+  ArrowDownLeft,
+  Truck,
+} from "@phosphor-icons/react";
 
 export default function SupplierStatementPage() {
   const { suppliers, getSupplierStatement, organization, locale, isLoadingData } = useERP();
@@ -172,11 +183,11 @@ export default function SupplierStatementPage() {
       </div>
 
       {/* Printable Statement Document */}
-      <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] p-6 print:bg-[var(--bg-surface)] print:text-black print:p-0 print:border-0 print:rounded-none space-y-6">
+      <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] p-6 print:bg-[var(--bg-surface)] print:text-[var(--text-primary)] print:p-0 print:border-0 print:rounded-none space-y-6">
         {/* Document Letterhead */}
         <div className="flex justify-between items-start border-b border-[var(--border)] pb-6 print:border-[var(--border-strong)]">
           <div>
-            <h2 className="text-xl font-bold text-[var(--text-primary)] print:text-black">{organization.nameAr}</h2>
+            <h2 className="text-xl font-bold text-[var(--text-primary)] print:text-[var(--text-primary)]">{organization.nameAr}</h2>
             <p className="text-xs text-[var(--text-secondary)] print:text-[var(--text-secondary)] mt-1">{organization.nameEn}</p>
             <p className="text-xs text-[var(--text-secondary)] print:text-[var(--text-secondary)]">
               {isAr ? "الرقم الضريبي للمنشأة: " : "Tax ID: "}
@@ -185,7 +196,7 @@ export default function SupplierStatementPage() {
           </div>
 
           <div className="text-left rtl:text-left space-y-1">
-            <span className="inline-block px-3 py-1 bg-[var(--brand-subtle)] text-[var(--brand)] print:text-black print:border print:border-[var(--border-strong)] rounded-lg text-xs font-bold font-mono">
+            <span className="inline-block px-3 py-1 bg-[var(--brand-subtle)] text-[var(--brand)] print:text-[var(--text-primary)] print:border print:border-[var(--border-strong)] rounded-lg text-xs font-bold font-mono">
               {isAr ? "كشف حساب مورد معتمد" : "SUPPLIER STATEMENT"}
             </span>
             <p className="text-xs text-[var(--text-secondary)] print:text-[var(--text-secondary)]">
@@ -204,20 +215,20 @@ export default function SupplierStatementPage() {
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 p-4 bg-[var(--bg-subtle)] print:bg-[var(--bg-subtle)] rounded-[var(--radius-md)] border border-[var(--border)] print:border-[var(--border)] text-xs">
             <div>
               <span className="text-[var(--text-secondary)] print:text-[var(--text-secondary)] block">{isAr ? "اسم المورد:" : "Supplier Name:"}</span>
-              <span className="font-bold text-[var(--text-primary)] print:text-black text-sm">{selectedSupplier.nameAr}</span>
+              <span className="font-bold text-[var(--text-primary)] print:text-[var(--text-primary)] text-sm">{selectedSupplier.nameAr}</span>
               <span className="block text-[10px] text-[var(--text-secondary)] print:text-[var(--text-secondary)]">{selectedSupplier.nameEn}</span>
             </div>
             <div>
               <span className="text-[var(--text-secondary)] print:text-[var(--text-secondary)] block">{isAr ? "كود المورد:" : "Supplier Code:"}</span>
-              <span className="font-mono font-bold text-[var(--brand)] print:text-black">{selectedSupplier.code}</span>
+              <span className="font-mono font-bold text-[var(--brand)] print:text-[var(--text-primary)]">{selectedSupplier.code}</span>
             </div>
             <div>
               <span className="text-[var(--text-secondary)] print:text-[var(--text-secondary)] block">{isAr ? "الرقم الضريبي:" : "Tax ID:"}</span>
-              <span className="font-mono text-[var(--text-primary)] print:text-black">{selectedSupplier.taxNumber || "---"}</span>
+              <span className="font-mono text-[var(--text-primary)] print:text-[var(--text-primary)]">{selectedSupplier.taxNumber || "---"}</span>
             </div>
             <div>
               <span className="text-[var(--text-secondary)] print:text-[var(--text-secondary)] block">{isAr ? "رقم الهاتف / التواصل:" : "Phone:"}</span>
-              <span className="font-mono text-[var(--text-primary)] print:text-black">{selectedSupplier.mobile || "---"}</span>
+              <span className="font-mono text-[var(--text-primary)] print:text-[var(--text-primary)]">{selectedSupplier.mobile || "---"}</span>
             </div>
           </div>
         )}
@@ -226,28 +237,28 @@ export default function SupplierStatementPage() {
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div className="p-3.5 bg-[var(--bg-subtle)] print:bg-[var(--bg-subtle)] rounded-[var(--radius-md)] border border-[var(--border)] print:border-[var(--border-strong)]">
             <span className="text-[var(--text-secondary)] print:text-[var(--text-secondary)] text-[11px] block mb-1">{isAr ? "الرصيد الافتتاحي (دائن)" : "Opening Balance"}</span>
-            <span className="text-sm font-black font-mono text-[var(--text-primary)] print:text-black">
+            <span className="text-sm font-black font-mono text-[var(--text-primary)] print:text-[var(--text-primary)]">
               {formatCurrency(statement.openingBalance, organization.currency, locale)}
             </span>
           </div>
 
           <div className="p-3.5 bg-[var(--bg-subtle)] print:bg-[var(--bg-subtle)] rounded-[var(--radius-md)] border border-[var(--border)] print:border-[var(--border-strong)]">
             <span className="text-[var(--text-secondary)] print:text-[var(--text-secondary)] text-[11px] block mb-1">{isAr ? "+ إجمالي المشتريات (دائن)" : "+ Purchases (Credit)"}</span>
-            <span className="text-sm font-black font-mono text-[var(--brand)] print:text-black">
+            <span className="text-sm font-black font-mono text-[var(--brand)] print:text-[var(--text-primary)]">
               {formatCurrency(statement.totalCredit, organization.currency, locale)}
             </span>
           </div>
 
           <div className="p-3.5 bg-[var(--bg-subtle)] print:bg-[var(--bg-subtle)] rounded-[var(--radius-md)] border border-[var(--border)] print:border-[var(--border-strong)]">
             <span className="text-[var(--text-secondary)] print:text-[var(--text-secondary)] text-[11px] block mb-1">{isAr ? "- إجمالي السداد والمرتجعات (مدين)" : "- Payments & Returns (Debit)"}</span>
-            <span className="text-sm font-black font-mono text-[var(--positive)] print:text-black">
+            <span className="text-sm font-black font-mono text-[var(--positive)] print:text-[var(--text-primary)]">
               {formatCurrency(statement.totalDebit, organization.currency, locale)}
             </span>
           </div>
 
           <div className="p-3.5 bg-[var(--brand-subtle)] print:bg-[var(--bg-subtle)] rounded-[var(--radius-md)] border border-[var(--border-strong)] print:border-[var(--border-strong)]">
             <span className="text-[var(--brand)] print:text-[var(--text-primary)] text-[11px] font-bold block mb-1">{isAr ? "الرصيد المستحق النهائي للمورد" : "Closing Due Balance"}</span>
-            <span className="text-base font-black font-mono text-[var(--negative)] print:text-black">
+            <span className="text-base font-black font-mono text-[var(--negative)] print:text-[var(--text-primary)]">
               {formatCurrency(statement.closingBalance, organization.currency, locale)}
             </span>
           </div>
@@ -257,7 +268,7 @@ export default function SupplierStatementPage() {
         <div className="overflow-x-auto border border-[var(--border)] print:border-[var(--border-strong)] rounded-[var(--radius-md)]">
           <table className="w-full text-xs text-right border-collapse">
             <thead>
-              <tr className="bg-[var(--bg-subtle)] text-[var(--text-primary)] print:bg-[var(--bg-subtle)] print:text-black font-bold border-b border-[var(--border-strong)] print:border-[var(--border-strong)]">
+              <tr className="bg-[var(--bg-subtle)] text-[var(--text-primary)] print:bg-[var(--bg-subtle)] print:text-[var(--text-primary)] font-bold border-b border-[var(--border-strong)] print:border-[var(--border-strong)]">
                 <th className="p-3">{isAr ? "التاريخ" : "Date"}</th>
                 <th className="p-3">{isAr ? "رقم المرجع" : "Ref No"}</th>
                 <th className="p-3">{isAr ? "نوع الحركة" : "Doc Type"}</th>
@@ -271,20 +282,20 @@ export default function SupplierStatementPage() {
               {statement.transactions.map((tx, idx) => (
                 <tr key={idx} className="hover:bg-[var(--bg-subtle)] print:hover:bg-transparent">
                   <td className="p-3 font-mono text-[var(--text-secondary)] print:text-[var(--text-secondary)]">{tx.date}</td>
-                  <td className="p-3 font-mono font-bold text-[var(--text-primary)] print:text-black">{tx.referenceNumber}</td>
+                  <td className="p-3 font-mono font-bold text-[var(--text-primary)] print:text-[var(--text-primary)]">{tx.referenceNumber}</td>
                   <td className="p-3">
-                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-[var(--bg-subtle)] print:bg-[var(--bg-subtle)] text-[var(--text-primary)] print:text-black border border-[var(--border-strong)] print:border-[var(--border-strong)]">
+                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-[var(--bg-subtle)] print:bg-[var(--bg-subtle)] text-[var(--text-primary)] print:text-[var(--text-primary)] border border-[var(--border-strong)] print:border-[var(--border-strong)]">
                       {tx.type}
                     </span>
                   </td>
                   <td className="p-3 text-[var(--text-primary)] print:text-[var(--text-primary)] font-medium">{tx.description}</td>
-                  <td className="p-3 text-center font-mono font-bold text-[var(--positive)] print:text-black">
+                  <td className="p-3 text-center font-mono font-bold text-[var(--positive)] print:text-[var(--text-primary)]">
                     {tx.debit > 0 ? formatCurrency(tx.debit, organization.currency, locale) : "-"}
                   </td>
-                  <td className="p-3 text-center font-mono font-bold text-[var(--brand)] print:text-black">
+                  <td className="p-3 text-center font-mono font-bold text-[var(--brand)] print:text-[var(--text-primary)]">
                     {tx.credit > 0 ? formatCurrency(tx.credit, organization.currency, locale) : "-"}
                   </td>
-                  <td className="p-3 text-left font-mono font-black text-[var(--negative)] print:text-black">
+                  <td className="p-3 text-left font-mono font-black text-[var(--negative)] print:text-[var(--text-primary)]">
                     {formatCurrency(tx.balance, organization.currency, locale)}
                   </td>
                 </tr>
@@ -303,15 +314,15 @@ export default function SupplierStatementPage() {
         {/* Footer & Signature Section for Print */}
         <div className="pt-8 border-t border-[var(--border)] print:border-[var(--border-strong)] flex justify-between items-center text-xs text-[var(--text-secondary)] print:text-[var(--text-secondary)]">
           <div>
-            <p className="font-bold text-[var(--text-primary)] print:text-black">{isAr ? "توقيع المحاسب المسؤول:" : "Accountant Signature:"}</p>
+            <p className="font-bold text-[var(--text-primary)] print:text-[var(--text-primary)]">{isAr ? "توقيع المحاسب المسؤول:" : "Accountant Signature:"}</p>
             <p className="mt-6">_______________________</p>
           </div>
           <div>
-            <p className="font-bold text-[var(--text-primary)] print:text-black">{isAr ? "توقيع المدير المالي / الاعتماد:" : "Financial Controller Signature:"}</p>
+            <p className="font-bold text-[var(--text-primary)] print:text-[var(--text-primary)]">{isAr ? "توقيع المدير المالي / الاعتماد:" : "Financial Controller Signature:"}</p>
             <p className="mt-6">_______________________</p>
           </div>
           <div>
-            <p className="font-bold text-[var(--text-primary)] print:text-black">{isAr ? "توقيع واستلام مندوب المورد:" : "Supplier Representative Signature:"}</p>
+            <p className="font-bold text-[var(--text-primary)] print:text-[var(--text-primary)]">{isAr ? "توقيع واستلام مندوب المورد:" : "Supplier Representative Signature:"}</p>
             <p className="mt-6">_______________________</p>
           </div>
         </div>

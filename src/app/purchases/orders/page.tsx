@@ -9,10 +9,25 @@ import SearchableSelect, { SearchableOption } from "@/components/ui/SearchableSe
 import DocumentPrintViewModal from "@/components/ui/DocumentPrintViewModal";
 import { PurchaseInvoice, PurchaseInvoiceItem } from "@/types/erp";
 import {
-  ShoppingBag, Plus, Search, Eye, Printer, Edit, Trash2,
-  CheckCircle2, AlertCircle, Clock, Loader2, Building2,
-  Package, DollarSign, Tag, Calendar, User, AlertTriangle
-} from "lucide-react";
+  ShoppingBag,
+  Plus,
+  MagnifyingGlass as Search,
+  Eye,
+  Printer,
+  PencilSimple as Edit,
+  Trash as Trash2,
+  CheckCircle as CheckCircle2,
+  WarningCircle as AlertCircle,
+  Clock,
+  CircleNotch as Loader2,
+  Buildings as Building2,
+  Package,
+  CurrencyDollar as DollarSign,
+  Tag,
+  CalendarBlank as Calendar,
+  User,
+  Warning as AlertTriangle,
+} from "@phosphor-icons/react";
 
 export default function PurchaseOrdersPage() {
   const {

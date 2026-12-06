@@ -5,10 +5,19 @@ import Link from "next/link";
 import { useERP } from "@/context/erp-context";
 import { formatCurrency } from "@/lib/utils";
 import {
-  Landmark, ArrowDownLeft, ArrowUpRight, Wallet,
-  FileSpreadsheet, ArrowLeft, ArrowRight, BarChart3,
-  CheckCircle2, Clock, AlertCircle, ShieldAlert
-} from "lucide-react";
+  Bank as Landmark,
+  ArrowDownLeft,
+  ArrowUpRight,
+  Wallet,
+  FileXls as FileSpreadsheet,
+  ArrowLeft,
+  ArrowRight,
+  ChartBar as BarChart3,
+  CheckCircle as CheckCircle2,
+  Clock,
+  WarningCircle as AlertCircle,
+  ShieldWarning as ShieldAlert,
+} from "@phosphor-icons/react";
 
 export default function ChecksReportsPage() {
   const { checks, organization, locale } = useERP();

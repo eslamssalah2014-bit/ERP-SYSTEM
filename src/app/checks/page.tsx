@@ -7,9 +7,18 @@ import Modal from "@/components/ui/Modal";
 import TableSkeleton from "@/components/ui/TableSkeleton";
 import { CheckRecord, CheckStatus } from "@/types/erp";
 import {
-  CheckSquare, Plus, ArrowDownLeft, ArrowUpRight, CheckCircle2,
-  Clock, XCircle, AlertCircle, Building2, Trash2, Loader2
-} from "lucide-react";
+  CheckSquare,
+  Plus,
+  ArrowDownLeft,
+  ArrowUpRight,
+  CheckCircle as CheckCircle2,
+  Clock,
+  XCircle,
+  WarningCircle as AlertCircle,
+  Buildings as Building2,
+  Trash as Trash2,
+  CircleNotch as Loader2,
+} from "@phosphor-icons/react";
 
 export default function ChecksPage() {
   const {

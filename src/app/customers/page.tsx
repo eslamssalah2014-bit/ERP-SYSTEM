@@ -9,10 +9,26 @@ import Modal from "@/components/ui/Modal";
 import TableSkeleton from "@/components/ui/TableSkeleton";
 import { Customer } from "@/types/erp";
 import {
-  Users, Plus, Search, MapPin, Eye, Edit, Trash2,
-  AlertTriangle, Phone, Mail, Building2, CreditCard, Loader2, AlertCircle,
-  FileSpreadsheet, FileText, Tag, Filter, ArrowRight
-} from "lucide-react";
+  Users,
+  Plus,
+  MagnifyingGlass as Search,
+  MapPin,
+  Eye,
+  PencilSimple as Edit,
+  Trash as Trash2,
+  Warning as AlertTriangle,
+  Phone,
+  EnvelopeSimple as Mail,
+  Buildings as Building2,
+  CreditCard,
+  CircleNotch as Loader2,
+  WarningCircle as AlertCircle,
+  FileXls as FileSpreadsheet,
+  FileText,
+  Tag,
+  Funnel as Filter,
+  ArrowRight,
+} from "@phosphor-icons/react";
 
 export default function CustomersPage() {
   const {

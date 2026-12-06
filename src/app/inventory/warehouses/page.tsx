@@ -7,9 +7,19 @@ import Modal from "@/components/ui/Modal";
 import TableSkeleton from "@/components/ui/TableSkeleton";
 import { Warehouse } from "@/types/erp";
 import {
-  Warehouse as WarehouseIcon, Plus, MapPin, User, Phone,
-  Boxes, DollarSign, Edit, Trash2, AlertTriangle, Loader2, AlertCircle
-} from "lucide-react";
+  Warehouse as WarehouseIcon,
+  Plus,
+  MapPin,
+  User,
+  Phone,
+  Stack as Boxes,
+  CurrencyDollar as DollarSign,
+  PencilSimple as Edit,
+  Trash as Trash2,
+  Warning as AlertTriangle,
+  CircleNotch as Loader2,
+  WarningCircle as AlertCircle,
+} from "@phosphor-icons/react";
 
 export default function WarehousesPage() {
   const {
@@ -311,7 +321,7 @@ export default function WarehousesPage() {
               id="isDefault"
               checked={isDefault}
               onChange={(e) => setIsDefault(e.target.checked)}
-              className="rounded bg-[var(--bg-subtle)] border-[var(--border)] text-[var(--positive)] focus:ring-emerald-500"
+              className="rounded bg-[var(--bg-subtle)] border-[var(--border)] text-[var(--positive)] focus:ring-[var(--positive)]"
             />
             <label htmlFor="isDefault" className="text-[var(--text-primary)] font-semibold cursor-pointer">
               {isAr ? "تعيين كمستودع افتراضي للعمليات" : "Set as Default Warehouse"}
@@ -419,7 +429,7 @@ export default function WarehousesPage() {
                 id="editIsDefault"
                 checked={editIsDefault}
                 onChange={(e) => setEditIsDefault(e.target.checked)}
-                className="rounded bg-[var(--bg-subtle)] border-[var(--border)] text-[var(--positive)] focus:ring-emerald-500"
+                className="rounded bg-[var(--bg-subtle)] border-[var(--border)] text-[var(--positive)] focus:ring-[var(--positive)]"
               />
               <label htmlFor="editIsDefault" className="text-[var(--text-primary)] font-semibold cursor-pointer">
                 {isAr ? "تعيين كمستودع افتراضي للعمليات" : "Set as Default Warehouse"}

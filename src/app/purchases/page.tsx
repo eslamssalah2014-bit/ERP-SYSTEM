@@ -7,10 +7,26 @@ import Modal from "@/components/ui/Modal";
 import TableSkeleton from "@/components/ui/TableSkeleton";
 import { PurchaseInvoice, PurchaseInvoiceItem, InvoiceStatus } from "@/types/erp";
 import {
-  ShoppingBag, Plus, Search, Filter, Eye, Printer, Edit,
-  CheckCircle2, Trash2, Building2, FileText, Calendar, User,
-  Package, AlertCircle, Loader2, DollarSign, Tag, AlertTriangle
-} from "lucide-react";
+  ShoppingBag,
+  Plus,
+  MagnifyingGlass as Search,
+  Funnel as Filter,
+  Eye,
+  Printer,
+  PencilSimple as Edit,
+  CheckCircle as CheckCircle2,
+  Trash as Trash2,
+  Buildings as Building2,
+  FileText,
+  CalendarBlank as Calendar,
+  User,
+  Package,
+  WarningCircle as AlertCircle,
+  CircleNotch as Loader2,
+  CurrencyDollar as DollarSign,
+  Tag,
+  Warning as AlertTriangle,
+} from "@phosphor-icons/react";
 import SearchableSelect, { SearchableOption } from "@/components/ui/SearchableSelect";
 import DocumentPrintViewModal from "@/components/ui/DocumentPrintViewModal";
 

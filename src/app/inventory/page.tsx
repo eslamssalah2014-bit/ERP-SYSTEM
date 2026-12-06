@@ -8,10 +8,26 @@ import Modal from "@/components/ui/Modal";
 import TableSkeleton from "@/components/ui/TableSkeleton";
 import { Product } from "@/types/erp";
 import {
-  Package, Plus, Search, Filter, Edit, Trash2, Eye,
-  AlertTriangle, Barcode, Warehouse, Layers, ArrowUpDown,
-  Image as ImageIcon, Upload, X, FileSpreadsheet, CheckCircle2, Loader2, AlertCircle
-} from "lucide-react";
+  Package,
+  Plus,
+  MagnifyingGlass as Search,
+  Funnel as Filter,
+  PencilSimple as Edit,
+  Trash as Trash2,
+  Eye,
+  Warning as AlertTriangle,
+  Barcode,
+  Warehouse,
+  Stack as Layers,
+  ArrowsDownUp as ArrowUpDown,
+  Image as ImageIcon,
+  UploadSimple as Upload,
+  X,
+  FileXls as FileSpreadsheet,
+  CheckCircle as CheckCircle2,
+  CircleNotch as Loader2,
+  WarningCircle as AlertCircle,
+} from "@phosphor-icons/react";
 
 export default function InventoryPage() {
   const {

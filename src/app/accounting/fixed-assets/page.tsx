@@ -10,11 +10,29 @@ import Modal from "@/components/ui/Modal";
 import TableSkeleton from "@/components/ui/TableSkeleton";
 import { ReportPrintHeader } from "@/components/ui/ReportPrintHeader";
 import {
-  Building2, Plus, Search, Printer, Download, Calendar,
-  Edit2, Trash2, Eye, CheckCircle2, XCircle, Filter,
-  FileSpreadsheet, Sparkles, Truck, Monitor, Armchair, Wrench,
-  Landmark, ArrowRight, BookOpen, Layers
-} from "lucide-react";
+  Buildings as Building2,
+  Plus,
+  MagnifyingGlass as Search,
+  Printer,
+  DownloadSimple as Download,
+  CalendarBlank as Calendar,
+  PencilSimple as Edit2,
+  Trash as Trash2,
+  Eye,
+  CheckCircle as CheckCircle2,
+  XCircle,
+  Funnel as Filter,
+  FileXls as FileSpreadsheet,
+  Sparkle as Sparkles,
+  Truck,
+  Monitor,
+  Armchair,
+  Wrench,
+  Bank as Landmark,
+  ArrowRight,
+  BookOpen,
+  Stack as Layers,
+} from "@phosphor-icons/react";
 import SearchableSelect, { SearchableOption } from "@/components/ui/SearchableSelect";
 
 export default function FixedAssetsRegisterPage() {
@@ -654,7 +672,7 @@ export default function FixedAssetsRegisterPage() {
                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                           asset.status === "active"
                             ? "bg-[var(--positive-subtle)] text-[var(--positive)] border-[var(--border-strong)]"
-                            : "bg-slate-500/10 text-[var(--text-secondary)] border-[var(--border-strong)]"
+                            : "bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border-strong)]"
                         }`}>
                           {asset.status === "active" ? (isAr ? "نشط" : "Active") : (isAr ? "موقوف" : "Inactive")}
                         </span>

@@ -9,9 +9,20 @@ import SearchableSelect, { SearchableOption } from "@/components/ui/SearchableSe
 import DocumentPrintViewModal from "@/components/ui/DocumentPrintViewModal";
 import { SalesReturn, SalesReturnItem } from "@/types/erp";
 import {
-  RotateCcw, Plus, Search, Eye, Trash2, Loader2, AlertCircle,
-  FileText, CheckCircle2, ShoppingCart, ArrowRight, Printer, Receipt
-} from "lucide-react";
+  ArrowCounterClockwise as RotateCcw,
+  Plus,
+  MagnifyingGlass as Search,
+  Eye,
+  Trash as Trash2,
+  CircleNotch as Loader2,
+  WarningCircle as AlertCircle,
+  FileText,
+  CheckCircle as CheckCircle2,
+  ShoppingCart,
+  ArrowRight,
+  Printer,
+  Receipt,
+} from "@phosphor-icons/react";
 
 export default function SalesReturnsPage() {
   const {

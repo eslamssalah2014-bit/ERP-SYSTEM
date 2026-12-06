@@ -6,7 +6,15 @@ import { formatCurrency, formatDate } from "@/lib/utils";
 import { getMonthlyJournalNumber } from "@/lib/accounting-engine";
 import Modal from "./Modal";
 import { JournalEntry } from "@/types/erp";
-import { Printer, FileText, CheckCircle2, Building2, User, Clock, ShieldCheck } from "lucide-react";
+import {
+  Printer,
+  FileText,
+  CheckCircle as CheckCircle2,
+  Buildings as Building2,
+  User,
+  Clock,
+  ShieldCheck,
+} from "@phosphor-icons/react";
 
 interface JournalVoucherPrintModalProps {
   entry: JournalEntry | null;

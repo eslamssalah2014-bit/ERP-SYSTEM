@@ -4,7 +4,14 @@ import React, { useState, useEffect } from "react";
 import { useERP } from "@/context/erp-context";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import Modal from "./Modal";
-import { Printer, CheckCircle2, Building2, Wallet, Mail, Send } from "lucide-react";
+import {
+  Printer,
+  CheckCircle as CheckCircle2,
+  Buildings as Building2,
+  Wallet,
+  EnvelopeSimple as Mail,
+  PaperPlaneTilt as Send,
+} from "@phosphor-icons/react";
 
 export interface VoucherPrintData {
   voucherType: "cash_receipt" | "cash_payment" | "check_receipt" | "check_payment";

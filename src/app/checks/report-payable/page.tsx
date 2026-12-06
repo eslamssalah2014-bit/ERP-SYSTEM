@@ -5,9 +5,16 @@ import { useERP } from "@/context/erp-context";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import TableSkeleton from "@/components/ui/TableSkeleton";
 import {
-  FileSpreadsheet, Search, Filter, Printer, Download,
-  CreditCard, Calendar, Building2, User
-} from "lucide-react";
+  FileXls as FileSpreadsheet,
+  MagnifyingGlass as Search,
+  Funnel as Filter,
+  Printer,
+  DownloadSimple as Download,
+  CreditCard,
+  CalendarBlank as Calendar,
+  Buildings as Building2,
+  User,
+} from "@phosphor-icons/react";
 import { CheckRecord, CheckStatus } from "@/types/erp";
 
 export default function PayableChecksReportPage() {
@@ -263,7 +270,7 @@ export default function PayableChecksReportPage() {
       </div>
 
       {/* Printable Report Header */}
-      <div className="hidden print:block space-y-4 text-black pb-4 border-b border-black">
+      <div className="hidden print:block space-y-4 text-[var(--text-primary)] pb-4 border-b border-[var(--border-strong)]">
         <div className="flex justify-between items-start">
           <div>
             <h2 className="text-xl font-bold">{organization.nameAr}</h2>
@@ -280,7 +287,7 @@ export default function PayableChecksReportPage() {
       </div>
 
       {/* Table */}
-      <div className="bg-[var(--bg-surface)] rounded-[var(--radius-md)] border border-[var(--border)] overflow-hidden print:border-none print:bg-[var(--bg-surface)] print:text-black">
+      <div className="bg-[var(--bg-surface)] rounded-[var(--radius-md)] border border-[var(--border)] overflow-hidden print:border-none print:bg-[var(--bg-surface)] print:text-[var(--text-primary)]">
         {isLoadingData ? (
           <div className="p-6">
             <TableSkeleton rows={5} columns={7} />
@@ -295,7 +302,7 @@ export default function PayableChecksReportPage() {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-right text-xs">
-              <thead className="bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-b border-[var(--border)] font-semibold print:bg-[var(--bg-subtle)] print:text-black">
+              <thead className="bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-b border-[var(--border)] font-semibold print:bg-[var(--bg-subtle)] print:text-[var(--text-primary)]">
                 <tr>
                   <th className="p-3.5">{isAr ? "رقم الشيك" : "Check #"}</th>
                   <th className="p-3.5">{isAr ? "المستفيد / المورد" : "Payee / Supplier"}</th>
@@ -308,37 +315,37 @@ export default function PayableChecksReportPage() {
               </thead>
               <tbody className="divide-y divide-[var(--border)] print:divide-[var(--border)]">
                 {filteredChecks.map(chk => (
-                  <tr key={chk.id} className="hover:bg-[var(--bg-subtle)] transition-colors text-[var(--text-primary)] print:text-black">
-                    <td className="p-3.5 font-mono font-bold text-[var(--text-primary)] print:text-black">
+                  <tr key={chk.id} className="hover:bg-[var(--bg-subtle)] transition-colors text-[var(--text-primary)] print:text-[var(--text-primary)]">
+                    <td className="p-3.5 font-mono font-bold text-[var(--text-primary)] print:text-[var(--text-primary)]">
                       {chk.checkNumber}
                     </td>
                     <td className="p-3.5 font-medium">
                       {chk.partyName}
                     </td>
-                    <td className="p-3.5 text-[var(--text-primary)] print:text-black">
+                    <td className="p-3.5 text-[var(--text-primary)] print:text-[var(--text-primary)]">
                       {chk.bankName}
                     </td>
-                    <td className="p-3.5 text-[var(--text-secondary)] font-mono print:text-black">
+                    <td className="p-3.5 text-[var(--text-secondary)] font-mono print:text-[var(--text-primary)]">
                       {formatDate(chk.issueDate, locale)}
                     </td>
-                    <td className="p-3.5 text-[var(--text-primary)] font-mono font-semibold print:text-black">
+                    <td className="p-3.5 text-[var(--text-primary)] font-mono font-semibold print:text-[var(--text-primary)]">
                       {formatDate(chk.dueDate, locale)}
                     </td>
                     <td className="p-3.5">
                       {getStatusBadge(chk.status)}
                     </td>
-                    <td className="p-3.5 text-left font-mono font-bold text-[var(--warning)] text-sm print:text-black">
+                    <td className="p-3.5 text-left font-mono font-bold text-[var(--warning)] text-sm print:text-[var(--text-primary)]">
                       {formatCurrency(chk.amount, organization.currency, locale)}
                     </td>
                   </tr>
                 ))}
               </tbody>
-              <tfoot className="bg-[var(--bg-subtle)] text-[var(--text-primary)] font-bold border-t-2 border-[var(--border-strong)] print:bg-[var(--bg-subtle)] print:text-black">
+              <tfoot className="bg-[var(--bg-subtle)] text-[var(--text-primary)] font-bold border-t-2 border-[var(--border-strong)] print:bg-[var(--bg-subtle)] print:text-[var(--text-primary)]">
                 <tr>
                   <td colSpan={6} className="p-3.5 text-right">
                     {isAr ? "الإجمالي الكلي للشيكات الصادرة المعروضة:" : "Total Issued Portfolio Amount:"}
                   </td>
-                  <td className="p-3.5 text-left font-mono text-[var(--warning)] text-sm print:text-black">
+                  <td className="p-3.5 text-left font-mono text-[var(--warning)] text-sm print:text-[var(--text-primary)]">
                     {formatCurrency(totalAmount, organization.currency, locale)}
                   </td>
                 </tr>

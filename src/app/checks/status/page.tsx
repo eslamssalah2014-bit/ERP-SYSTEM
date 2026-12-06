@@ -6,10 +6,24 @@ import { formatCurrency, formatDate } from "@/lib/utils";
 import Modal from "@/components/ui/Modal";
 import TableSkeleton from "@/components/ui/TableSkeleton";
 import {
-  CheckSquare, Search, ArrowRightLeft, Send, CheckCircle2,
-  XCircle, Clock, AlertTriangle, Building2, Wallet, ArrowDownLeft,
-  Calendar, FileText, User, Layers, Loader2, RefreshCw
-} from "lucide-react";
+  CheckSquare,
+  MagnifyingGlass as Search,
+  ArrowsLeftRight as ArrowRightLeft,
+  PaperPlaneTilt as Send,
+  CheckCircle as CheckCircle2,
+  XCircle,
+  Clock,
+  Warning as AlertTriangle,
+  Buildings as Building2,
+  Wallet,
+  ArrowDownLeft,
+  CalendarBlank as Calendar,
+  FileText,
+  User,
+  Stack as Layers,
+  CircleNotch as Loader2,
+  ArrowsClockwise as RefreshCw,
+} from "@phosphor-icons/react";
 import { CheckRecord, CheckStatus } from "@/types/erp";
 import SearchableSelect, { SearchableOption } from "@/components/ui/SearchableSelect";
 

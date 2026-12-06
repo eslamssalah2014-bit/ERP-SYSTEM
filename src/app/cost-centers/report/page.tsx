@@ -9,10 +9,25 @@ import TableSkeleton from "@/components/ui/TableSkeleton";
 import { CostCenterType, Account, JournalLine } from "@/types/erp";
 import Link from "next/link";
 import {
-  Layers, Filter, Printer, Download, ArrowRight,
-  TrendingUp, TrendingDown, DollarSign, Calendar, FileText, CheckCircle2, ChevronRight,
-  PieChart, BarChart3, Activity, ArrowUpRight, ArrowDownRight, Percent
-} from "lucide-react";
+  Stack as Layers,
+  Funnel as Filter,
+  Printer,
+  DownloadSimple as Download,
+  ArrowRight,
+  TrendUp as TrendingUp,
+  TrendDown as TrendingDown,
+  CurrencyDollar as DollarSign,
+  CalendarBlank as Calendar,
+  FileText,
+  CheckCircle as CheckCircle2,
+  CaretRight as ChevronRight,
+  ChartPieSlice as PieChart,
+  ChartBar as BarChart3,
+  Pulse as Activity,
+  ArrowUpRight,
+  ArrowDownRight,
+  Percent,
+} from "@phosphor-icons/react";
 
 export default function CostCenterReportPage() {
   const { costCenters, journalEntries, accounts, organization, locale, isLoadingData } = useERP();

@@ -161,7 +161,7 @@ export default function MokhalasaWebsitePage() {
                       <span
                         aria-hidden="true"
                         style={{ animationDelay: `${HEADLINE_WORDS.length * MOTION.stagger.headlineWord + 80}ms` }}
-                        className="mk-brand-underline absolute start-0 end-0 bottom-0 h-[2.5px] bg-[var(--brand)] rounded-full"
+                        className="mk-brand-underline mk-slanted-dash absolute start-0 end-0 bottom-0 h-[3px] bg-[var(--brand)]"
                       />
                     )}
                   </span>
@@ -266,7 +266,7 @@ export default function MokhalasaWebsitePage() {
       <ModulesBentoSection />
 
       {/* ================================================================= */}
-      {/* SECTION 6: SECURITY & ISOLATION — DARK INK (#0E1A18)              */}
+      {/* SECTION 6: SECURITY & ISOLATION — DEEP NAVY INK (--ink-bg)        */}
       {/* ================================================================= */}
       <SecurityIsolationSection />
 
@@ -281,7 +281,7 @@ export default function MokhalasaWebsitePage() {
       <FaqSection />
 
       {/* ================================================================= */}
-      {/* SECTION 9: FULL-WIDTH TEAL (#0F5C55) FINAL CTA BAND               */}
+      {/* SECTION 9: FULL-WIDTH DEEP NAVY FINAL CTA BAND (--cta-band-bg)    */}
       {/* ================================================================= */}
       <FinalCtaBand />
 

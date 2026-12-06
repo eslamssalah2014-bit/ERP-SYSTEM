@@ -6,9 +6,19 @@ import { formatCurrency, formatDate } from "@/lib/utils";
 import Modal from "@/components/ui/Modal";
 import TableSkeleton from "@/components/ui/TableSkeleton";
 import {
-  Wallet, Plus, ArrowDownLeft, ArrowUpRight, Building2,
-  CreditCard, CheckCircle2, History, Banknote, Trash2, Loader2, AlertCircle
-} from "lucide-react";
+  Wallet,
+  Plus,
+  ArrowDownLeft,
+  ArrowUpRight,
+  Buildings as Building2,
+  CreditCard,
+  CheckCircle as CheckCircle2,
+  ClockCounterClockwise as History,
+  Money as Banknote,
+  Trash as Trash2,
+  CircleNotch as Loader2,
+  WarningCircle as AlertCircle,
+} from "@phosphor-icons/react";
 
 export default function TreasuryPage() {
   const {

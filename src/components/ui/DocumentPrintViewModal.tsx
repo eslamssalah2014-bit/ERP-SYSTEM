@@ -4,7 +4,12 @@ import React, { useEffect, useState } from "react";
 import { useERP } from "@/context/erp-context";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import Modal from "./Modal";
-import { Printer, Mail, Send, CheckCircle2 } from "lucide-react";
+import {
+  Printer,
+  EnvelopeSimple as Mail,
+  PaperPlaneTilt as Send,
+  CheckCircle as CheckCircle2,
+} from "@phosphor-icons/react";
 
 export interface PrintableDocumentItem {
   productId?: string;

@@ -6,8 +6,16 @@ import Modal from "@/components/ui/Modal";
 import TableSkeleton from "@/components/ui/TableSkeleton";
 import { CostCenter, CostCenterType } from "@/types/erp";
 import {
-  Layers, Plus, Search, Edit, Trash2, AlertTriangle, CheckCircle2, Loader2, AlertCircle
-} from "lucide-react";
+  Stack as Layers,
+  Plus,
+  MagnifyingGlass as Search,
+  PencilSimple as Edit,
+  Trash as Trash2,
+  Warning as AlertTriangle,
+  CheckCircle as CheckCircle2,
+  CircleNotch as Loader2,
+  WarningCircle as AlertCircle,
+} from "@phosphor-icons/react";
 
 export default function CostCentersPage() {
   const { costCenters, addCostCenter, updateCostCenter, deleteCostCenter, organization, locale, showToast, isLoadingData } = useERP();
@@ -342,7 +350,7 @@ export default function CostCentersPage() {
               {filteredCostCenters.map(({ cc, parent, childrenCount, depth }) => {
                 const isChild = depth > 0;
                 return (
-                  <tr key={cc.id} className={`hover:bg-[var(--bg-subtle)] ${depth === 0 ? "bg-slate-850/40" : ""}`}>
+                  <tr key={cc.id} className={`hover:bg-[var(--bg-subtle)] ${depth === 0 ? "bg-[var(--bg-subtle)]" : ""}`}>
                     <td className="p-3.5 font-mono font-bold text-[var(--positive)]">
                       {cc.code}
                     </td>

@@ -11,10 +11,23 @@ import {
   PERMISSION_ACTIONS,
 } from "@/lib/permissions-schema";
 import {
-  Users, Plus, Edit, Trash2, Shield, Key, Search, Check,
-  CheckSquare, Square, Loader2, AlertCircle, UserCheck, UserX,
-  Copy, ShieldCheck
-} from "lucide-react";
+  Users,
+  Plus,
+  PencilSimple as Edit,
+  Trash as Trash2,
+  Shield,
+  Key,
+  MagnifyingGlass as Search,
+  Check,
+  CheckSquare,
+  Square,
+  CircleNotch as Loader2,
+  WarningCircle as AlertCircle,
+  UserCheck,
+  UserMinus as UserX,
+  Copy,
+  ShieldCheck,
+} from "@phosphor-icons/react";
 
 export default function UserManagementSection({ isAr }: { isAr: boolean }) {
   const {

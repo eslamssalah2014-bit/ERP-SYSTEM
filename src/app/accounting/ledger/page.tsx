@@ -8,9 +8,18 @@ import { exportTableToExcel } from "@/lib/excel-export";
 import { ReportPrintHeader, ReportPrintFooter } from "@/components/ui/ReportPrintHeader";
 import TableSkeleton from "@/components/ui/TableSkeleton";
 import {
-  BookOpen, Search, Printer, Download, Filter,
-  Calendar, Layers, FileText, ArrowUpDown, ChevronDown, CheckCircle2
-} from "lucide-react";
+  BookOpen,
+  MagnifyingGlass as Search,
+  Printer,
+  DownloadSimple as Download,
+  Funnel as Filter,
+  CalendarBlank as Calendar,
+  Stack as Layers,
+  FileText,
+  ArrowsDownUp as ArrowUpDown,
+  CaretDown as ChevronDown,
+  CheckCircle as CheckCircle2,
+} from "@phosphor-icons/react";
 
 export default function LedgerPage() {
   const { accounts, journalEntries, organization, locale, isLoadingData } = useERP();

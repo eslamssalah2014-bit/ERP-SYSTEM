@@ -8,9 +8,18 @@ import { exportTableToExcel } from "@/lib/excel-export";
 import { ReportPrintHeader, ReportPrintFooter } from "@/components/ui/ReportPrintHeader";
 import TableSkeleton from "@/components/ui/TableSkeleton";
 import {
-  Scale, CheckCircle2, AlertTriangle, Printer, Download,
-  Filter, Search, Calendar, Layers, ChevronDown, Check
-} from "lucide-react";
+  Scales as Scale,
+  CheckCircle as CheckCircle2,
+  Warning as AlertTriangle,
+  Printer,
+  DownloadSimple as Download,
+  Funnel as Filter,
+  MagnifyingGlass as Search,
+  CalendarBlank as Calendar,
+  Stack as Layers,
+  CaretDown as ChevronDown,
+  Check,
+} from "@phosphor-icons/react";
 
 export default function TrialBalancePage() {
   const { accounts, journalEntries, organization, locale, isLoadingData } = useERP();
