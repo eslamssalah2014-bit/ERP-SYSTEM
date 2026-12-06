@@ -4,6 +4,7 @@ import React, { useState, useMemo } from "react";
 import { useERP } from "@/context/erp-context";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import TableSkeleton from "@/components/ui/TableSkeleton";
+import { DateRangePicker } from "@/components/ui/primitives";
 import {
   FileXls as FileSpreadsheet,
   MagnifyingGlass as Search,
@@ -126,24 +127,18 @@ export default function SupplierBalancesReportPage() {
       </div>
 
       {/* Filters Toolbar - Screen only */}
-      <div className="print:hidden bg-[var(--bg-surface)] p-4 rounded-[var(--radius-md)] border border-[var(--border)] grid grid-cols-1 sm:grid-cols-3 gap-4 items-center">
+      <div className="print:hidden bg-[var(--bg-surface)] p-4 rounded-[var(--radius-md)] border border-[var(--border)] grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
         <div>
-          <label className="block text-[var(--text-secondary)] text-xs font-semibold mb-1">{isAr ? "من تاريخ" : "From Date"}</label>
-          <input
-            type="date"
-            value={fromDate}
-            onChange={(e) => setFromDate(e.target.value)}
-            className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
-          />
-        </div>
-
-        <div>
-          <label className="block text-[var(--text-secondary)] text-xs font-semibold mb-1">{isAr ? "إلى تاريخ" : "To Date"}</label>
-          <input
-            type="date"
-            value={toDate}
-            onChange={(e) => setToDate(e.target.value)}
-            className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
+          <label className="block text-[var(--text-secondary)] text-xs font-semibold mb-1">{isAr ? "الفترة الزمنية" : "Date Range"}</label>
+          <DateRangePicker
+            from={fromDate}
+            to={toDate}
+            onChange={({ from, to }) => {
+              setFromDate(from);
+              setToDate(to);
+            }}
+            isAr={isAr}
+            className="w-full"
           />
         </div>
 
@@ -156,7 +151,7 @@ export default function SupplierBalancesReportPage() {
               placeholder={isAr ? "بحث..." : "Search..."}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] pr-9 pl-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
+              className="w-full h-8.5 bg-[var(--bg-subtle)] border border-[var(--border-strong)] rounded-[var(--radius-md)] pr-9 pl-3 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
             />
           </div>
         </div>

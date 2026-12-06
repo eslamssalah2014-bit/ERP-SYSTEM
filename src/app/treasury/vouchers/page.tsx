@@ -5,6 +5,7 @@ import { useERP } from "@/context/erp-context";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import VoucherPrintModal, { VoucherPrintData } from "@/components/ui/VoucherPrintModal";
 import TableSkeleton from "@/components/ui/TableSkeleton";
+import { DateRangePicker } from "@/components/ui/primitives";
 import {
   FileXls as FileSpreadsheet,
   MagnifyingGlass as Search,
@@ -317,17 +318,14 @@ export default function VouchersRegisterPage() {
             ))}
           </select>
 
-          <input
-            type="date"
-            value={startDate}
-            onChange={e => setStartDate(e.target.value)}
-            className="bg-[var(--bg-subtle)] border border-[var(--border)] rounded-lg px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
-          />
-          <input
-            type="date"
-            value={endDate}
-            onChange={e => setEndDate(e.target.value)}
-            className="bg-[var(--bg-subtle)] border border-[var(--border)] rounded-lg px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
+          <DateRangePicker
+            from={startDate}
+            to={endDate}
+            onChange={({ from, to }) => {
+              setStartDate(from);
+              setEndDate(to);
+            }}
+            isAr={isAr}
           />
 
           {(searchTerm || selectedTreasury !== "all" || startDate || endDate) && (

@@ -6,6 +6,7 @@ import { useERP } from "@/context/erp-context";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { exportTableToExcel } from "@/lib/excel-export";
 import { ReportPrintHeader } from "@/components/ui/ReportPrintHeader";
+import { DateRangePicker } from "@/components/ui/primitives";
 import {
   ShoppingCart,
   FileXls as FileSpreadsheet,
@@ -436,25 +437,18 @@ export default function SalesReportsPage() {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 text-xs">
-          {/* Date From */}
-          <div>
-            <label className="block text-[var(--text-secondary)] mb-1 font-semibold">{isAr ? "من تاريخ:" : "From Date:"}</label>
-            <input
-              type="date"
-              value={dateFrom}
-              onChange={e => setDateFrom(e.target.value)}
-              className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--brand)]"
-            />
-          </div>
-
-          {/* Date To */}
-          <div>
-            <label className="block text-[var(--text-secondary)] mb-1 font-semibold">{isAr ? "إلى تاريخ:" : "To Date:"}</label>
-            <input
-              type="date"
-              value={dateTo}
-              onChange={e => setDateTo(e.target.value)}
-              className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--brand)]"
+          {/* Date Range */}
+          <div className="sm:col-span-2">
+            <label className="block text-[var(--text-secondary)] mb-1 font-semibold">{isAr ? "الفترة الزمنية:" : "Date Range:"}</label>
+            <DateRangePicker
+              from={dateFrom}
+              to={dateTo}
+              onChange={({ from, to }) => {
+                setDateFrom(from);
+                setDateTo(to);
+              }}
+              isAr={isAr}
+              className="w-full"
             />
           </div>
 

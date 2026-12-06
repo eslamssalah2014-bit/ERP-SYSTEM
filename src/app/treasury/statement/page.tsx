@@ -5,6 +5,7 @@ import { useERP } from "@/context/erp-context";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { computeTreasuryStatement } from "@/lib/accounting-engine";
 import TableSkeleton from "@/components/ui/TableSkeleton";
+import { DateRangePicker } from "@/components/ui/primitives";
 import {
   FileXls as FileSpreadsheet,
   MagnifyingGlass as Search,
@@ -152,25 +153,15 @@ export default function TreasuryStatementPage() {
           </select>
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-[var(--text-secondary)] font-medium">{isAr ? "من تاريخ:" : "From:"}</span>
-          <input
-            type="date"
-            value={startDate}
-            onChange={e => setStartDate(e.target.value)}
-            className="bg-[var(--bg-subtle)] border border-[var(--border)] rounded-lg px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
-          />
-        </div>
-
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-[var(--text-secondary)] font-medium">{isAr ? "إلى تاريخ:" : "To:"}</span>
-          <input
-            type="date"
-            value={endDate}
-            onChange={e => setEndDate(e.target.value)}
-            className="bg-[var(--bg-subtle)] border border-[var(--border)] rounded-lg px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
-          />
-        </div>
+        <DateRangePicker
+          from={startDate}
+          to={endDate}
+          onChange={({ from, to }) => {
+            setStartDate(from);
+            setEndDate(to);
+          }}
+          isAr={isAr}
+        />
 
         {(selectedTreasuryId !== "all" || startDate || endDate) && (
           <button

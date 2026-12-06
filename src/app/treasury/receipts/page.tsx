@@ -6,6 +6,7 @@ import { formatCurrency, formatDate } from "@/lib/utils";
 import Modal from "@/components/ui/Modal";
 import VoucherPrintModal, { VoucherPrintData } from "@/components/ui/VoucherPrintModal";
 import TableSkeleton from "@/components/ui/TableSkeleton";
+import { DateRangePicker, DateInput } from "@/components/ui/primitives";
 import {
   Wallet,
   Plus,
@@ -368,17 +369,14 @@ export default function CashReceiptsPage() {
           ))}
         </select>
 
-        <input
-          type="date"
-          value={startDate}
-          onChange={e => setStartDate(e.target.value)}
-          className="bg-[var(--bg-subtle)] border border-[var(--border)] rounded-lg px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
-        />
-        <input
-          type="date"
-          value={endDate}
-          onChange={e => setEndDate(e.target.value)}
-          className="bg-[var(--bg-subtle)] border border-[var(--border)] rounded-lg px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
+        <DateRangePicker
+          from={startDate}
+          to={endDate}
+          onChange={({ from, to }) => {
+            setStartDate(from);
+            setEndDate(to);
+          }}
+          isAr={isAr}
         />
 
         {(searchTerm || selectedTreasuryFilter !== "all" || startDate || endDate) && (
@@ -526,11 +524,9 @@ export default function CashReceiptsPage() {
             </div>
             <div>
               <label className="block text-[var(--text-secondary)] mb-1">{isAr ? "التاريخ:" : "Date:"}</label>
-              <input
-                type="date"
+              <DateInput
                 value={formData.date}
-                onChange={e => setFormData({ ...formData, date: e.target.value })}
-                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-lg px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
+                onChange={(val) => setFormData({ ...formData, date: val })}
                 required
               />
             </div>

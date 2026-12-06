@@ -5,6 +5,7 @@ import { useERP } from "@/context/erp-context";
 import { formatCurrency, formatDate, generateId } from "@/lib/utils";
 import Modal from "@/components/ui/Modal";
 import TableSkeleton from "@/components/ui/TableSkeleton";
+import { DateInput } from "@/components/ui/primitives";
 import SearchableSelect, { SearchableOption } from "@/components/ui/SearchableSelect";
 import DocumentPrintViewModal from "@/components/ui/DocumentPrintViewModal";
 import { PurchaseInvoice, PurchaseInvoiceItem } from "@/types/erp";
@@ -556,12 +557,10 @@ export default function PurchaseOrdersPage() {
               <label className="block text-xs font-bold text-[var(--text-primary)] mb-1.5">
                 {isAr ? "تاريخ أمر الشراء" : "Order Date"}
               </label>
-              <input
-                type="date"
+              <DateInput
                 required
                 value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="w-full px-3 py-2 bg-[var(--bg-subtle)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)] font-mono"
+                onChange={setDate}
               />
             </div>
 
@@ -569,12 +568,10 @@ export default function PurchaseOrdersPage() {
               <label className="block text-xs font-bold text-[var(--text-primary)] mb-1.5">
                 {isAr ? "تاريخ التوريد المتوقع" : "Expected Delivery Date"}
               </label>
-              <input
-                type="date"
+              <DateInput
                 required
                 value={dueDate}
-                onChange={(e) => setDueDate(e.target.value)}
-                className="w-full px-3 py-2 bg-[var(--bg-subtle)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)] font-mono"
+                onChange={setDueDate}
               />
             </div>
           </div>

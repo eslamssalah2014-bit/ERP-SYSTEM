@@ -8,6 +8,7 @@ import { formatCurrency, formatDate } from "@/lib/utils";
 import { exportTableToExcel } from "@/lib/excel-export";
 import Modal from "@/components/ui/Modal";
 import TableSkeleton from "@/components/ui/TableSkeleton";
+import { DateRangePicker, DateInput } from "@/components/ui/primitives";
 import { ReportPrintHeader } from "@/components/ui/ReportPrintHeader";
 import SearchableSelect, { SearchableOption } from "@/components/ui/SearchableSelect";
 import {
@@ -1438,25 +1439,15 @@ export default function FixedAssetDepreciationPage() {
                 </select>
               </div>
 
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs text-[var(--text-secondary)] font-semibold">{isAr ? "من:" : "From:"}</span>
-                <input
-                  type="date"
-                  value={reportFromDate}
-                  onChange={e => setReportFromDate(e.target.value)}
-                  className="bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)] font-mono"
-                />
-              </div>
-
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs text-[var(--text-secondary)] font-semibold">{isAr ? "إلى:" : "To:"}</span>
-                <input
-                  type="date"
-                  value={reportToDate}
-                  onChange={e => setReportToDate(e.target.value)}
-                  className="bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)] font-mono"
-                />
-              </div>
+              <DateRangePicker
+                from={reportFromDate}
+                to={reportToDate}
+                onChange={({ from, to }) => {
+                  setReportFromDate(from);
+                  setReportToDate(to);
+                }}
+                isAr={isAr}
+              />
             </div>
 
             <div className="flex items-center gap-2">
@@ -1762,12 +1753,10 @@ export default function FixedAssetDepreciationPage() {
             {/* Purchase Date */}
             <div className="space-y-1">
               <label className="text-[var(--text-secondary)] font-semibold">{isAr ? "تاريخ الشراء *" : "Purchase Date *"}</label>
-              <input
-                type="date"
+              <DateInput
                 required
                 value={formPurchaseDate}
-                onChange={e => setFormPurchaseDate(e.target.value)}
-                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)] font-mono"
+                onChange={setFormPurchaseDate}
               />
             </div>
 
@@ -2156,11 +2145,10 @@ export default function FixedAssetDepreciationPage() {
 
             <div className="flex items-center gap-2">
               <span className="text-[var(--text-secondary)] font-semibold">{isAr ? "تاريخ إقفال الفترة:" : "Period End Date:"}</span>
-              <input
-                type="date"
+              <DateInput
                 value={reviewPeriodEndDate}
-                onChange={e => setReviewPeriodEndDate(e.target.value)}
-                className="bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] px-3 py-1.5 text-[var(--text-primary)] font-mono font-bold focus:outline-none focus:border-[var(--brand)]"
+                onChange={setReviewPeriodEndDate}
+                className="w-40"
               />
             </div>
           </div>

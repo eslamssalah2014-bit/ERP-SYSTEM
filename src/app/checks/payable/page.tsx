@@ -7,6 +7,7 @@ import { formatCurrency, formatDate } from "@/lib/utils";
 import Modal from "@/components/ui/Modal";
 import VoucherPrintModal, { VoucherPrintData } from "@/components/ui/VoucherPrintModal";
 import TableSkeleton from "@/components/ui/TableSkeleton";
+import { DateRangePicker, DateInput } from "@/components/ui/primitives";
 import {
   CreditCard,
   Plus,
@@ -719,18 +720,14 @@ export default function PayableNotesPage() {
           <option value="bounced">{isAr ? "مرتجع / ملغي" : "Cancelled"}</option>
         </select>
 
-        <input
-          type="date"
-          value={dateFrom}
-          onChange={e => setDateFrom(e.target.value)}
-          className="bg-[var(--bg-subtle)] border border-[var(--border)] rounded-lg px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
-        />
-
-        <input
-          type="date"
-          value={dateTo}
-          onChange={e => setDateTo(e.target.value)}
-          className="bg-[var(--bg-subtle)] border border-[var(--border)] rounded-lg px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
+        <DateRangePicker
+          from={dateFrom}
+          to={dateTo}
+          onChange={({ from, to }) => {
+            setDateFrom(from);
+            setDateTo(to);
+          }}
+          isAr={isAr}
         />
       </div>
 
@@ -1036,12 +1033,10 @@ export default function PayableNotesPage() {
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                 <div className="sm:col-span-4">
                   <label className="block text-[var(--text-secondary)] mb-1 font-semibold">{isAr ? "تاريخ السند:" : "Voucher Date:"}</label>
-                  <input
-                    type="date"
+                  <DateInput
                     required
                     value={editVoucherDate}
-                    onChange={e => setEditVoucherDate(e.target.value)}
-                    className="w-full bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--brand)]"
+                    onChange={setEditVoucherDate}
                   />
                 </div>
 
@@ -1233,15 +1228,12 @@ export default function PayableNotesPage() {
 
                     <div className="col-span-2">
                       <label className="block text-[10px] text-[var(--text-secondary)] mb-0.5">{isAr ? "تاريخ الاستحقاق:" : "Due Date:"}</label>
-                      <input
-                        type="date"
+                      <DateInput
                         required
                         value={item.dueDate}
-                        onChange={e => {
-                          const val = e.target.value;
-                          setEditCheckItems(prev => prev.map((c, i) => i === idx ? { ...c, dueDate: val } : c));
-                        }}
-                        className="w-full bg-[var(--bg-subtle)] border border-[var(--border-strong)] rounded-lg px-2 py-1.5 text-[var(--text-primary)] font-mono text-xs"
+                        onChange={(val) =>
+                          setEditCheckItems(prev => prev.map((c, i) => i === idx ? { ...c, dueDate: val } : c))
+                        }
                       />
                     </div>
 
@@ -1341,12 +1333,10 @@ export default function PayableNotesPage() {
               </div>
               <div className="sm:col-span-3">
                 <label className="block text-[var(--text-secondary)] mb-1 font-semibold">{isAr ? "تاريخ السند *" : "Date *"}</label>
-                <input
-                  type="date"
+                <DateInput
                   required
                   value={voucherDate}
-                  onChange={e => setVoucherDate(e.target.value)}
-                  className="w-full bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--brand)]"
+                  onChange={setVoucherDate}
                 />
               </div>
 
@@ -1554,12 +1544,10 @@ export default function PayableNotesPage() {
 
                   <div className="col-span-2">
                     <label className="block text-[10px] text-[var(--text-secondary)] mb-0.5">{isAr ? "تاريخ الاستحقاق *" : "Due Date *"}</label>
-                    <input
-                      type="date"
+                    <DateInput
                       required
                       value={chk.dueDate}
-                      onChange={e => handleUpdateCheckRow(chk.id, "dueDate", e.target.value)}
-                      className="w-full bg-[var(--bg-subtle)] border border-[var(--border-strong)] rounded-lg px-2 py-1.5 text-[var(--text-primary)] font-mono text-xs"
+                      onChange={(val) => handleUpdateCheckRow(chk.id, "dueDate", val)}
                     />
                   </div>
 

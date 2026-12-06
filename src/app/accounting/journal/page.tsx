@@ -7,6 +7,7 @@ import { computeMonthlyJournalNumbers } from "@/lib/accounting-engine";
 import Modal from "@/components/ui/Modal";
 import JournalVoucherPrintModal from "@/components/ui/JournalVoucherPrintModal";
 import TableSkeleton from "@/components/ui/TableSkeleton";
+import { DateInput } from "@/components/ui/primitives";
 import { JournalLine, JournalEntry } from "@/types/erp";
 import SearchableSelect, { SearchableOption } from "@/components/ui/SearchableSelect";
 import {
@@ -415,12 +416,10 @@ export default function JournalPage() {
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 bg-[var(--bg-subtle)] p-4 rounded-[var(--radius-md)] border border-[var(--border)]">
             <div className="sm:col-span-3">
               <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "تاريخ القيد *" : "Date *"}</label>
-              <input
-                type="date"
+              <DateInput
                 required
                 value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="w-full bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2.5 text-[var(--text-primary)] font-mono"
+                onChange={setDate}
               />
             </div>
             <div className="sm:col-span-9">

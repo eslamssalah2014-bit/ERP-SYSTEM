@@ -7,6 +7,7 @@ import { formatCurrency } from "@/lib/utils";
 import { exportTableToExcel } from "@/lib/excel-export";
 import { ReportPrintHeader, ReportPrintFooter } from "@/components/ui/ReportPrintHeader";
 import TableSkeleton from "@/components/ui/TableSkeleton";
+import { DateRangePicker } from "@/components/ui/primitives";
 import {
   Scales as Scale,
   CheckCircle as CheckCircle2,
@@ -193,23 +194,17 @@ export default function TrialBalancePage() {
           </select>
         </div>
 
-        <div>
-          <label className="block text-[var(--text-secondary)] font-bold mb-1">{isAr ? "من تاريخ:" : "From Date:"}</label>
-          <input
-            type="date"
-            value={fromDate}
-            onChange={(e) => setFromDate(e.target.value)}
-            className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono"
-          />
-        </div>
-
-        <div>
-          <label className="block text-[var(--text-secondary)] font-bold mb-1">{isAr ? "إلى تاريخ:" : "To Date:"}</label>
-          <input
-            type="date"
-            value={toDate}
-            onChange={(e) => setToDate(e.target.value)}
-            className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono"
+        <div className="sm:col-span-2">
+          <label className="block text-[var(--text-secondary)] font-bold mb-1">{isAr ? "الفترة الزمنية:" : "Date Range:"}</label>
+          <DateRangePicker
+            from={fromDate}
+            to={toDate}
+            onChange={({ from, to }) => {
+              setFromDate(from);
+              setToDate(to);
+            }}
+            isAr={isAr}
+            className="w-full"
           />
         </div>
       </div>

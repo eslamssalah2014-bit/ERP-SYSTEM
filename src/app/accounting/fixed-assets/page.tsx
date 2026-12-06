@@ -8,6 +8,7 @@ import { formatCurrency, formatDate } from "@/lib/utils";
 import { exportTableToExcel } from "@/lib/excel-export";
 import Modal from "@/components/ui/Modal";
 import TableSkeleton from "@/components/ui/TableSkeleton";
+import { DateRangePicker, DateInput } from "@/components/ui/primitives";
 import { ReportPrintHeader } from "@/components/ui/ReportPrintHeader";
 import {
   Buildings as Building2,
@@ -584,20 +585,16 @@ export default function FixedAssetsRegisterPage() {
             </select>
           </div>
         ) : (
-          <div className="flex gap-2">
-            <input
-              type="date"
-              value={reportDateFrom}
-              onChange={(e) => setReportDateFrom(e.target.value)}
-              className="w-1/2 bg-[var(--bg-subtle)] border border-[var(--border)] text-xs text-[var(--text-primary)] rounded-[var(--radius-sm)] px-2 py-2 focus:outline-none focus:border-[var(--brand)]"
-              title={isAr ? "من تاريخ" : "From Date"}
-            />
-            <input
-              type="date"
-              value={reportDateTo}
-              onChange={(e) => setReportDateTo(e.target.value)}
-              className="w-1/2 bg-[var(--bg-subtle)] border border-[var(--border)] text-xs text-[var(--text-primary)] rounded-[var(--radius-sm)] px-2 py-2 focus:outline-none focus:border-[var(--brand)]"
-              title={isAr ? "إلى تاريخ" : "To Date"}
+          <div>
+            <DateRangePicker
+              from={reportDateFrom}
+              to={reportDateTo}
+              onChange={({ from, to }) => {
+                setReportDateFrom(from);
+                setReportDateTo(to);
+              }}
+              isAr={isAr}
+              className="w-full"
             />
           </div>
         )}
@@ -898,12 +895,10 @@ export default function FixedAssetsRegisterPage() {
                 <label className="text-xs text-[var(--text-secondary)] block mb-1 font-bold">
                   {isAr ? "تاريخ الشراء *" : "Purchase Date *"}
                 </label>
-                <input
-                  type="date"
+                <DateInput
                   required
                   value={formPurchaseDate}
-                  onChange={(e) => setFormPurchaseDate(e.target.value)}
-                  className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] text-xs text-[var(--text-primary)] px-3 py-2 rounded-[var(--radius-sm)] focus:border-[var(--brand)]"
+                  onChange={setFormPurchaseDate}
                 />
               </div>
             </div>

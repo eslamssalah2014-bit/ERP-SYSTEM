@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useERP } from "@/context/erp-context";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import TableSkeleton from "@/components/ui/TableSkeleton";
+import { DateRangePicker } from "@/components/ui/primitives";
 import {
   FileText,
   Printer,
@@ -118,13 +119,13 @@ export function CustomerStatementContent({ paramId }: { paramId?: string }) {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-[var(--bg-surface)] p-4 rounded-[var(--radius-md)] border border-[var(--border)]">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-[var(--bg-surface)] p-4 rounded-[var(--radius-md)] border border-[var(--border)] items-end">
           <div>
             <label className="block text-[var(--text-secondary)] text-xs font-semibold mb-1">{isAr ? "اختيار العميل *" : "Select Customer *"}</label>
             <select
               value={selectedCustomerId}
               onChange={(e) => setSelectedCustomerId(e.target.value)}
-              className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-xs text-[var(--text-primary)] font-bold focus:outline-none focus:border-[var(--brand)]"
+              className="w-full h-8.5 bg-[var(--bg-subtle)] border border-[var(--border-strong)] rounded-[var(--radius-md)] px-3 text-xs text-[var(--text-primary)] font-bold focus:outline-none focus:border-[var(--brand)]"
             >
               {customers.map(c => (
                 <option key={c.id} value={c.id}>
@@ -135,22 +136,16 @@ export function CustomerStatementContent({ paramId }: { paramId?: string }) {
           </div>
 
           <div>
-            <label className="block text-[var(--text-secondary)] text-xs font-semibold mb-1">{isAr ? "من تاريخ" : "From Date"}</label>
-            <input
-              type="date"
-              value={fromDate}
-              onChange={(e) => setFromDate(e.target.value)}
-              className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
-            />
-          </div>
-
-          <div>
-            <label className="block text-[var(--text-secondary)] text-xs font-semibold mb-1">{isAr ? "إلى تاريخ" : "To Date"}</label>
-            <input
-              type="date"
-              value={toDate}
-              onChange={(e) => setToDate(e.target.value)}
-              className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
+            <label className="block text-[var(--text-secondary)] text-xs font-semibold mb-1">{isAr ? "الفترة الزمنية" : "Date Range"}</label>
+            <DateRangePicker
+              from={fromDate}
+              to={toDate}
+              onChange={({ from, to }) => {
+                setFromDate(from);
+                setToDate(to);
+              }}
+              isAr={isAr}
+              className="w-full"
             />
           </div>
         </div>

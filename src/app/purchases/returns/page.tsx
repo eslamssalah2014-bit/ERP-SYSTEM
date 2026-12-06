@@ -5,6 +5,7 @@ import { useERP } from "@/context/erp-context";
 import { formatCurrency, formatDate, generateId } from "@/lib/utils";
 import Modal from "@/components/ui/Modal";
 import TableSkeleton from "@/components/ui/TableSkeleton";
+import { DateInput } from "@/components/ui/primitives";
 import SearchableSelect, { SearchableOption } from "@/components/ui/SearchableSelect";
 import DocumentPrintViewModal from "@/components/ui/DocumentPrintViewModal";
 import { PurchaseReturn, PurchaseReturnItem } from "@/types/erp";
@@ -415,12 +416,10 @@ export default function PurchaseReturnsPage() {
 
             <div>
               <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "تاريخ الإرجاع *" : "Return Date *"}</label>
-              <input
-                type="date"
+              <DateInput
                 required
                 value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="w-full bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
+                onChange={setDate}
               />
             </div>
 

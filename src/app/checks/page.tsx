@@ -5,6 +5,7 @@ import { useERP } from "@/context/erp-context";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import Modal from "@/components/ui/Modal";
 import TableSkeleton from "@/components/ui/TableSkeleton";
+import { DateInput } from "@/components/ui/primitives";
 import { CheckRecord, CheckStatus } from "@/types/erp";
 import {
   CheckSquare,
@@ -404,23 +405,19 @@ export default function ChecksPage() {
 
             <div>
               <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "تاريخ التحرير *" : "Issue Date *"}</label>
-              <input
-                type="date"
+              <DateInput
                 required
                 value={issueDate}
-                onChange={(e) => setIssueDate(e.target.value)}
-                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono"
+                onChange={setIssueDate}
               />
             </div>
 
             <div>
               <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "تاريخ الاستحقاق *" : "Due Date *"}</label>
-              <input
-                type="date"
+              <DateInput
                 required
                 value={dueDate}
-                onChange={(e) => setDueDate(e.target.value)}
-                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono"
+                onChange={setDueDate}
               />
             </div>
 

@@ -6,6 +6,7 @@ import { formatCurrency, formatDate } from "@/lib/utils";
 import { exportTableToExcel } from "@/lib/excel-export";
 import { ReportPrintHeader, ReportPrintFooter } from "@/components/ui/ReportPrintHeader";
 import TableSkeleton from "@/components/ui/TableSkeleton";
+import { DateRangePicker } from "@/components/ui/primitives";
 import { CostCenterType, Account, JournalLine } from "@/types/erp";
 import Link from "next/link";
 import {
@@ -400,23 +401,17 @@ export default function CostCenterReportPage() {
             </select>
           </div>
 
-          <div>
-            <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "من تاريخ:" : "From Date:"}</label>
-            <input
-              type="date"
-              value={dateFrom}
-              onChange={e => setDateFrom(e.target.value)}
-              className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--brand)]"
-            />
-          </div>
-
-          <div>
-            <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "إلى تاريخ:" : "To Date:"}</label>
-            <input
-              type="date"
-              value={dateTo}
-              onChange={e => setDateTo(e.target.value)}
-              className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--brand)]"
+          <div className="sm:col-span-2">
+            <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "الفترة الزمنية:" : "Date Range:"}</label>
+            <DateRangePicker
+              from={dateFrom}
+              to={dateTo}
+              onChange={({ from, to }) => {
+                setDateFrom(from);
+                setDateTo(to);
+              }}
+              isAr={isAr}
+              className="w-full"
             />
           </div>
         </div>
@@ -428,7 +423,7 @@ export default function CostCenterReportPage() {
                 type="checkbox"
                 checked={includeChildren}
                 onChange={e => setIncludeChildren(e.target.checked)}
-                className="w-4 h-4 accent-emerald-500 rounded cursor-pointer"
+                className="w-4 h-4 accent-[var(--brand)] rounded cursor-pointer"
               />
               <span>{isAr ? "تضمين حركات المراكز الفرعية التابعة لهذا المركز" : "Include Sub-centers movements"}</span>
             </label>

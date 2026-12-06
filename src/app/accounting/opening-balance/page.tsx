@@ -5,6 +5,7 @@ import { useERP } from "@/context/erp-context";
 import { formatCurrency, formatDate, generateId } from "@/lib/utils";
 import Modal from "@/components/ui/Modal";
 import TableSkeleton from "@/components/ui/TableSkeleton";
+import { DateInput } from "@/components/ui/primitives";
 import { JournalEntry, JournalLine, Account, AccountType } from "@/types/erp";
 import { buildHierarchicalAccountTree } from "@/lib/accounting-engine";
 import {
@@ -359,11 +360,9 @@ export default function OpeningBalancePage() {
               <label className="block text-[var(--text-secondary)] font-semibold mb-1">
                 {isAr ? "تاريخ القيد الافتتاحي *" : "Entry Date *"}
               </label>
-              <input
-                type="date"
+              <DateInput
                 value={entryDate}
-                onChange={(e) => setEntryDate(e.target.value)}
-                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono"
+                onChange={setEntryDate}
               />
             </div>
             <div>

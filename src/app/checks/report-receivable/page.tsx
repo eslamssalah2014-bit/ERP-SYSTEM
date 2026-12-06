@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { useERP } from "@/context/erp-context";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import TableSkeleton from "@/components/ui/TableSkeleton";
+import { DateRangePicker, DateInput } from "@/components/ui/primitives";
 import {
   FileXls as FileSpreadsheet,
   MagnifyingGlass as Search,
@@ -238,39 +239,31 @@ export default function ReceivableChecksReportPage() {
           ))}
         </select>
 
-        <div className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
-          <span>{isAr ? "استحقاق من:" : "Due From:"}</span>
-          <input
-            type="date"
-            value={dueStart}
-            onChange={e => setDueStart(e.target.value)}
-            className="bg-[var(--bg-subtle)] border border-[var(--border)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)]"
-          />
-          <span>{isAr ? "إلى:" : "To:"}</span>
-          <input
-            type="date"
-            value={dueEnd}
-            onChange={e => setDueEnd(e.target.value)}
-            className="bg-[var(--bg-subtle)] border border-[var(--border)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)]"
-          />
-        </div>
+        <DateRangePicker
+          from={dueStart}
+          to={dueEnd}
+          onChange={({ from, to }) => {
+            setDueStart(from);
+            setDueEnd(to);
+          }}
+          isAr={isAr}
+        />
 
-        <div className="flex items-center gap-2 bg-[var(--bg-subtle)] border border-[var(--border)] rounded-lg px-3 py-1.5 text-xs">
+        <div className="flex items-center gap-2 bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-md)] px-3 py-1.5 text-xs">
           <label className="flex items-center gap-1.5 cursor-pointer text-[var(--warning)] font-semibold select-none">
             <input
               type="checkbox"
               checked={dueChequesOnly}
               onChange={e => setDueChequesOnly(e.target.checked)}
-              className="rounded bg-[var(--bg-surface)] border-[var(--border-strong)] text-[var(--warning)] focus:ring-0"
+              className="rounded bg-[var(--bg-surface)] border-[var(--border-strong)] accent-[var(--brand)] focus:ring-0"
             />
             <span>{isAr ? "شيكات مستحقة فقط (غير محصلة)" : "Due Cheques Only"}</span>
           </label>
           {dueChequesOnly && (
-            <input
-              type="date"
+            <DateInput
               value={dueChequesDate}
-              onChange={e => setDueChequesDate(e.target.value)}
-              className="bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded px-2 py-0.5 text-xs text-[var(--text-primary)]"
+              onChange={setDueChequesDate}
+              className="w-36"
             />
           )}
         </div>

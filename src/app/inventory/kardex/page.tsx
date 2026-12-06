@@ -7,6 +7,7 @@ import { computeStockKardex } from "@/lib/accounting-engine";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import Modal from "@/components/ui/Modal";
 import TableSkeleton from "@/components/ui/TableSkeleton";
+import { DateRangePicker, DateInput } from "@/components/ui/primitives";
 import { StockCardRecord, StockMovement } from "@/types/erp";
 import {
   FileXls as FileSpreadsheet,
@@ -278,27 +279,19 @@ function KardexContent() {
           </select>
         </div>
 
-        <div>
+        <div className="sm:col-span-2">
           <label className="block text-[11px] font-bold text-[var(--text-secondary)] mb-1">
-            {isAr ? "من تاريخ:" : "Date From:"}
+            {isAr ? "الفترة الزمنية:" : "Date Range:"}
           </label>
-          <input
-            type="date"
-            value={dateFrom}
-            onChange={(e) => setDateFrom(e.target.value)}
-            className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-xs text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--brand)]"
-          />
-        </div>
-
-        <div>
-          <label className="block text-[11px] font-bold text-[var(--text-secondary)] mb-1">
-            {isAr ? "إلى تاريخ:" : "Date To:"}
-          </label>
-          <input
-            type="date"
-            value={dateTo}
-            onChange={(e) => setDateTo(e.target.value)}
-            className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-xs text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--brand)]"
+          <DateRangePicker
+            from={dateFrom}
+            to={dateTo}
+            onChange={({ from, to }) => {
+              setDateFrom(from);
+              setDateTo(to);
+            }}
+            isAr={isAr}
+            className="w-full"
           />
         </div>
       </div>
@@ -631,12 +624,10 @@ function KardexContent() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-[var(--text-secondary)] font-semibold mb-1">{isAr ? "التاريخ *" : "Date *"}</label>
-                <input
-                  type="date"
+                <DateInput
                   required
                   value={editDate}
-                  onChange={(e) => setEditDate(e.target.value)}
-                  className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-primary)] font-mono"
+                  onChange={setEditDate}
                 />
               </div>
 
