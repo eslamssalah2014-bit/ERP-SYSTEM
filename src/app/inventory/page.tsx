@@ -38,6 +38,7 @@ export default function InventoryPage() {
   const isAr = locale === "ar";
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
+  const [onlyNegativeFilter, setOnlyNegativeFilter] = useState(false);
 
   // Modals state
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -213,8 +214,18 @@ export default function InventoryPage() {
     }
   };
 
+  const negativeProductsCount = products.filter((p) => {
+    const qty = Object.values(p.warehouseStock || {}).reduce((a, b) => a + b, 0);
+    return qty < 0;
+  }).length;
+  const highNegativeRatio = products.length > 0 && negativeProductsCount / products.length > 0.3;
+
   const filteredProducts = products.filter(p => {
     if (categoryFilter !== "all" && p.categoryId !== categoryFilter) return false;
+    if (onlyNegativeFilter) {
+      const qty = Object.values(p.warehouseStock || {}).reduce((a, b) => a + b, 0);
+      if (qty >= 0) return false;
+    }
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
       return p.nameAr.includes(q) || p.nameEn.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q) || p.barcode.includes(q);
@@ -260,6 +271,30 @@ export default function InventoryPage() {
           </button>
         )}
       </div>
+
+      {/* Single Calm Top Issue Banner for Negative Stock (instead of 20 pulsing red badges) */}
+      {negativeProductsCount > 0 && (
+        <div className="bg-[var(--bg-surface)] border border-[var(--border)] border-s-[3px] border-s-[var(--negative)] rounded-[var(--radius-md)] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-[13px] text-[var(--text-primary)]">
+            <AlertTriangle size={17} weight="duotone" className="text-[var(--negative)] shrink-0" />
+            <span>
+              <strong className="font-semibold">{isAr ? "رصيد سالب — يحتاج مراجعة:" : "Negative stock — needs review:"}</strong>{" "}
+              {isAr
+                ? `${negativeProductsCount} صنف برصيد أقل من الصفر`
+                : `${negativeProductsCount} items have negative stock`}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setOnlyNegativeFilter((v) => !v)}
+            className="px-3 py-1.5 rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-[12px] font-medium text-[var(--text-primary)] cursor-pointer transition-colors"
+          >
+            {onlyNegativeFilter
+              ? isAr ? "عرض كل الأصناف" : "Show all items"
+              : isAr ? `عرض الأصناف السالبة (${negativeProductsCount})` : `Review negative (${negativeProductsCount})`}
+          </button>
+        </div>
+      )}
 
       {/* Filter Bar */}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-[var(--bg-surface)] p-4 rounded-[var(--radius-md)] border border-[var(--border)]">
@@ -352,12 +387,29 @@ export default function InventoryPage() {
                         {formatCurrency(p.sellingPrice, organization.currency, locale)}
                       </td>
                       <td className="p-3.5 text-center">
-                        <span className={"px-2.5 py-1 rounded-[var(--radius-sm)] text-xs font-mono font-bold border " + (
-                          isLow
-                            ? "bg-[var(--negative-subtle)] text-[var(--negative)] border-[var(--negative)] animate-pulse"
-                            : "bg-[var(--positive-subtle)] text-[var(--positive)] border-[var(--border-strong)]"
-                        )}>
-                          {totalStock} {isAr ? "قطعة" : "pcs"}
+                        <span
+                          dir="ltr"
+                          style={{ direction: "ltr", unicodeBidi: "isolate" }}
+                          className={
+                            "inline-flex items-center gap-1.5 font-mono tabular-nums text-xs font-semibold " +
+                            (totalStock < 0
+                              ? highNegativeRatio
+                                ? "text-[var(--text-primary)]"
+                                : "text-[var(--negative)]"
+                              : isLow
+                              ? "text-[var(--warning)]"
+                              : "text-[var(--text-primary)]")
+                          }
+                        >
+                          {(totalStock < 0 || isLow) && (
+                            <span
+                              className={
+                                "w-1.5 h-1.5 rounded-full shrink-0 " +
+                                (totalStock < 0 ? "bg-[var(--negative)]" : "bg-[var(--warning)]")
+                              }
+                            />
+                          )}
+                          <span>{totalStock}</span>
                         </span>
                       </td>
                       <td className="p-3.5">

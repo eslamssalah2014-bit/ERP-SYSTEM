@@ -17,17 +17,21 @@ import {
   SquaresFour,
   ChartBar,
   Wallet,
+  Sparkle,
+  ClockCounterClockwise,
 } from "@phosphor-icons/react";
 
 interface PaletteEntry {
   id: string;
-  group: "pages" | "invoices" | "customers" | "products";
+  group: "intent" | "recent" | "pages" | "invoices" | "customers" | "products" | "accounts";
   label: string;
   meta?: string;
   amount?: number;
   path: string;
   icon: React.ElementType;
 }
+
+const RECENT_STORAGE_KEY = "mokhalasa_recent_search_v1";
 
 export default function CommandPalette({
   isOpen,
@@ -38,29 +42,98 @@ export default function CommandPalette({
 }) {
   const [query, setQuery] = useState("");
   const [activeIdx, setActiveIdx] = useState(0);
+  const [recentItems, setRecentItems] = useState<Array<{ label: string; path: string; meta?: string }>>([]);
   const router = useRouter();
-  const { products, customers, salesInvoices, locale } = useERP();
+  const { products, customers, salesInvoices, accounts, locale } = useERP();
   const isAr = locale === "ar";
 
   useEffect(() => {
     if (isOpen) {
       setQuery("");
       setActiveIdx(0);
+      try {
+        const raw = localStorage.getItem(RECENT_STORAGE_KEY);
+        if (raw) setRecentItems(JSON.parse(raw).slice(0, 3));
+      } catch {}
     }
   }, [isOpen]);
 
   const entries = useMemo<PaletteEntry[]>(() => {
-    const q = query.trim().toLowerCase();
+    const rawQ = query.trim();
+    const q = rawQ.toLowerCase();
     const out: PaletteEntry[] = [];
 
+    // 1. Smart Intent Phrases (e.g., "فواتير غير مسددة احمد" / "رصيد عسل" / "متأخرة")
+    if (q) {
+      const unpaidMatch = q.match(/(?:فواتير\s*)?(?:غير مسددة|متأخرة|unpaid|overdue)\s*(.*)/i);
+      if (unpaidMatch) {
+        const extra = (unpaidMatch[1] || "").trim();
+        out.push({
+          id: "intent-unpaid",
+          group: "intent",
+          label: extra
+            ? isAr
+              ? `عرض الفواتير غير المسددة: "${extra}"`
+              : `Unpaid invoices matching "${extra}"`
+            : isAr
+            ? "عرض كل الفواتير غير المسددة"
+            : "View all unpaid invoices",
+          meta: isAr ? "فلتر ذكي" : "Smart filter",
+          path: extra
+            ? `/sales?status=unpaid&q=${encodeURIComponent(extra)}`
+            : "/sales?status=unpaid",
+          icon: Sparkle,
+        });
+      }
+
+      const stockMatch = q.match(/(?:رصيد|مخزون|stock)\s+(.+)/i);
+      if (stockMatch) {
+        const term = stockMatch[1].trim();
+        const matchedProd = products.find(
+          (p) =>
+            p.nameAr.toLowerCase().includes(term.toLowerCase()) ||
+            p.nameEn.toLowerCase().includes(term.toLowerCase()) ||
+            p.sku.toLowerCase().includes(term.toLowerCase())
+        );
+        if (matchedProd) {
+          const totalQty = Object.values(matchedProd.warehouseStock || {}).reduce((a, b) => a + b, 0);
+          out.push({
+            id: `intent-stock-${matchedProd.id}`,
+            group: "intent",
+            label: isAr
+              ? `رصيد ${matchedProd.nameAr}: ${totalQty} وحدة`
+              : `${matchedProd.nameEn} stock: ${totalQty}`,
+            meta: matchedProd.sku,
+            path: `/inventory/kardex?productId=${matchedProd.id}`,
+            icon: Package,
+          });
+        }
+      }
+    }
+
+    // 2. When query is empty: show recent items first
+    if (!q && recentItems.length > 0) {
+      recentItems.forEach((r, idx) => {
+        out.push({
+          id: `recent-${idx}`,
+          group: "recent",
+          label: r.label,
+          meta: r.meta,
+          path: r.path,
+          icon: ClockCounterClockwise,
+        });
+      });
+    }
+
+    // 3. Pages / Suggested Actions
     const pages: PaletteEntry[] = [
-      { id: "p-dash", group: "pages", label: isAr ? "لوحة العمل الرئيسية" : "Dashboard", path: "/", icon: SquaresFour },
+      { id: "p-dash", group: "pages", label: isAr ? "مركز القرار (لوحة العمل)" : "Dashboard", path: "/", icon: SquaresFour },
       { id: "p-sales", group: "pages", label: isAr ? "فواتير المبيعات" : "Sales Invoices", path: "/sales", icon: FileText },
       { id: "p-pos", group: "pages", label: isAr ? "نقطة البيع (POS)" : "POS Terminal", path: "/pos", icon: ShoppingCart },
       { id: "p-inv", group: "pages", label: isAr ? "المخزون والأصناف" : "Inventory", path: "/inventory", icon: Package },
       { id: "p-je", group: "pages", label: isAr ? "قيود اليومية" : "Journal Entries", path: "/accounting/journal", icon: BookOpen },
       { id: "p-tr", group: "pages", label: isAr ? "الخزينة النقدية" : "Treasury", path: "/treasury", icon: Wallet },
-      { id: "p-rep", group: "pages", label: isAr ? "التقارير المالية" : "Financial Reports", path: "/reports", icon: ChartBar },
+      { id: "p-rep", group: "pages", label: isAr ? "التقارير المالية والمخزنية" : "Reports", path: "/reports", icon: ChartBar },
     ];
 
     pages
@@ -68,73 +141,102 @@ export default function CommandPalette({
       .slice(0, q ? 5 : 4)
       .forEach((p) => out.push(p));
 
-    salesInvoices
-      .filter(
-        (inv) =>
-          !q ||
-          (inv.invoiceNumber || "").toLowerCase().includes(q) ||
-          (inv.customerName || "").toLowerCase().includes(q)
-      )
-      .slice(0, 4)
-      .forEach((inv) =>
-        out.push({
-          id: `inv-${inv.id}`,
-          group: "invoices",
-          label: inv.customerName || inv.invoiceNumber,
-          meta: inv.invoiceNumber,
-          amount: Number(inv.grandTotal) || 0,
-          path: "/sales",
-          icon: FileText,
-        })
-      );
+    if (q) {
+      // 4. Invoices
+      salesInvoices
+        .filter(
+          (inv) =>
+            (inv.invoiceNumber || "").toLowerCase().includes(q) ||
+            (inv.customerName || "").toLowerCase().includes(q)
+        )
+        .slice(0, 4)
+        .forEach((inv) =>
+          out.push({
+            id: `inv-${inv.id}`,
+            group: "invoices",
+            label: inv.customerName || inv.invoiceNumber,
+            meta: inv.invoiceNumber,
+            amount: Number(inv.grandTotal) || 0,
+            path: `/sales?q=${encodeURIComponent(inv.invoiceNumber)}`,
+            icon: FileText,
+          })
+        );
 
-    customers
-      .filter(
-        (c) =>
-          !q ||
-          (c.nameAr || "").toLowerCase().includes(q) ||
-          (c.nameEn || "").toLowerCase().includes(q) ||
-          (c.code || "").toLowerCase().includes(q)
-      )
-      .slice(0, 4)
-      .forEach((c) =>
-        out.push({
-          id: `cust-${c.id}`,
-          group: "customers",
-          label: isAr ? c.nameAr : c.nameEn || c.nameAr,
-          meta: c.code,
-          path: "/customers",
-          icon: Users,
-        })
-      );
+      // 5. Customers
+      customers
+        .filter(
+          (c) =>
+            (c.nameAr || "").toLowerCase().includes(q) ||
+            (c.nameEn || "").toLowerCase().includes(q) ||
+            (c.code || "").toLowerCase().includes(q)
+        )
+        .slice(0, 4)
+        .forEach((c) =>
+          out.push({
+            id: `cust-${c.id}`,
+            group: "customers",
+            label: isAr ? c.nameAr : c.nameEn || c.nameAr,
+            meta: c.code,
+            path: `/customers/statement?customerId=${c.id}`,
+            icon: Users,
+          })
+        );
 
-    products
-      .filter(
-        (p) =>
-          !q ||
-          (p.nameAr || "").toLowerCase().includes(q) ||
-          (p.nameEn || "").toLowerCase().includes(q) ||
-          (p.sku || "").toLowerCase().includes(q)
-      )
-      .slice(0, 4)
-      .forEach((p) =>
-        out.push({
-          id: `prod-${p.id}`,
-          group: "products",
-          label: isAr ? p.nameAr : p.nameEn || p.nameAr,
-          meta: p.sku,
-          path: "/inventory",
-          icon: Package,
-        })
-      );
+      // 6. Products
+      products
+        .filter(
+          (p) =>
+            (p.nameAr || "").toLowerCase().includes(q) ||
+            (p.nameEn || "").toLowerCase().includes(q) ||
+            (p.sku || "").toLowerCase().includes(q)
+        )
+        .slice(0, 4)
+        .forEach((p) =>
+          out.push({
+            id: `prod-${p.id}`,
+            group: "products",
+            label: isAr ? p.nameAr : p.nameEn || p.nameAr,
+            meta: p.sku,
+            path: `/inventory/kardex?productId=${p.id}`,
+            icon: Package,
+          })
+        );
+
+      // 7. Accounts (Chart of Accounts)
+      accounts
+        .filter(
+          (a) =>
+            (a.nameAr || "").toLowerCase().includes(q) ||
+            (a.nameEn || "").toLowerCase().includes(q) ||
+            (a.code || "").toLowerCase().includes(q)
+        )
+        .slice(0, 3)
+        .forEach((a) =>
+          out.push({
+            id: `acc-${a.id}`,
+            group: "accounts",
+            label: isAr ? a.nameAr : a.nameEn || a.nameAr,
+            meta: a.code,
+            path: "/accounting/ledger",
+            icon: BookOpen,
+          })
+        );
+    }
 
     return out;
-  }, [query, salesInvoices, customers, products, isAr]);
+  }, [query, recentItems, salesInvoices, customers, products, accounts, isAr]);
 
   const safeIdx = Math.min(activeIdx, Math.max(0, entries.length - 1));
 
-  const navigateTo = (path: string) => {
-    router.push(path);
+  const navigateTo = (entry: PaletteEntry) => {
+    try {
+      const next = [
+        { label: entry.label, path: entry.path, meta: entry.meta },
+        ...recentItems.filter((r) => r.path !== entry.path),
+      ].slice(0, 5);
+      localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(next));
+    } catch {}
+    router.push(entry.path);
     onClose();
   };
 
@@ -152,7 +254,7 @@ export default function CommandPalette({
         setActiveIdx((i) => (entries.length > 0 ? (i - 1 + entries.length) % entries.length : 0));
       } else if (e.key === "Enter" && entries[safeIdx]) {
         e.preventDefault();
-        navigateTo(entries[safeIdx].path);
+        navigateTo(entries[safeIdx]);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
@@ -160,13 +262,24 @@ export default function CommandPalette({
   }, [isOpen, onClose, entries, safeIdx]);
 
   const groupLabels: Record<PaletteEntry["group"], string> = {
-    pages: isAr ? "الشاشات" : "Pages",
+    intent: isAr ? "إجراء ذكي مقترح" : "Smart Action",
+    recent: isAr ? "الأخيرة" : "Recent",
+    pages: isAr ? "إجراءات وشاشات مقترحة" : "Suggested Pages",
     invoices: isAr ? "فواتير المبيعات" : "Invoices",
     customers: isAr ? "العملاء" : "Customers",
     products: isAr ? "الأصناف" : "Items",
+    accounts: isAr ? "دليل الحسابات" : "Accounts",
   };
 
-  const groupsOrder: PaletteEntry["group"][] = ["pages", "invoices", "customers", "products"];
+  const groupsOrder: PaletteEntry["group"][] = [
+    "intent",
+    "recent",
+    "pages",
+    "invoices",
+    "customers",
+    "products",
+    "accounts",
+  ];
 
   return (
     <AnimatePresence>
@@ -195,8 +308,8 @@ export default function CommandPalette({
                 type="text"
                 placeholder={
                   isAr
-                    ? "ابحث عن شاشة، فاتورة، عميل، أو صنف..."
-                    : "Search pages, invoices, customers, or items..."
+                    ? "جرّب: فواتير غير مسددة، رصيد صنف، عميل، أو حساب..."
+                    : "Try: unpaid invoices, stock item, customer, or account..."
                 }
                 value={query}
                 onChange={(e) => {
@@ -212,7 +325,7 @@ export default function CommandPalette({
             </div>
 
             {/* Results */}
-            <div className="p-2 max-h-84 overflow-y-auto space-y-2.5 custom-scrollbar text-[13px]">
+            <div className="p-2 max-h-88 overflow-y-auto space-y-2.5 custom-scrollbar text-[13px]">
               {entries.length === 0 ? (
                 <div className="py-10 flex flex-col items-center gap-2 text-[var(--text-secondary)]">
                   <TwoDotsMark size={6} tone="muted" />
@@ -237,7 +350,7 @@ export default function CommandPalette({
                               key={entry.id}
                               type="button"
                               onMouseEnter={() => setActiveIdx(flatIdx)}
-                              onClick={() => navigateTo(entry.path)}
+                              onClick={() => navigateTo(entry)}
                               className={cn(
                                 "w-full flex items-center justify-between gap-2 px-3 py-2 rounded-[var(--radius-md)] text-start cursor-pointer transition-colors duration-[120ms]",
                                 active
@@ -281,7 +394,6 @@ export default function CommandPalette({
               )}
             </div>
 
-            {/* Keyboard Hints Footer */}
             <div className="px-4 py-2 bg-[var(--bg-app)] border-t border-[var(--border)] flex items-center justify-between text-[11px] text-[var(--text-muted)]">
               <span>{isAr ? "استخدم الأسهم للتنقل و Enter للفتح" : "Use arrows to navigate, Enter to open"}</span>
               <BdiCode>↑ ↓ ↵</BdiCode>

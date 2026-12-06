@@ -295,7 +295,7 @@ export function DataTable<T>({
           <thead className="sticky top-0 z-10 bg-[var(--bg-subtle)]">
             <tr className="h-10 border-b border-[var(--border)]">
               {selectable && (
-                <th className="w-10 px-2.5 text-center bg-[var(--bg-subtle)] border-b border-[var(--border)]">
+                <th className="sticky top-0 z-20 w-10 px-2.5 text-center bg-[var(--bg-subtle)] border-b border-[var(--border)]">
                   <input
                     type="checkbox"
                     aria-label={isAr ? "تحديد الكل" : "Select all"}
@@ -321,7 +321,7 @@ export function DataTable<T>({
                     key={col.id}
                     style={widthStyle}
                     className={cn(
-                      "relative px-3 py-2 text-[12px] font-medium text-[var(--text-secondary)] bg-[var(--bg-subtle)] whitespace-nowrap select-none border-b border-[var(--border)]",
+                      "sticky top-0 z-20 px-3 py-2 text-[12px] font-medium text-[var(--text-secondary)] bg-[var(--bg-subtle)] whitespace-nowrap select-none border-b border-[var(--border)]",
                       alignClass(col),
                       col.headerClassName
                     )}

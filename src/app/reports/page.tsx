@@ -12,6 +12,8 @@ import { Badge } from "@/components/ui/primitives/Badge";
 import { Tabs } from "@/components/ui/primitives/Tabs";
 import { DataTable, DataTableColumn } from "@/components/ui/primitives/DataTable";
 import { Amount, Qty, BdiCode, DateInput } from "@/components/ui/primitives/Numeric";
+import { DateRangePicker } from "@/components/ui/primitives/DateRangePicker";
+import { PageHeader } from "@/components/ui/primitives/BrandMotifs";
 import { Printer, DownloadSimple, MagnifyingGlass, Plus, LockKey } from "@phosphor-icons/react";
 
 type ReportTab = "stock_balance" | "inventory" | "vat" | "change_history" | "period_closing";
@@ -595,15 +597,20 @@ export default function ReportsPage() {
       {/* ================================================================= */}
       {selectedReport === "stock_balance" && (
         <div className="space-y-4">
-          {/* Single Flat Bordered Filter Row */}
-          <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 print:hidden">
+          {/* Single Flat Bordered Filter Row with DateRangePicker + Presets */}
+          <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 print:hidden">
             <div>
-              <FieldLabel>{isAr ? "من تاريخ" : "From Date"}</FieldLabel>
-              <DateInput value={sbDateFrom} onChange={setSbDateFrom} />
-            </div>
-            <div>
-              <FieldLabel>{isAr ? "إلى تاريخ" : "To Date"}</FieldLabel>
-              <DateInput value={sbDateTo} onChange={setSbDateTo} />
+              <FieldLabel>{isAr ? "الفترة الزمنية" : "Date Range"}</FieldLabel>
+              <DateRangePicker
+                from={sbDateFrom}
+                to={sbDateTo}
+                onChange={({ from, to }) => {
+                  setSbDateFrom(from);
+                  setSbDateTo(to);
+                }}
+                isAr={isAr}
+                className="w-full"
+              />
             </div>
             <div>
               <FieldLabel>{isAr ? "المستودع" : "Warehouse"}</FieldLabel>
@@ -807,18 +814,19 @@ export default function ReportsPage() {
           </div>
 
           <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] overflow-hidden">
-            <table className="w-full border-collapse text-[13px]">
-              <thead>
-                <tr className="h-10 bg-[var(--bg-subtle)] border-b border-[var(--border)] text-[12px] font-medium text-[var(--text-secondary)]">
-                  <th className="px-4 py-2 text-start">{isAr ? "البند الضريبي" : "VAT Line"}</th>
-                  <th className="px-4 py-2 text-end">
-                    {isAr ? `الوعاء الخاضع (${currLabel})` : `Taxable Base (${currLabel})`}
-                  </th>
-                  <th className="px-4 py-2 text-end">
-                    {isAr ? `قيمة الضريبة (${currLabel})` : `VAT Amount (${currLabel})`}
-                  </th>
-                </tr>
-              </thead>
+            <div className="overflow-auto max-h-[60vh]">
+              <table className="w-full border-collapse text-[13px]">
+                <thead className="sticky top-0 z-20 bg-[var(--bg-subtle)]">
+                  <tr className="h-10 border-b border-[var(--border)] text-[12px] font-medium text-[var(--text-secondary)]">
+                    <th className="sticky top-0 z-20 bg-[var(--bg-subtle)] px-4 py-2 text-start">{isAr ? "البند الضريبي" : "VAT Line"}</th>
+                    <th className="sticky top-0 z-20 bg-[var(--bg-subtle)] px-4 py-2 text-end">
+                      {isAr ? `الوعاء الخاضع (${currLabel})` : `Taxable Base (${currLabel})`}
+                    </th>
+                    <th className="sticky top-0 z-20 bg-[var(--bg-subtle)] px-4 py-2 text-end">
+                      {isAr ? `قيمة الضريبة (${currLabel})` : `VAT Amount (${currLabel})`}
+                    </th>
+                  </tr>
+                </thead>
               <tbody className="divide-y divide-[var(--border)]">
                 <tr className="h-10 hover:bg-[var(--bg-subtle)]">
                   <td className="px-4 py-2 font-medium text-[var(--text-primary)]">
@@ -856,7 +864,8 @@ export default function ReportsPage() {
                   </td>
                 </tr>
               </tfoot>
-            </table>
+              </table>
+            </div>
           </div>
         </div>
       )}
@@ -866,7 +875,7 @@ export default function ReportsPage() {
       {/* ================================================================= */}
       {selectedReport === "change_history" && (
         <div className="space-y-4">
-          <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 print:hidden">
+          <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] p-3 grid grid-cols-1 sm:grid-cols-3 gap-3 print:hidden">
             <div>
               <FieldLabel>{isAr ? "الصنف" : "Product"}</FieldLabel>
               <Select value={chProductId} onChange={(e) => setChProductId(e.target.value)}>
@@ -889,12 +898,17 @@ export default function ReportsPage() {
               </Select>
             </div>
             <div>
-              <FieldLabel>{isAr ? "من تاريخ" : "From Date"}</FieldLabel>
-              <DateInput value={chDateFrom} onChange={setChDateFrom} />
-            </div>
-            <div>
-              <FieldLabel>{isAr ? "إلى تاريخ" : "To Date"}</FieldLabel>
-              <DateInput value={chDateTo} onChange={setChDateTo} />
+              <FieldLabel>{isAr ? "الفترة الزمنية" : "Date Range"}</FieldLabel>
+              <DateRangePicker
+                from={chDateFrom}
+                to={chDateTo}
+                onChange={({ from, to }) => {
+                  setChDateFrom(from);
+                  setChDateTo(to);
+                }}
+                isAr={isAr}
+                className="w-full"
+              />
             </div>
           </div>
 
@@ -950,21 +964,22 @@ export default function ReportsPage() {
           </div>
 
           <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] overflow-hidden">
-            <table className="w-full border-collapse text-[13px]">
-              <thead>
-                <tr className="h-10 bg-[var(--bg-subtle)] border-b border-[var(--border)] text-[12px] font-medium text-[var(--text-secondary)]">
-                  <th className="px-3 py-2 text-start">{isAr ? "الفترة" : "Period"}</th>
-                  <th className="px-3 py-2 text-start">{isAr ? "النوع" : "Type"}</th>
-                  <th className="px-3 py-2 text-end">{isAr ? "تاريخ الإقفال" : "Closing Date"}</th>
-                  <th className="px-3 py-2 text-end">
-                    {isAr ? `مخزون آخر المدة (${currLabel})` : `Closing Stock (${currLabel})`}
-                  </th>
-                  <th className="px-3 py-2 text-end">
-                    {isAr ? `تكلفة المبيعات (${currLabel})` : `COGS (${currLabel})`}
-                  </th>
-                  <th className="px-3 py-2 text-start">{isAr ? "بواسطة" : "Closed By"}</th>
-                </tr>
-              </thead>
+            <div className="overflow-auto max-h-[60vh]">
+              <table className="w-full border-collapse text-[13px]">
+                <thead className="sticky top-0 z-20 bg-[var(--bg-subtle)]">
+                  <tr className="h-10 border-b border-[var(--border)] text-[12px] font-medium text-[var(--text-secondary)]">
+                    <th className="sticky top-0 z-20 bg-[var(--bg-subtle)] px-3 py-2 text-start">{isAr ? "الفترة" : "Period"}</th>
+                    <th className="sticky top-0 z-20 bg-[var(--bg-subtle)] px-3 py-2 text-start">{isAr ? "النوع" : "Type"}</th>
+                    <th className="sticky top-0 z-20 bg-[var(--bg-subtle)] px-3 py-2 text-end">{isAr ? "تاريخ الإقفال" : "Closing Date"}</th>
+                    <th className="sticky top-0 z-20 bg-[var(--bg-subtle)] px-3 py-2 text-end">
+                      {isAr ? `مخزون آخر المدة (${currLabel})` : `Closing Stock (${currLabel})`}
+                    </th>
+                    <th className="sticky top-0 z-20 bg-[var(--bg-subtle)] px-3 py-2 text-end">
+                      {isAr ? `تكلفة المبيعات (${currLabel})` : `COGS (${currLabel})`}
+                    </th>
+                    <th className="sticky top-0 z-20 bg-[var(--bg-subtle)] px-3 py-2 text-start">{isAr ? "بواسطة" : "Closed By"}</th>
+                  </tr>
+                </thead>
               <tbody className="divide-y divide-[var(--border)]">
                 {periodClosings.length === 0 ? (
                   <tr>
@@ -997,7 +1012,8 @@ export default function ReportsPage() {
                   ))
                 )}
               </tbody>
-            </table>
+              </table>
+            </div>
           </div>
         </div>
       )}

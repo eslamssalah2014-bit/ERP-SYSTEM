@@ -100,13 +100,16 @@ export function Qty({
 export function BdiCode({
   children,
   className,
+  title,
 }: {
   children: React.ReactNode;
   className?: string;
+  title?: string;
 }) {
   return (
     <bdi
       dir="ltr"
+      title={title}
       style={{ direction: "ltr", unicodeBidi: "isolate" }}
       className={cn("font-mono tabular-nums whitespace-nowrap", className)}
     >

@@ -74,7 +74,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
               <Header onOpenSearch={() => setIsSearchOpen(true)} />
               <main className="flex-1 overflow-y-auto p-6 bg-[var(--bg-app)] custom-scrollbar">
-                <div className="w-full space-y-4">{children}</div>
+                <div className="w-full max-w-[1440px] mx-auto space-y-4">{children}</div>
               </main>
             </div>
 
