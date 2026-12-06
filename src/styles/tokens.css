@@ -1,8 +1,9 @@
 /* =============================================================================
-   MOKHALASA ERP — SEMANTIC DESIGN TOKENS (SINGLE SOURCE OF TRUTH)
+   MOKHALASA ERP — OFFICIAL BRAND DESIGN TOKENS (NAVY + ELECTRIC VIOLET)
    Light Mode default under :root / [data-theme="light"].
    Dark Mode driven purely under [data-theme="dark"] — components never change.
-   Zero purple, zero gradients, zero glows, zero glassmorphism.
+   Rule: Navy (#0B1530) carries the UI; Violet (#5B12F5) is a precise 5–10% accent.
+   Zero gradients, zero glows, zero colored shadows, zero backdrop-blur.
    ============================================================================= */
 
 :root,
@@ -11,74 +12,96 @@ html.light {
   color-scheme: light;
 
   /* --- Typography --- */
-  --font-sans: var(--font-arabic), var(--font-latin), "IBM Plex Sans Arabic", "IBM Plex Sans", system-ui, -apple-system, sans-serif;
-  --font-mono-num: var(--font-mono), "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans: var(--font-readex), "Readex Pro", system-ui, -apple-system, sans-serif;
+  --font-mono-num: var(--font-tnum), "IBM Plex Sans Arabic", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  /* --- Exact Light-Mode Surface & Text Tokens --- */
-  --bg-app:            #F6F5F2; /* page background, warm off-white */
-  --bg-surface:        #FFFFFF; /* cards, tables, sidebar, top bar */
-  --bg-subtle:         #F0EFEB; /* hover, table header, inputs disabled */
-  --border:            #E4E2DC;
-  --border-strong:     #D2CFC7;
-  --text-primary:      #1B1F1E;
-  --text-secondary:    #5A605D;
-  --text-muted:        #8B908D;
+  /* --- Brand Light-Mode Surfaces & Text --- */
+  --bg-app:              #F6F7FA;
+  --bg-surface:          #FFFFFF;
+  --bg-subtle:           #EEF0F5; /* hover, table header */
+  --border:              #E3E6ED;
+  --border-strong:       #CDD2DD;
+  --text-primary:        #0B1530; /* logo navy */
+  --text-secondary:      #556079;
+  --text-muted:          #8A92A6;
 
-  /* --- Single Brand Accent: Deep Ledger Teal --- */
-  --brand:             #0F5C55;
-  --brand-hover:       #0B4943;
-  --brand-subtle:      #E6F0EE; /* active nav item, selected row, badges */
-  --brand-on:          #FFFFFF;
+  /* --- Precise Brand Accent: Logo Violet (5–10% of screen) --- */
+  --brand:               #5B12F5;
+  --brand-hover:         #4A0BD1;
+  --brand-subtle:        #F2EDFF;
+  --brand-subtle-border: #DCD0FF;
+  --brand-on:            #FFFFFF;
 
-  /* --- Semantic Meaning Colors (Olive Positive clearly NOT Teal) --- */
-  --positive:          #3F6F1F; /* profit / in-stock / incoming */
-  --positive-subtle:   #EDF3E6;
-  --negative:          #B42318; /* loss / outgoing / overdue */
-  --negative-subtle:   #FBEDEB;
-  --warning:           #A15C07;
-  --warning-subtle:    #FBF1E2;
+  /* --- Semantic Status Colors --- */
+  --positive:            #13795B;
+  --positive-subtle:     #E8F5EF;
+  --negative:            #C2352B;
+  --negative-subtle:     #FCEDEB;
+  --warning:             #A8650A;
+  --warning-subtle:      #FBF2E3;
 
-  /* --- Focus, Popover Shadow & Strict Radius --- */
-  --focus-ring:        0 0 0 3px rgba(15, 92, 85, 0.25);
-  --shadow-pop:        0 4px 16px rgba(20, 20, 20, 0.08);
-  --bg-overlay:        rgba(27, 31, 30, 0.38);
+  /* --- Focus, Popover Shadow & Geometric Radii --- */
+  --focus-ring:          0 0 0 3px rgba(91, 18, 245, 0.22);
+  --shadow-pop:          0 6px 20px rgba(11, 21, 48, 0.08);
+  --bg-overlay:          rgba(11, 21, 48, 0.36);
 
-  --radius-sm:         4px;
-  --radius-md:         6px;
-  --radius-lg:         8px;
+  --radius-sm:           6px;
+  --radius-md:           8px;     /* buttons, inputs, cards */
+  --radius-lg:           8px;     /* cards & tables */
+  --radius-modal:        10px;    /* modals & drawers */
+  --radius-pill:         999px;   /* badges & avatars ONLY */
 
   /* --- Layout --- */
-  --sidebar-expanded:  248px;
-  --sidebar-collapsed: 64px;
-  --topbar-height:     48px;
+  --sidebar-expanded:    248px;
+  --sidebar-collapsed:   64px;
+  --topbar-height:       52px;
+
+  /* --- Temporary Marketing Surface Tokens (migrated in Step 6) --- */
+  --ink-bg:              #0E1A18;
+  --ink-surface:         #142421;
+  --ink-border:          #223B36;
+  --ink-text:            #EDEFEC;
+  --ink-text-muted:      #9FAEA9;
+  --ink-accent:          #3FA796;
+  --ink-accent-hover:    #4CB8A6;
+  --ink-accent-subtle:   #15352F;
+  --ink-accent-on:       #091412;
+  --ink-negative:        #E06C65;
+  --ink-negative-bg:     #2D1918;
+  --cta-band-bg:         #0F5C55;
+  --cta-band-surface:    #FFFFFF;
+  --cta-band-text:       #FFFFFF;
+  --cta-band-muted:      #D1E4E1;
+  --cta-band-border:     #2E7A73;
 }
 
 [data-theme="dark"],
 html.dark {
   color-scheme: dark;
 
-  --bg-app:            #121413;
-  --bg-surface:        #1A1D1C;
-  --bg-subtle:         #232726;
-  --border:            #2E3331;
-  --border-strong:     #404744;
-  --text-primary:      #F2F3F2;
-  --text-secondary:    #A9B0AD;
-  --text-muted:        #7C8480;
+  --bg-app:              #0A1124;
+  --bg-surface:          #10182F;
+  --bg-subtle:           #172142;
+  --border:              #222D4B;
+  --border-strong:       #324066;
+  --text-primary:        #E9ECF3;
+  --text-secondary:      #A3ABBE;
+  --text-muted:          #6E7894;
 
-  --brand:             #2DA398;
-  --brand-hover:       #3BB8AC;
-  --brand-subtle:      #142E2B;
-  --brand-on:          #0B1716;
+  --brand:               #8A5BFF;
+  --brand-hover:         #9B73FF;
+  --brand-subtle:        #1E1A45;
+  --brand-subtle-border: #382E7A;
+  --brand-on:            #FFFFFF;
 
-  --positive:          #86C35A;
-  --positive-subtle:   #1C2916;
-  --negative:          #F0736A;
-  --negative-subtle:   #2E1816;
-  --warning:           #E8A64B;
-  --warning-subtle:    #2B2113;
+  --positive:            #34B88E;
+  --positive-subtle:     #102D27;
+  --negative:            #F06E65;
+  --negative-subtle:     #32181B;
+  --warning:             #E5A84B;
+  --warning-subtle:      #2F2414;
 
-  --focus-ring:        0 0 0 3px rgba(45, 163, 152, 0.30);
-  --shadow-pop:        0 8px 24px rgba(0, 0, 0, 0.45);
-  --bg-overlay:        rgba(0, 0, 0, 0.60);
+  --focus-ring:          0 0 0 3px rgba(138, 91, 255, 0.28);
+  --shadow-pop:          0 10px 28px rgba(4, 8, 20, 0.55);
+  --bg-overlay:          rgba(4, 8, 20, 0.65);
 }

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
+  <rect width="32" height="32" rx="8" fill="#0B1530" />
+  <!-- Two signature Mokhalasa dots above -->
+  <circle cx="11.5" cy="8.2" r="2.2" fill="#5B12F5" />
+  <circle cx="17.2" cy="8.2" r="2.2" fill="#5B12F5" />
+  <!-- Geometric Arabic Meem loop -->
+  <path
+    d="M19.5 13C23 13 25.4 15.2 25.4 18.4C25.4 21.6 23 23.8 19.5 23.8H16.6L18.8 19.8H19.6C20.9 19.8 21.7 19.2 21.7 18.4C21.7 17.5 20.9 16.9 19.6 16.9H15.2L11.7 23.8H7.2L11.4 15.6C12.3 13.9 13.9 13 15.8 13H19.5Z"
+    fill="#FFFFFF"
+  />
+  <!-- Slanted violet tail cut -->
+  <path d="M18.6 19.8H24.6L22.5 23.8H16.4L18.6 19.8Z" fill="#5B12F5" />
+</svg>

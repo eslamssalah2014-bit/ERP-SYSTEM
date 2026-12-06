@@ -9,9 +9,11 @@ import ZatcaInvoiceModal from "@/components/ui/ZatcaInvoiceModal";
 import { Button } from "@/components/ui/primitives/Button";
 import { Badge } from "@/components/ui/primitives/Badge";
 import { Tabs } from "@/components/ui/primitives/Tabs";
+import { EmptyState } from "@/components/ui/primitives/EmptyState";
 import { Amount, Qty, BdiCode } from "@/components/ui/primitives/Numeric";
+import { PageHeader, CopyableCode } from "@/components/ui/primitives/BrandMotifs";
 import { SalesInvoice } from "@/types/erp";
-import { Plus, Monitor, Eye, ArrowUpLeft } from "@phosphor-icons/react";
+import { Eye, ArrowUpLeft } from "@phosphor-icons/react";
 import {
   BarChart,
   Bar,
@@ -130,32 +132,12 @@ export default function Dashboard() {
 
   const monthlyChartData = useMemo(() => {
     const monthNamesAr = [
-      "يناير",
-      "فبراير",
-      "مارس",
-      "أبريل",
-      "مايو",
-      "يونيو",
-      "يوليو",
-      "أغسطس",
-      "سبتمبر",
-      "أكتوبر",
-      "نوفمبر",
-      "ديسمبر",
+      "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
+      "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر",
     ];
     const monthNamesEn = [
-      "Jan",
-      "Feb",
-      "Mar",
-      "Apr",
-      "May",
-      "Jun",
-      "Jul",
-      "Aug",
-      "Sep",
-      "Oct",
-      "Nov",
-      "Dec",
+      "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+      "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
     ];
     const currentMonthIndex = new Date().getMonth();
     const out = [];
@@ -192,39 +174,32 @@ export default function Dashboard() {
     activeCheckTab === "incoming" ? pendingReceivableChecks : pendingPayableChecks;
 
   return (
-    <div className="space-y-5">
-      {/* Page Header — Directly on --bg-app, NO Box, NO Marketing Badge */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-[20px] font-semibold text-[var(--text-primary)] leading-tight">
-            {isAr ? "لوحة العمل والرقابة المالية" : "Financial Overview"}
-          </h1>
-          <p className="text-[13px] text-[var(--text-secondary)] mt-0.5">
-            {isAr
-              ? "ملخص الأرصدة النقدية والمبيعات والمشتريات والمستحقات وحركة المخزون"
-              : "Summary of cash balances, sales, purchases, receivables, and stock levels"}
-          </p>
-        </div>
+    <div className="space-y-4">
+      {/* Quiet Boxless Page Header directly on --bg-app, ONE Primary Violet Action */}
+      <PageHeader
+        title={isAr ? "لوحة العمل والرقابة المالية" : "Financial Overview"}
+        subtitle={
+          isAr
+            ? "ملخص الأرصدة النقدية والمبيعات والمشتريات والمستحقات وحركة المخزون"
+            : "Summary of cash balances, sales, purchases, receivables, and stock levels"
+        }
+        actions={
+          <>
+            <Link href="/pos">
+              <Button variant="secondary">{isAr ? "نقطة البيع" : "POS"}</Button>
+            </Link>
+            <Link href="/sales">
+              <Button variant="primary">
+                {isAr ? "فاتورة مبيعات جديدة" : "New Invoice"}
+              </Button>
+            </Link>
+          </>
+        }
+      />
 
-        <div className="flex items-center gap-2">
-          <Link href="/pos">
-            <Button variant="secondary">
-              <Monitor size={16} weight="regular" />
-              <span>{isAr ? "نقطة البيع" : "POS"}</span>
-            </Button>
-          </Link>
-          <Link href="/sales">
-            <Button variant="primary">
-              <Plus size={16} weight="bold" />
-              <span>{isAr ? "فاتورة مبيعات جديدة" : "New Invoice"}</span>
-            </Button>
-          </Link>
-        </div>
-      </div>
-
-      {/* Compact Unified KPI Strip — Values in --text-primary */}
+      {/* Quiet Single-Row KPI Strip — Zero Icons, Zero Floating Cards */}
       <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x lg:divide-x-reverse divide-[var(--border)]">
-        <div className="px-4 py-3.5">
+        <div className="px-5 py-4">
           <div className="text-[12px] text-[var(--text-secondary)]">
             {isAr ? `إجمالي المبيعات (${currLabel})` : `Total Sales (${currLabel})`}
           </div>
@@ -237,7 +212,7 @@ export default function Dashboard() {
           </div>
         </div>
 
-        <div className="px-4 py-3.5">
+        <div className="px-5 py-4">
           <div className="text-[12px] text-[var(--text-secondary)]">
             {isAr ? `إجمالي المشتريات (${currLabel})` : `Total Purchases (${currLabel})`}
           </div>
@@ -250,7 +225,7 @@ export default function Dashboard() {
           </div>
         </div>
 
-        <div className="px-4 py-3.5">
+        <div className="px-5 py-4">
           <div className="text-[12px] text-[var(--text-secondary)]">
             {isAr ? `النقدية بالخزائن والبنوك (${currLabel})` : `Cash & Banks (${currLabel})`}
           </div>
@@ -262,7 +237,7 @@ export default function Dashboard() {
           </div>
         </div>
 
-        <div className="px-4 py-3.5">
+        <div className="px-5 py-4">
           <div className="text-[12px] text-[var(--text-secondary)]">
             {isAr ? `المستحقات لدى العملاء (${currLabel})` : `Accounts Receivable (${currLabel})`}
           </div>
@@ -276,10 +251,9 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* Main Grid: Cash Flow / Sales vs Purchases Chart + Low Stock & Checks */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Cash Flow & Trade Comparison Chart */}
-        <div className="lg:col-span-8 bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] p-4 flex flex-col justify-between">
+      {/* Main Grid: Sales vs Purchases Chart (Violet Main Series) + Low Stock */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="lg:col-span-8 bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] p-5 flex flex-col justify-between">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <div>
               <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
@@ -291,11 +265,11 @@ export default function Dashboard() {
             </div>
             <div className="flex items-center gap-4 text-[12px] text-[var(--text-secondary)]">
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-[2px] bg-[var(--brand)] inline-block" />
+                <span className="w-2.5 h-2.5 rounded-[3px] bg-[var(--brand)] inline-block" />
                 {isAr ? "المبيعات" : "Sales"}
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-[2px] bg-[var(--border-strong)] inline-block" />
+                <span className="w-2.5 h-2.5 rounded-[3px] bg-[var(--border-strong)] inline-block" />
                 {isAr ? "المشتريات" : "Purchases"}
               </span>
             </div>
@@ -322,7 +296,7 @@ export default function Dashboard() {
                   contentStyle={{
                     backgroundColor: "var(--bg-surface)",
                     borderColor: "var(--border-strong)",
-                    borderRadius: "6px",
+                    borderRadius: "8px",
                     fontSize: "12px",
                     color: "var(--text-primary)",
                     boxShadow: "var(--shadow-pop)",
@@ -332,15 +306,15 @@ export default function Dashboard() {
                   dataKey="sales"
                   name={isAr ? "المبيعات" : "Sales"}
                   fill="var(--brand)"
-                  radius={[3, 3, 0, 0]}
-                  maxBarSize={28}
+                  radius={[4, 4, 0, 0]}
+                  maxBarSize={26}
                 />
                 <Bar
                   dataKey="purchases"
                   name={isAr ? "المشتريات" : "Purchases"}
                   fill="var(--border-strong)"
-                  radius={[3, 3, 0, 0]}
-                  maxBarSize={28}
+                  radius={[4, 4, 0, 0]}
+                  maxBarSize={26}
                 />
               </BarChart>
             </ResponsiveContainer>
@@ -349,35 +323,39 @@ export default function Dashboard() {
 
         {/* Low Stock Alert List */}
         <div className="lg:col-span-4 bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] flex flex-col overflow-hidden">
-          <div className="px-4 py-3 border-b border-[var(--border)] flex items-center justify-between">
+          <div className="px-4 py-3.5 border-b border-[var(--border)] flex items-center justify-between">
             <h2 className="text-[14px] font-semibold text-[var(--text-primary)]">
-              {isAr ? "نواقص وحد الطلب بالمخزون" : "Low Stock Items"}
+              {isAr ? "نواقص وحد الطلب" : "Low Stock Items"}
             </h2>
             <Link
               href="/inventory"
-              className="text-[12px] text-[var(--brand)] hover:underline inline-flex items-center gap-0.5"
+              className="text-[12px] font-medium text-[var(--brand)] hover:underline inline-flex items-center gap-0.5"
             >
               <span>{isAr ? "المخزون" : "Inventory"}</span>
-              <ArrowUpLeft size={13} weight="regular" />
+              <ArrowUpLeft size={13} weight="regular" className="icon-directional" />
             </Link>
           </div>
 
           <div className="divide-y divide-[var(--border)] flex-1">
             {lowStockProducts.length === 0 ? (
-              <div className="p-8 text-center text-[13px] text-[var(--text-secondary)]">
-                {isAr ? "جميع الأصناف ضمن الحدود الآمنة." : "All stock levels are healthy."}
-              </div>
+              <EmptyState
+                message={isAr ? "جميع الأصناف ضمن الحدود الآمنة" : "All stock levels are healthy"}
+              />
             ) : (
               lowStockProducts.map((p) => (
                 <div
                   key={p.id}
-                  className="px-4 py-2.5 flex items-center justify-between gap-2 hover:bg-[var(--bg-subtle)]"
+                  className="px-4 py-2.5 flex items-center justify-between gap-2 hover:bg-[var(--bg-subtle)] transition-colors duration-[120ms]"
                 >
                   <div className="min-w-0">
                     <div className="text-[13px] font-medium text-[var(--text-primary)] truncate">
                       {isAr ? p.nameAr : p.nameEn}
                     </div>
-                    <BdiCode className="text-[11px] text-[var(--text-secondary)]">{p.sku}</BdiCode>
+                    <CopyableCode
+                      value={p.sku}
+                      isAr={isAr}
+                      className="text-[11px] text-[var(--text-secondary)]"
+                    />
                   </div>
                   <div className="text-end shrink-0">
                     <Badge tone={p.totalQty <= 0 ? "danger" : "warning"}>
@@ -392,19 +370,18 @@ export default function Dashboard() {
       </div>
 
       {/* Bottom Grid: Recent Sales Invoices + Checks Due */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Recent Transactions Table */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div className="lg:col-span-8 bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] overflow-hidden">
-          <div className="px-4 py-3 border-b border-[var(--border)] flex items-center justify-between">
+          <div className="px-4 py-3.5 border-b border-[var(--border)] flex items-center justify-between">
             <h2 className="text-[14px] font-semibold text-[var(--text-primary)]">
               {isAr ? "أحدث فواتير المبيعات" : "Recent Sales Invoices"}
             </h2>
             <Link
               href="/sales"
-              className="text-[12px] text-[var(--brand)] hover:underline inline-flex items-center gap-0.5"
+              className="text-[12px] font-medium text-[var(--brand)] hover:underline inline-flex items-center gap-0.5"
             >
               <span>{isAr ? "عرض الكل" : "View all"}</span>
-              <ArrowUpLeft size={13} weight="regular" />
+              <ArrowUpLeft size={13} weight="regular" className="icon-directional" />
             </Link>
           </div>
 
@@ -412,27 +389,33 @@ export default function Dashboard() {
             <table className="w-full border-collapse text-[13px]">
               <thead>
                 <tr className="h-10 bg-[var(--bg-subtle)] border-b border-[var(--border)] text-[12px] font-medium text-[var(--text-secondary)]">
-                  <th className="px-3 py-2 text-start">{isAr ? "رقم الفاتورة" : "Invoice #"}</th>
-                  <th className="px-3 py-2 text-start">{isAr ? "العميل" : "Customer"}</th>
-                  <th className="px-3 py-2 text-end">{isAr ? "التاريخ" : "Date"}</th>
-                  <th className="px-3 py-2 text-end">
+                  <th className="px-3.5 py-2 text-start">{isAr ? "رقم الفاتورة" : "Invoice #"}</th>
+                  <th className="px-3.5 py-2 text-start">{isAr ? "العميل" : "Customer"}</th>
+                  <th className="px-3.5 py-2 text-end">{isAr ? "التاريخ" : "Date"}</th>
+                  <th className="px-3.5 py-2 text-end">
                     {isAr ? `الإجمالي (${currLabel})` : `Total (${currLabel})`}
                   </th>
-                  <th className="px-3 py-2 text-center">{isAr ? "الحالة" : "Status"}</th>
+                  <th className="px-3.5 py-2 text-center">{isAr ? "الحالة" : "Status"}</th>
                   <th className="px-3 py-2 text-center w-12" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border)]">
                 {recentInvoices.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-10 text-center text-[13px] text-[var(--text-secondary)]">
-                      {isAr ? "لا توجد فواتير مسجلة بعد." : "No invoices recorded yet."}
+                    <td colSpan={6}>
+                      <EmptyState
+                        message={isAr ? "لا توجد فواتير مسجلة بعد" : "No invoices recorded yet"}
+                      />
                     </td>
                   </tr>
                 ) : (
                   recentInvoices.map((inv) => (
-                    <tr key={inv.id} className="h-10 hover:bg-[var(--bg-subtle)]">
-                      <td className="px-3 py-2">
+                    <tr
+                      key={inv.id}
+                      onDoubleClick={() => setSelectedInvoice(inv)}
+                      className="group h-10 hover:bg-[var(--bg-subtle)] transition-colors duration-[120ms] cursor-pointer"
+                    >
+                      <td className="px-3.5 py-2">
                         <button
                           type="button"
                           onClick={() => setSelectedInvoice(inv)}
@@ -441,18 +424,18 @@ export default function Dashboard() {
                           <BdiCode>{inv.invoiceNumber}</BdiCode>
                         </button>
                       </td>
-                      <td className="px-3 py-2 font-medium text-[var(--text-primary)] truncate max-w-[180px]">
+                      <td className="px-3.5 py-2 font-medium text-[var(--text-primary)] truncate max-w-[180px]">
                         {inv.customerName}
                       </td>
-                      <td className="px-3 py-2 text-end">
+                      <td className="px-3.5 py-2 text-end">
                         <BdiCode className="text-[var(--text-secondary)]">
                           {formatDate(inv.date, locale)}
                         </BdiCode>
                       </td>
-                      <td className="px-3 py-2 text-end font-semibold">
+                      <td className="px-3.5 py-2 text-end font-semibold">
                         <Amount value={inv.grandTotal} />
                       </td>
-                      <td className="px-3 py-2 text-center">
+                      <td className="px-3.5 py-2 text-center">
                         <Badge
                           tone={
                             inv.status === "paid"
@@ -477,7 +460,13 @@ export default function Dashboard() {
                         </Badge>
                       </td>
                       <td className="px-3 py-2 text-center">
-                        <Button variant="ghost" size="icon" onClick={() => setSelectedInvoice(inv)}>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={isAr ? "معاينة" : "Preview"}
+                          onClick={() => setSelectedInvoice(inv)}
+                          className="opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity duration-[150ms]"
+                        >
                           <Eye size={16} weight="regular" />
                         </Button>
                       </td>
@@ -489,19 +478,19 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {/* Receivables / Payables Checks Panel */}
+        {/* Checks Portfolio with Sliding Dash Tabs */}
         <div className="lg:col-span-4 bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] flex flex-col overflow-hidden">
-          <div className="px-4 pt-3 border-b border-[var(--border)] space-y-2">
+          <div className="px-4 pt-3.5 border-b border-[var(--border)] space-y-2">
             <div className="flex items-center justify-between">
               <h2 className="text-[14px] font-semibold text-[var(--text-primary)]">
                 {isAr ? "الشيكات المستحقة" : "Checks Portfolio"}
               </h2>
               <Link
                 href="/checks"
-                className="text-[12px] text-[var(--brand)] hover:underline inline-flex items-center gap-0.5"
+                className="text-[12px] font-medium text-[var(--brand)] hover:underline inline-flex items-center gap-0.5"
               >
                 <span>{isAr ? "السجل" : "Ledger"}</span>
-                <ArrowUpLeft size={13} weight="regular" />
+                <ArrowUpLeft size={13} weight="regular" className="icon-directional" />
               </Link>
             </div>
             <Tabs<"incoming" | "outgoing">
@@ -525,14 +514,14 @@ export default function Dashboard() {
 
           <div className="divide-y divide-[var(--border)] flex-1">
             {displayedChecks.length === 0 ? (
-              <div className="p-8 text-center text-[13px] text-[var(--text-secondary)]">
-                {isAr ? "لا توجد شيكات مستحقة حالياً." : "No pending checks."}
-              </div>
+              <EmptyState
+                message={isAr ? "لا توجد شيكات مستحقة حالياً" : "No pending checks"}
+              />
             ) : (
               displayedChecks.slice(0, 6).map((chk) => (
                 <div
                   key={chk.id}
-                  className="px-4 py-2.5 flex items-center justify-between gap-2 hover:bg-[var(--bg-subtle)]"
+                  className="px-4 py-2.5 flex items-center justify-between gap-2 hover:bg-[var(--bg-subtle)] transition-colors duration-[120ms]"
                 >
                   <div className="min-w-0">
                     <div className="text-[13px] font-medium text-[var(--text-primary)] truncate">

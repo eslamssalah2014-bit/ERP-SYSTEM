@@ -215,10 +215,10 @@ export default function SearchableSelect({
         onClick={() => !disabled && setIsOpen((o) => !o)}
         onKeyDown={handleKeyDown}
         className={cn(
-          "w-full flex items-center justify-between gap-2 bg-[var(--bg-surface)] border rounded-[var(--radius-sm)] text-[13px] transition-colors duration-[120ms] select-none",
-          compact ? "h-7 px-2" : "h-8 px-2.5",
+          "w-full flex items-center justify-between gap-2 bg-[var(--bg-surface)] border rounded-[var(--radius-md)] text-[13px] transition-[border-color,box-shadow] duration-[150ms] select-none focus:outline-none focus:border-[var(--brand)] focus:shadow-[var(--focus-ring)]",
+          compact ? "h-7.5 px-2" : "h-8.5 px-3",
           isOpen
-            ? "border-[var(--brand)]"
+            ? "border-[var(--brand)] shadow-[var(--focus-ring)]"
             : "border-[var(--border-strong)] hover:border-[var(--text-muted)]",
           disabled ? "opacity-55 cursor-not-allowed bg-[var(--bg-subtle)]" : "cursor-pointer"
         )}
@@ -294,7 +294,7 @@ export default function SearchableSelect({
                   }}
                   onKeyDown={handleKeyDown}
                   placeholder={searchPlaceholder || defaultSearchPlaceholder}
-                  className="w-full h-7 ps-8 pe-2 bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--brand)]"
+                  className="w-full h-8 ps-8 pe-2 bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-md)] text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--brand)] focus:shadow-[var(--focus-ring)]"
                 />
               </div>
             </div>

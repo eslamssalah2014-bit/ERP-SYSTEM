@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useMemo, useRef } from "react";
+import React, { useState, useMemo, useRef, useEffect } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { cn, formatNumber } from "@/lib/utils";
 import {
   CaretDown,
@@ -8,6 +9,8 @@ import {
   CaretRight,
   CaretUp,
   CaretUpDown,
+  Columns,
+  Check,
 } from "@phosphor-icons/react";
 import { EmptyState } from "./EmptyState";
 import { BdiCode } from "./Numeric";
@@ -22,6 +25,8 @@ export interface DataTableColumn<T> {
   width?: number;
   minWidth?: number;
   resizable?: boolean;
+  defaultHidden?: boolean;
+  hideable?: boolean;
   cell: (row: T, rowIndex: number) => React.ReactNode;
   footer?: (rows: T[]) => React.ReactNode;
   headerClassName?: string;
@@ -35,6 +40,7 @@ export interface DataTableProps<T> {
   isAr?: boolean;
   loading?: boolean;
   selectable?: boolean;
+  columnPicker?: boolean;
   selectedIds?: Set<string>;
   onSelectedIdsChange?: (ids: Set<string>) => void;
   bulkActions?: (selectedRows: T[], clearSelection: () => void) => React.ReactNode;
@@ -56,6 +62,7 @@ export function DataTable<T>({
   isAr = true,
   loading = false,
   selectable = false,
+  columnPicker = false,
   selectedIds: controlledSelectedIds,
   onSelectedIdsChange,
   bulkActions,
@@ -77,6 +84,46 @@ export function DataTable<T>({
   const [internalSelected, setInternalSelected] = useState<Set<string>>(new Set());
   const selectedIds = controlledSelectedIds ?? internalSelected;
   const setSelectedIds = onSelectedIdsChange ?? setInternalSelected;
+
+  const [hiddenColumns, setHiddenColumns] = useState<Set<string>>(() => {
+    const initial = new Set<string>();
+    for (const col of columns) {
+      if (col.defaultHidden) initial.add(col.id);
+    }
+    return initial;
+  });
+  const [colPickerOpen, setColPickerOpen] = useState(false);
+  const colPickerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!colPickerOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (colPickerRef.current && !colPickerRef.current.contains(e.target as Node)) {
+        setColPickerOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, [colPickerOpen]);
+
+  const visibleColumns = useMemo(
+    () => columns.filter((col) => !hiddenColumns.has(col.id)),
+    [columns, hiddenColumns]
+  );
+
+  const toggleColumnVisibility = (colId: string) => {
+    setHiddenColumns((prev) => {
+      const next = new Set(prev);
+      if (next.has(colId)) {
+        next.delete(colId);
+      } else {
+        // Always keep at least 3 visible columns
+        if (columns.length - next.size <= 3) return prev;
+        next.add(colId);
+      }
+      return next;
+    });
+  };
 
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(defaultPageSize);
@@ -197,7 +244,7 @@ export function DataTable<T>({
     [sortedData, selectedIds, getRowId]
   );
 
-  const hasFooter = columns.some((c) => typeof c.footer === "function");
+  const hasFooter = visibleColumns.some((c) => typeof c.footer === "function");
 
   const alignClass = (col: DataTableColumn<T>) => {
     const eff = col.align || (col.numeric ? "end" : "start");
@@ -211,32 +258,40 @@ export function DataTable<T>({
 
   return (
     <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] overflow-hidden flex flex-col">
-      {selectable && selectedRows.length > 0 && (
-        <div className="px-3 py-2 bg-[var(--brand-subtle)] border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-[12px]">
-          <div className="flex items-center gap-2">
-            <span className="font-semibold text-[var(--brand)]">
-              {isAr ? "تم تحديد" : "Selected"}{" "}
-              <BdiCode>{formatNumber(selectedRows.length)}</BdiCode>
-            </span>
-            <button
-              type="button"
-              onClick={() => setSelectedIds(new Set())}
-              className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] underline cursor-pointer"
-            >
-              {isAr ? "إلغاء التحديد" : "Clear"}
-            </button>
-          </div>
-          {bulkActions && (
-            <div className="flex items-center gap-1.5">
-              {bulkActions(selectedRows, () => setSelectedIds(new Set()))}
+      {/* Sliding Bulk-Action Bar */}
+      <AnimatePresence initial={false}>
+        {selectable && selectedRows.length > 0 && (
+          <motion.div
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+            className="px-4 py-2.5 bg-[var(--brand-subtle)] border-b border-[var(--brand-subtle-border)] flex flex-wrap items-center justify-between gap-2 text-[12px]"
+          >
+            <div className="flex items-center gap-3">
+              <span className="font-semibold text-[var(--brand)]">
+                {isAr ? "تم تحديد" : "Selected"}{" "}
+                <BdiCode>{formatNumber(selectedRows.length)}</BdiCode>
+              </span>
+              <button
+                type="button"
+                onClick={() => setSelectedIds(new Set())}
+                className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] underline cursor-pointer"
+              >
+                {isAr ? "إلغاء التحديد" : "Clear"}
+              </button>
             </div>
-          )}
-        </div>
-      )}
+            {bulkActions && (
+              <div className="flex items-center gap-2">
+                {bulkActions(selectedRows, () => setSelectedIds(new Set()))}
+              </div>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <div className={cn("overflow-auto custom-scrollbar", maxHeightClass)}>
         <table className="w-full border-collapse text-[13px]">
-          {/* Uniform --bg-subtle header row, 12-13px, --text-secondary, medium weight */}
           <thead className="sticky top-0 z-10 bg-[var(--bg-subtle)]">
             <tr className="h-10 border-b border-[var(--border)]">
               {selectable && (
@@ -253,7 +308,7 @@ export function DataTable<T>({
                   />
                 </th>
               )}
-              {columns.map((col) => {
+              {visibleColumns.map((col) => {
                 const isSorted = sortState?.columnId === col.id;
                 const widthStyle = columnWidths[col.id]
                   ? { width: `${columnWidths[col.id]}px`, minWidth: `${col.minWidth || 72}px` }
@@ -309,7 +364,6 @@ export function DataTable<T>({
             </tr>
           </thead>
 
-          {/* 40px rows, hairline --border separators, hover --bg-subtle, no tinted columns */}
           <tbody className="divide-y divide-[var(--border)]">
             {loading ? (
               Array.from({ length: 8 }).map((_, rIdx) => (
@@ -319,7 +373,7 @@ export function DataTable<T>({
                       <div className="w-3.5 h-3.5 mx-auto rounded-[var(--radius-sm)] bg-[var(--bg-subtle)]" />
                     </td>
                   )}
-                  {columns.map((col, cIdx) => (
+                  {visibleColumns.map((col, cIdx) => (
                     <td key={col.id} className="px-3 py-2">
                       <div
                         className={cn(
@@ -336,7 +390,7 @@ export function DataTable<T>({
               ))
             ) : pagedData.length === 0 ? (
               <tr>
-                <td colSpan={columns.length + (selectable ? 1 : 0)}>
+                <td colSpan={visibleColumns.length + (selectable ? 1 : 0)}>
                   <EmptyState
                     message={
                       emptyMessage ||
@@ -357,7 +411,7 @@ export function DataTable<T>({
                     key={rowId}
                     onDoubleClick={() => onRowDoubleClick?.(row)}
                     className={cn(
-                      "h-10 transition-colors duration-[120ms]",
+                      "group h-10 transition-colors duration-[120ms]",
                       isSelected ? "bg-[var(--brand-subtle)]" : "hover:bg-[var(--bg-subtle)]",
                       onRowDoubleClick && "cursor-pointer"
                     )}
@@ -372,7 +426,7 @@ export function DataTable<T>({
                         />
                       </td>
                     )}
-                    {columns.map((col) => (
+                    {visibleColumns.map((col) => (
                       <td
                         key={col.id}
                         className={cn(
@@ -391,16 +445,15 @@ export function DataTable<T>({
             )}
           </tbody>
 
-          {/* Sticky Bold Totals Footer Row */}
           {!loading && hasFooter && sortedData.length > 0 && (
             <tfoot className="sticky bottom-0 z-10 bg-[var(--bg-subtle)] border-t border-[var(--border-strong)]">
-              <tr className="h-10 font-bold">
+              <tr className="h-10 font-semibold">
                 {selectable && <td className="px-2.5 bg-[var(--bg-subtle)]" />}
-                {columns.map((col) => (
+                {visibleColumns.map((col) => (
                   <td
                     key={col.id}
                     className={cn(
-                      "px-3 py-2 text-[13px] font-bold text-[var(--text-primary)] bg-[var(--bg-subtle)] whitespace-nowrap",
+                      "px-3 py-2 text-[13px] font-semibold text-[var(--text-primary)] bg-[var(--bg-subtle)] whitespace-nowrap",
                       alignClass(col),
                       col.numeric && "font-mono tabular-nums"
                     )}
@@ -414,9 +467,9 @@ export function DataTable<T>({
         </table>
       </div>
 
-      {/* Pagination Footer */}
-      <div className="px-3 py-2 bg-[var(--bg-surface)] border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-3 text-[12px] text-[var(--text-secondary)]">
-        <div className="flex items-center gap-3">
+      {/* Pagination + Optional Column Picker Footer */}
+      <div className="px-3.5 py-2.5 bg-[var(--bg-surface)] border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-3 text-[12px] text-[var(--text-secondary)]">
+        <div className="flex items-center gap-3 flex-wrap">
           <span>
             {isAr ? "عرض" : "Showing"}{" "}
             <BdiCode>
@@ -426,14 +479,14 @@ export function DataTable<T>({
           </span>
 
           <div className="flex items-center gap-1.5">
-            <span>{isAr ? "صفوف/صفحة:" : "Rows:"}</span>
+            <span>{isAr ? "صفوف:" : "Rows:"}</span>
             <select
               value={pageSize}
               onChange={(e) => {
                 setPageSize(Number(e.target.value));
                 setPage(1);
               }}
-              className="h-6 px-1.5 bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] text-[12px] font-mono tabular-nums text-[var(--text-primary)] cursor-pointer focus:outline-none focus:border-[var(--brand)]"
+              className="h-7 px-1.5 bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] text-[12px] font-mono tabular-nums text-[var(--text-primary)] cursor-pointer focus:outline-none focus:border-[var(--brand)] focus:shadow-[var(--focus-ring)]"
             >
               {pageSizeOptions.map((n) => (
                 <option key={n} value={n}>
@@ -442,6 +495,62 @@ export function DataTable<T>({
               ))}
             </select>
           </div>
+
+          {columnPicker && (
+            <div ref={colPickerRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setColPickerOpen((o) => !o)}
+                className={cn(
+                  "h-7 px-2.5 rounded-[var(--radius-sm)] border inline-flex items-center gap-1.5 text-[12px] font-medium cursor-pointer transition-colors duration-[120ms]",
+                  colPickerOpen
+                    ? "bg-[var(--brand-subtle)] border-[var(--brand-subtle-border)] text-[var(--brand)]"
+                    : "bg-[var(--bg-surface)] border-[var(--border-strong)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                )}
+              >
+                <Columns size={14} weight={colPickerOpen ? "duotone" : "regular"} />
+                <span>{isAr ? "الأعمدة" : "Columns"}</span>
+                <BdiCode className="text-[11px] opacity-80">
+                  {visibleColumns.length}/{columns.length}
+                </BdiCode>
+              </button>
+
+              {colPickerOpen && (
+                <div className="absolute bottom-full start-0 mb-1.5 w-52 bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-md)] shadow-[var(--shadow-pop)] py-1.5 z-40">
+                  <div className="px-3 py-1 text-[11px] font-medium text-[var(--text-muted)] border-b border-[var(--border)] mb-1">
+                    {isAr ? "إظهار / إخفاء الأعمدة" : "Toggle columns"}
+                  </div>
+                  <div className="max-h-56 overflow-y-auto custom-scrollbar">
+                    {columns
+                      .filter((c) => c.hideable !== false && c.id !== "actions")
+                      .map((col) => {
+                        const visible = !hiddenColumns.has(col.id);
+                        return (
+                          <button
+                            key={col.id}
+                            type="button"
+                            onClick={() => toggleColumnVisibility(col.id)}
+                            className="w-full px-3 py-1.5 flex items-center justify-between gap-2 text-[12px] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] cursor-pointer transition-colors"
+                          >
+                            <span className="truncate">{col.header}</span>
+                            <span
+                              className={cn(
+                                "w-4 h-4 rounded-[4px] border inline-flex items-center justify-center shrink-0 transition-colors",
+                                visible
+                                  ? "bg-[var(--brand)] border-[var(--brand)] text-[var(--brand-on)]"
+                                  : "bg-[var(--bg-surface)] border-[var(--border-strong)]"
+                              )}
+                            >
+                              {visible && <Check size={11} weight="bold" />}
+                            </span>
+                          </button>
+                        );
+                      })}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="flex items-center gap-1">

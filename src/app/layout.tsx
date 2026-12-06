@@ -1,26 +1,19 @@
 import type { Metadata } from "next";
-import { IBM_Plex_Sans_Arabic, IBM_Plex_Sans, IBM_Plex_Mono } from "next/font/google";
+import { Readex_Pro, IBM_Plex_Sans_Arabic } from "next/font/google";
 import AppShell from "@/components/layout/AppShell";
 import "./globals.css";
 
-const ibmPlexArabic = IBM_Plex_Sans_Arabic({
-  subsets: ["arabic"],
+const readexPro = Readex_Pro({
+  subsets: ["arabic", "latin"],
   weight: ["400", "500", "600", "700"],
-  variable: "--font-arabic",
+  variable: "--font-readex",
   display: "swap",
 });
 
-const ibmPlexLatin = IBM_Plex_Sans({
-  subsets: ["latin"],
+const ibmPlexTabular = IBM_Plex_Sans_Arabic({
+  subsets: ["arabic", "latin"],
   weight: ["400", "500", "600", "700"],
-  variable: "--font-latin",
-  display: "swap",
-});
-
-const ibmPlexMono = IBM_Plex_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-mono",
+  variable: "--font-tnum",
   display: "swap",
 });
 
@@ -40,7 +33,7 @@ export default function RootLayout({
       lang="ar"
       dir="rtl"
       data-theme="light"
-      className={`light ${ibmPlexArabic.variable} ${ibmPlexLatin.variable} ${ibmPlexMono.variable}`}
+      className={`light ${readexPro.variable} ${ibmPlexTabular.variable}`}
       suppressHydrationWarning
     >
       <body className="antialiased">

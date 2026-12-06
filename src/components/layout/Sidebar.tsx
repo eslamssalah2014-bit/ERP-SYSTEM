@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { AnimatePresence, motion } from "framer-motion";
 import { useERP } from "@/context/erp-context";
 import BrandLogo from "@/components/layout/BrandLogo";
 import { cn } from "@/lib/utils";
@@ -43,6 +44,53 @@ interface NavGroup {
 
 const STORAGE_KEY = "mokhalasa_sidebar_collapsed";
 
+/**
+ * Signature Phosphor icon crossfade: inactive = regular in --text-secondary,
+ * active = duotone in --brand (150ms crossfade).
+ */
+function SidebarIcon({
+  icon: Icon,
+  active,
+}: {
+  icon: React.ElementType;
+  active: boolean;
+}) {
+  return (
+    <span className="relative inline-flex items-center justify-center w-[18px] h-[18px] shrink-0">
+      <Icon
+        size={18}
+        weight="regular"
+        className={cn(
+          "absolute inset-0 text-[var(--text-secondary)] transition-opacity duration-[150ms]",
+          active ? "opacity-0" : "opacity-100"
+        )}
+      />
+      <Icon
+        size={18}
+        weight="duotone"
+        className={cn(
+          "absolute inset-0 text-[var(--brand)] transition-opacity duration-[150ms]",
+          active ? "opacity-100" : "opacity-0"
+        )}
+      />
+    </span>
+  );
+}
+
+/**
+ * Signature 3px slanted-cut violet indicator bar that slides between active nav items.
+ */
+function ActiveSlantedBar() {
+  return (
+    <motion.span
+      layoutId="mk-sidebar-active-bar"
+      transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+      aria-hidden="true"
+      className="mk-slanted-bar absolute start-0 top-1.5 bottom-1.5 w-[3px] bg-[var(--brand)]"
+    />
+  );
+}
+
 export default function Sidebar() {
   const pathname = usePathname();
   const { locale, isPlatformAdmin } = useERP();
@@ -82,20 +130,10 @@ export default function Sidebar() {
   const navGroups: NavGroup[] = [
     {
       labelAr: "لوحة العمل",
-      labelEn: "Dashboard",
+      labelEn: "Overview",
       items: [
-        {
-          titleAr: "الرئيسية",
-          titleEn: "Dashboard",
-          href: "/",
-          icon: SquaresFour,
-        },
-        {
-          titleAr: "نقطة البيع",
-          titleEn: "POS Terminal",
-          href: "/pos",
-          icon: Monitor,
-        },
+        { titleAr: "الرئيسية", titleEn: "Dashboard", href: "/", icon: SquaresFour },
+        { titleAr: "نقطة البيع", titleEn: "POS Terminal", href: "/pos", icon: Monitor },
       ],
     },
     {
@@ -136,12 +174,7 @@ export default function Sidebar() {
       labelAr: "المخزون والمستودعات",
       labelEn: "Inventory & Warehouses",
       items: [
-        {
-          titleAr: "المخزون والأصناف",
-          titleEn: "Inventory",
-          href: "/inventory",
-          icon: Package,
-        },
+        { titleAr: "المخزون والأصناف", titleEn: "Inventory", href: "/inventory", icon: Package },
         {
           titleAr: "المستودعات",
           titleEn: "Warehouses",
@@ -223,24 +256,9 @@ export default function Sidebar() {
       labelAr: "التقارير والرقابة",
       labelEn: "Reports & Audit",
       items: [
-        {
-          titleAr: "التقارير المالية",
-          titleEn: "Reports",
-          href: "/reports",
-          icon: ChartBar,
-        },
-        {
-          titleAr: "سجل التدقيق",
-          titleEn: "Audit Trail",
-          href: "/audit",
-          icon: ShieldCheck,
-        },
-        {
-          titleAr: "الاشتراك والباقات",
-          titleEn: "Subscription",
-          href: "/subscription",
-          icon: CreditCard,
-        },
+        { titleAr: "التقارير المالية", titleEn: "Reports", href: "/reports", icon: ChartBar },
+        { titleAr: "سجل التدقيق", titleEn: "Audit Trail", href: "/audit", icon: ShieldCheck },
+        { titleAr: "الاشتراك والباقات", titleEn: "Subscription", href: "/subscription", icon: CreditCard },
       ],
     },
   ];
@@ -250,9 +268,9 @@ export default function Sidebar() {
       style={{
         width: collapsed ? "var(--sidebar-collapsed)" : "var(--sidebar-expanded)",
       }}
-      className="bg-[var(--bg-surface)] border-e border-[var(--border)] flex flex-col h-screen select-none shrink-0 transition-[width] duration-[150ms]"
+      className="bg-[var(--bg-surface)] border-e border-[var(--border)] flex flex-col h-screen select-none shrink-0 transition-[width] duration-[180ms] ease-out"
     >
-      {/* Top: Logo Only (Company/Branch Switchers Live Strictly in Top Bar) */}
+      {/* Top: Clean Geometric SVG Logo */}
       <div
         className={cn(
           "h-[var(--topbar-height)] border-b border-[var(--border)] flex items-center shrink-0",
@@ -265,24 +283,23 @@ export default function Sidebar() {
       </div>
 
       {/* Navigation Groups */}
-      <nav className="flex-1 overflow-y-auto px-2 py-3 space-y-4 custom-scrollbar">
+      <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-4 custom-scrollbar">
         {navGroups.map((group, gIdx) => (
           <div key={gIdx} className="space-y-0.5">
             {!collapsed && (
-              <div className="px-2.5 pb-1 text-[12px] font-medium text-[var(--text-muted)]">
+              <div className="px-2.5 pb-1 text-[11px] font-medium text-[var(--text-muted)]">
                 {isAr ? group.labelAr : group.labelEn}
               </div>
             )}
 
             {group.items.map((item) => {
-              const Icon = item.icon;
               const hasChildren = Boolean(item.children && item.children.length > 0);
               const isChildActive = item.children?.some((c) => pathname === c.href) || false;
               const isExactActive = pathname === item.href;
               const isOpen = openSections[item.href] ?? isChildActive;
               const label = isAr ? item.titleAr : item.titleEn;
 
-              // Collapsed mode: icons only + tooltip on hover, navigate directly to item.href
+              // Collapsed: compact mark icons + tooltip + sliding slanted violet bar
               if (collapsed) {
                 const active = isExactActive || isChildActive;
                 return (
@@ -292,13 +309,14 @@ export default function Sidebar() {
                     title={label}
                     aria-label={label}
                     className={cn(
-                      "relative h-9 w-full rounded-[var(--radius-sm)] flex items-center justify-center transition-colors duration-[120ms]",
+                      "relative h-9 w-full rounded-[var(--radius-md)] flex items-center justify-center transition-colors duration-[150ms]",
                       active
-                        ? "bg-[var(--brand-subtle)] text-[var(--brand)] border-s-2 border-[var(--brand)]"
+                        ? "bg-[var(--brand-subtle)] text-[var(--brand)]"
                         : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
                     )}
                   >
-                    <Icon size={18} weight="regular" />
+                    {active && <ActiveSlantedBar />}
+                    <SidebarIcon icon={item.icon} active={active} />
                   </Link>
                 );
               }
@@ -310,55 +328,64 @@ export default function Sidebar() {
                       type="button"
                       onClick={() => toggleSection(item.href)}
                       className={cn(
-                        "w-full h-9 px-2.5 rounded-[var(--radius-sm)] flex items-center justify-between gap-2 text-[14px] transition-colors duration-[120ms] cursor-pointer",
-                        isChildActive
-                          ? "bg-[var(--brand-subtle)] text-[var(--brand)] font-medium border-s-2 border-[var(--brand)]"
+                        "relative w-full h-9 px-2.5 rounded-[var(--radius-md)] flex items-center justify-between gap-2 text-[13.5px] transition-colors duration-[150ms] cursor-pointer",
+                        isChildActive && !isOpen
+                          ? "bg-[var(--brand-subtle)] text-[var(--brand)] font-medium"
+                          : isChildActive
+                          ? "text-[var(--brand)] font-medium hover:bg-[var(--bg-subtle)]"
                           : "text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] font-normal"
                       )}
                     >
+                      {isChildActive && !isOpen && <ActiveSlantedBar />}
                       <span className="flex items-center gap-2.5 min-w-0">
-                        <Icon
-                          size={18}
-                          weight="regular"
-                          className={cn(
-                            "shrink-0",
-                            isChildActive ? "text-[var(--brand)]" : "text-[var(--text-secondary)]"
-                          )}
-                        />
+                        <SidebarIcon icon={item.icon} active={isChildActive} />
                         <span className="truncate">{label}</span>
                       </span>
                       <CaretDown
                         size={14}
                         weight="regular"
                         className={cn(
-                          "shrink-0 transition-transform duration-[120ms]",
+                          "shrink-0 transition-transform duration-[160ms] ease-out",
                           isChildActive ? "text-[var(--brand)]" : "text-[var(--text-muted)]",
                           isOpen ? "rotate-180" : ""
                         )}
                       />
                     </button>
 
-                    {isOpen && (
-                      <div className="mt-0.5 ms-4 ps-3 border-s border-[var(--border)] space-y-0.5">
-                        {item.children!.map((child) => {
-                          const active = pathname === child.href;
-                          return (
-                            <Link
-                              key={child.href}
-                              href={child.href}
-                              className={cn(
-                                "h-8 px-2.5 rounded-[var(--radius-sm)] flex items-center text-[13px] truncate transition-colors duration-[120ms]",
-                                active
-                                  ? "bg-[var(--brand-subtle)] text-[var(--brand)] font-medium border-s-2 border-[var(--brand)]"
-                                  : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
-                              )}
-                            >
-                              {isAr ? child.titleAr : child.titleEn}
-                            </Link>
-                          );
-                        })}
-                      </div>
-                    )}
+                    <AnimatePresence initial={false}>
+                      {isOpen && (
+                        <motion.div
+                          initial={{ opacity: 0, height: 0 }}
+                          animate={{ opacity: 1, height: "auto" }}
+                          exit={{ opacity: 0, height: 0 }}
+                          transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                          className="overflow-hidden"
+                        >
+                          <div className="mt-0.5 ms-4 ps-3 border-s border-[var(--border)] space-y-0.5 py-0.5">
+                            {item.children!.map((child) => {
+                              const active = pathname === child.href;
+                              return (
+                                <Link
+                                  key={child.href}
+                                  href={child.href}
+                                  className={cn(
+                                    "relative h-8 px-2.5 rounded-[var(--radius-md)] flex items-center text-[13px] truncate transition-colors duration-[150ms]",
+                                    active
+                                      ? "bg-[var(--brand-subtle)] text-[var(--brand)] font-medium"
+                                      : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                                  )}
+                                >
+                                  {active && <ActiveSlantedBar />}
+                                  <span className="truncate">
+                                    {isAr ? child.titleAr : child.titleEn}
+                                  </span>
+                                </Link>
+                              );
+                            })}
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
                   </div>
                 );
               }
@@ -368,20 +395,14 @@ export default function Sidebar() {
                   key={item.href}
                   href={item.href}
                   className={cn(
-                    "h-9 px-2.5 rounded-[var(--radius-sm)] flex items-center gap-2.5 text-[14px] transition-colors duration-[120ms]",
+                    "relative h-9 px-2.5 rounded-[var(--radius-md)] flex items-center gap-2.5 text-[13.5px] transition-colors duration-[150ms]",
                     isExactActive
-                      ? "bg-[var(--brand-subtle)] text-[var(--brand)] font-medium border-s-2 border-[var(--brand)]"
+                      ? "bg-[var(--brand-subtle)] text-[var(--brand)] font-medium"
                       : "text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] font-normal"
                   )}
                 >
-                  <Icon
-                    size={18}
-                    weight="regular"
-                    className={cn(
-                      "shrink-0",
-                      isExactActive ? "text-[var(--brand)]" : "text-[var(--text-secondary)]"
-                    )}
-                  />
+                  {isExactActive && <ActiveSlantedBar />}
+                  <SidebarIcon icon={item.icon} active={isExactActive} />
                   <span className="truncate">{label}</span>
                 </Link>
               );
@@ -390,29 +411,24 @@ export default function Sidebar() {
         ))}
       </nav>
 
-      {/* Bottom: Settings + Platform Admin (admin only) + Collapse Toggle (NO User Card) */}
-      <div className="p-2 border-t border-[var(--border)] space-y-0.5 shrink-0">
+      {/* Bottom: Platform Admin (admin only) + Settings + Collapse Toggle */}
+      <div className="p-2.5 border-t border-[var(--border)] space-y-0.5 shrink-0">
         {isPlatformAdmin && (
           <Link
             href="/super-admin"
             title={isAr ? "إدارة المنصة" : "Platform Admin"}
             className={cn(
-              "h-9 rounded-[var(--radius-sm)] flex items-center gap-2.5 text-[14px] transition-colors duration-[120ms]",
+              "relative h-9 rounded-[var(--radius-md)] flex items-center gap-2.5 text-[13.5px] transition-colors duration-[150ms]",
               collapsed ? "justify-center px-0" : "px-2.5",
               pathname?.startsWith("/super-admin")
-                ? "bg-[var(--brand-subtle)] text-[var(--brand)] font-medium border-s-2 border-[var(--brand)]"
+                ? "bg-[var(--brand-subtle)] text-[var(--brand)] font-medium"
                 : "text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
             )}
           >
-            <SlidersHorizontal
-              size={18}
-              weight="regular"
-              className={cn(
-                "shrink-0",
-                pathname?.startsWith("/super-admin")
-                  ? "text-[var(--brand)]"
-                  : "text-[var(--text-secondary)]"
-              )}
+            {pathname?.startsWith("/super-admin") && <ActiveSlantedBar />}
+            <SidebarIcon
+              icon={SlidersHorizontal}
+              active={Boolean(pathname?.startsWith("/super-admin"))}
             />
             {!collapsed && <span className="truncate">{isAr ? "إدارة المنصة" : "Platform Admin"}</span>}
           </Link>
@@ -422,30 +438,32 @@ export default function Sidebar() {
           href="/settings"
           title={isAr ? "الإعدادات" : "Settings"}
           className={cn(
-            "h-9 rounded-[var(--radius-sm)] flex items-center gap-2.5 text-[14px] transition-colors duration-[120ms]",
+            "relative h-9 rounded-[var(--radius-md)] flex items-center gap-2.5 text-[13.5px] transition-colors duration-[150ms]",
             collapsed ? "justify-center px-0" : "px-2.5",
             pathname === "/settings"
-              ? "bg-[var(--brand-subtle)] text-[var(--brand)] font-medium border-s-2 border-[var(--brand)]"
+              ? "bg-[var(--brand-subtle)] text-[var(--brand)] font-medium"
               : "text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
           )}
         >
-          <GearSix
-            size={18}
-            weight="regular"
-            className={cn(
-              "shrink-0",
-              pathname === "/settings" ? "text-[var(--brand)]" : "text-[var(--text-secondary)]"
-            )}
-          />
+          {pathname === "/settings" && <ActiveSlantedBar />}
+          <SidebarIcon icon={GearSix} active={pathname === "/settings"} />
           {!collapsed && <span className="truncate">{isAr ? "الإعدادات" : "Settings"}</span>}
         </Link>
 
         <button
           type="button"
           onClick={toggleCollapsed}
-          title={collapsed ? (isAr ? "توسيع القائمة" : "Expand sidebar") : (isAr ? "طي القائمة" : "Collapse sidebar")}
+          title={
+            collapsed
+              ? isAr
+                ? "توسيع القائمة"
+                : "Expand sidebar"
+              : isAr
+              ? "طي القائمة"
+              : "Collapse sidebar"
+          }
           className={cn(
-            "w-full h-9 rounded-[var(--radius-sm)] flex items-center gap-2.5 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors duration-[120ms] cursor-pointer",
+            "w-full h-9 rounded-[var(--radius-md)] flex items-center gap-2.5 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors duration-[150ms] cursor-pointer",
             collapsed ? "justify-center px-0" : "px-2.5"
           )}
         >

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { X } from "@phosphor-icons/react";
 
 interface ModalProps {
@@ -38,8 +39,6 @@ export default function Modal({
     };
   }, [isOpen, onClose]);
 
-  if (!isOpen) return null;
-
   const maxWidthClass = {
     sm: "max-w-sm",
     md: "max-w-md",
@@ -54,39 +53,51 @@ export default function Modal({
   }[finalSize];
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--bg-overlay)]"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        className={`bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-strong)] rounded-[var(--radius-lg)] w-full ${maxWidthClass} shadow-[var(--shadow-pop)] overflow-hidden flex flex-col max-h-[92vh]`}
-      >
-        <div className="px-5 py-3 border-b border-[var(--border)] flex items-center justify-between gap-4 bg-[var(--bg-subtle)]">
-          <div className="min-w-0">
-            <h3 className="text-[15px] font-semibold text-[var(--text-primary)] truncate">
-              {title}
-            </h3>
-            {subtitle && (
-              <p className="text-[12px] text-[var(--text-secondary)] mt-0.5 truncate">
-                {subtitle}
-              </p>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="h-7 w-7 inline-flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)] rounded-[var(--radius-sm)] transition-colors duration-[120ms] cursor-pointer shrink-0"
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.16, ease: [0.4, 0, 0.2, 1] }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--bg-overlay)]"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) onClose();
+          }}
+        >
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 6 }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+            className={`bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-strong)] rounded-[var(--radius-modal)] w-full ${maxWidthClass} shadow-[var(--shadow-pop)] overflow-hidden flex flex-col max-h-[92vh]`}
           >
-            <X size={16} weight="regular" />
-          </button>
-        </div>
-        <div className="p-5 overflow-y-auto flex-1 custom-scrollbar">{children}</div>
-      </div>
-    </div>
+            <div className="px-5 py-3.5 border-b border-[var(--border)] flex items-center justify-between gap-4 bg-[var(--bg-surface)]">
+              <div className="min-w-0">
+                <h3 className="text-[16px] font-semibold text-[var(--text-primary)] truncate">
+                  {title}
+                </h3>
+                {subtitle && (
+                  <p className="text-[12px] text-[var(--text-secondary)] mt-0.5 truncate">
+                    {subtitle}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close"
+                className="h-8 w-8 inline-flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] rounded-[var(--radius-md)] transition-colors duration-[120ms] cursor-pointer shrink-0"
+              >
+                <X size={16} weight="regular" />
+              </button>
+            </div>
+            <div className="p-5 overflow-y-auto flex-1 custom-scrollbar">{children}</div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

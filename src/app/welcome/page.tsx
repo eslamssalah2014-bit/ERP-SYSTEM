@@ -5,44 +5,27 @@ import Link from "next/link";
 import { MotionConfig } from "framer-motion";
 import BrandLogo from "@/components/layout/BrandLogo";
 import { useERP } from "@/context/erp-context";
-import { cn, formatNumber } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { MOTION, usePrefersReducedMotion } from "@/lib/motion";
-import {
-  DEFAULT_TRIAL_DAYS,
-  OFFICIAL_SUBSCRIPTION_PLANS,
-  PLAN_MARKETING_MAP,
-} from "@/lib/saas/plans-catalog";
+import { DEFAULT_TRIAL_DAYS } from "@/lib/saas/plans-catalog";
 import { Button } from "@/components/ui/primitives/Button";
 import { Badge } from "@/components/ui/primitives/Badge";
 import { BdiCode } from "@/components/ui/primitives/Numeric";
 import { CountUp } from "@/components/marketing/motion/CountUp";
-import { Reveal } from "@/components/marketing/motion/Reveal";
 import { HeroInteractiveMockup } from "@/components/marketing/HeroInteractiveMockup";
 import { ExcelToLedgerSection } from "@/components/marketing/ExcelToLedgerSection";
 import { InteractiveJournalDemo } from "@/components/marketing/InteractiveJournalDemo";
 import { ProductTourSection } from "@/components/marketing/ProductTourSection";
 import { ModulesBentoSection } from "@/components/marketing/ModulesBentoSection";
-import { ArrowLeft, Check, CaretDown, Sun, Moon } from "@phosphor-icons/react";
+import { SecurityIsolationSection } from "@/components/marketing/SecurityIsolationSection";
+import { PricingSection } from "@/components/marketing/PricingSection";
+import {
+  FaqSection,
+  FinalCtaBand,
+  WelcomeFooter,
+} from "@/components/marketing/FaqCtaFooterSections";
+import { ArrowLeft, Sun, Moon } from "@phosphor-icons/react";
 import "@/styles/welcome-motion.css";
-
-const FAQS = [
-  {
-    q: "هل تتطلب التجربة المجانية لمدة 14 يوماً بطاقة ائتمان؟",
-    a: "لا. يمكنك تجربة الباقة الاحترافية أو باقة المؤسسات مجاناً لمدة 14 يوماً بدون بطاقة دفع، أو العمل على الباقة المجانية.",
-  },
-  {
-    q: "كيف يتم عزل بيانات كل شركة عن الشركات الأخرى؟",
-    a: "تحصل كل شركة عند التسجيل على مخطط قاعدة بيانات معزول بالكامل على Supabase مع تشفير مفاتيح الاتصال وصلاحيات وصول منفصلة.",
-  },
-  {
-    q: "هل يمكن الترقية أو التبديل بين الباقات لاحقاً؟",
-    a: "نعم، من داخل شاشة الاشتراك والباقات في النظام يمكنك الترقية أو تغيير دورة الفوترة في أي وقت دون أي تأثير على بياناتك.",
-  },
-  {
-    q: "هل يدعم النظام التسجيل بحساب Google؟",
-    a: "نعم، يمكنك التسجيل أو تسجيل الدخول مباشرة باستخدام حساب Google الخاص بك.",
-  },
-];
 
 const HEADLINE_WORDS = ["نظام", "مخالصة", "للمحاسبة", "وإدارة", "المخزون"];
 
@@ -51,8 +34,6 @@ export default function MokhalasaWebsitePage() {
   const reduced = usePrefersReducedMotion();
 
   const [scrolled, setScrolled] = useState(false);
-  const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">("monthly");
-  const [openFaq, setOpenFaq] = useState<number | null>(0);
 
   useEffect(() => {
     const onScroll = () => {
@@ -81,17 +62,20 @@ export default function MokhalasaWebsitePage() {
               <a href="#interactive-demo" className="mk-nav-link hover:text-[var(--text-primary)] transition-colors">
                 جرّب بنفسك
               </a>
-              <a href="#modules" className="mk-nav-link hover:text-[var(--text-primary)] transition-colors">
-                المنظومات
-              </a>
               <a href="#workflow" className="mk-nav-link hover:text-[var(--text-primary)] transition-colors">
                 كيف يعمل
               </a>
+              <a href="#modules" className="mk-nav-link hover:text-[var(--text-primary)] transition-colors">
+                المنظومات
+              </a>
+              <a href="#security" className="mk-nav-link hover:text-[var(--text-primary)] transition-colors">
+                الأمان
+              </a>
               <a href="#pricing" className="mk-nav-link hover:text-[var(--text-primary)] transition-colors">
-                الباقات والأسعار
+                الباقات
               </a>
               <a href="#faq" className="mk-nav-link hover:text-[var(--text-primary)] transition-colors">
-                الأسئلة الشائعة
+                الأسئلة
               </a>
             </nav>
           </div>
@@ -282,239 +266,29 @@ export default function MokhalasaWebsitePage() {
       <ModulesBentoSection />
 
       {/* ================================================================= */}
-      {/* PRICING SECTION WITH ANIMATED COUNTING PRICES & SAVINGS BADGE     */}
+      {/* SECTION 6: SECURITY & ISOLATION — DARK INK (#0E1A18)              */}
       {/* ================================================================= */}
-      <section id="pricing" className="py-16 max-w-6xl mx-auto px-5">
-        <Reveal className="flex flex-wrap items-end justify-between gap-4 mb-10">
-          <div className="space-y-1.5">
-            <h2 className="text-[22px] font-bold text-[var(--text-primary)]">
-              الباقات والاشتراكات
-            </h2>
-            <p className="text-[14px] text-[var(--text-secondary)]">
-              الباقة المجانية للبدء الفوري، وخطتان للأعمال والمؤسسات مع تجربة مجانية{" "}
-              <BdiCode>{DEFAULT_TRIAL_DAYS}</BdiCode> يوماً.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2.5">
-            {billingCycle === "annual" && (
-              <span className="mk-badge-slide">
-                <Badge tone="success">وفر 17% سنوياً</Badge>
-              </span>
-            )}
-            <div className="inline-flex items-center p-1 bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)]">
-              <button
-                type="button"
-                onClick={() => setBillingCycle("monthly")}
-                className={cn(
-                  "px-3.5 py-1.5 rounded-[var(--radius-sm)] text-[13px] font-medium cursor-pointer transition-colors duration-[180ms]",
-                  billingCycle === "monthly"
-                    ? "bg-[var(--brand)] text-[var(--brand-on)]"
-                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                )}
-              >
-                شهري
-              </button>
-              <button
-                type="button"
-                onClick={() => setBillingCycle("annual")}
-                className={cn(
-                  "px-3.5 py-1.5 rounded-[var(--radius-sm)] text-[13px] font-medium cursor-pointer transition-colors duration-[180ms]",
-                  billingCycle === "annual"
-                    ? "bg-[var(--brand)] text-[var(--brand-on)]"
-                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                )}
-              >
-                سنوي
-              </button>
-            </div>
-          </div>
-        </Reveal>
-
-        <div className="grid lg:grid-cols-3 gap-5 items-stretch">
-          {OFFICIAL_SUBSCRIPTION_PLANS.map((plan, idx) => {
-            const code = plan.planCode as "free" | "professional" | "enterprise";
-            const info = PLAN_MARKETING_MAP[code];
-            const isFree = code === "free";
-            const displayPrice = isFree
-              ? 0
-              : billingCycle === "annual"
-              ? Math.round(plan.priceAnnual / 12)
-              : plan.priceMonthly;
-
-            return (
-              <Reveal key={plan.id} delayMs={idx * MOTION.stagger.children} className="flex">
-                <div
-                  className={cn(
-                    "mk-module-card w-full p-6 bg-[var(--bg-surface)] rounded-[var(--radius-md)] flex flex-col justify-between border",
-                    info.highlighted ? "border-[var(--brand)]" : "border-[var(--border)]"
-                  )}
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2 mb-2">
-                      <h3 className="text-[16px] font-semibold text-[var(--text-primary)]">
-                        {plan.planNameAr}
-                      </h3>
-                      {info.badgeAr && (
-                        <Badge tone={info.highlighted ? "brand" : "neutral"}>{info.badgeAr}</Badge>
-                      )}
-                    </div>
-
-                    <p className="text-[13px] text-[var(--text-secondary)] min-h-[40px]">
-                      {info.taglineAr}
-                    </p>
-
-                    <div className="mt-5 pb-5 border-b border-[var(--border)]">
-                      <div className="flex items-baseline gap-1.5">
-                        <span className="text-[28px] font-bold text-[var(--text-primary)]">
-                          {isFree ? (
-                            "مجاناً"
-                          ) : (
-                            <CountUp
-                              value={displayPrice}
-                              duration={MOTION.durations.countPrice}
-                              triggerOnView={false}
-                              active={true}
-                            />
-                          )}
-                        </span>
-                        {!isFree && (
-                          <span className="text-[13px] text-[var(--text-secondary)]">ج.م / شهرياً</span>
-                        )}
-                      </div>
-                      <div className="text-[12px] text-[var(--text-secondary)] mt-1">
-                        {isFree
-                          ? "مجانية بدون مدة انتهاء"
-                          : billingCycle === "annual"
-                          ? `فوترة سنوية ${formatNumber(plan.priceAnnual)} ج.م بعد 14 يوم تجربة`
-                          : "تجربة مجانية 14 يوماً قبل بدء الفوترة"}
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-3 gap-2 my-4 text-center">
-                      <div className="p-2 bg-[var(--bg-subtle)] rounded-[var(--radius-sm)]">
-                        <div className="text-[13px] font-semibold text-[var(--text-primary)]">
-                          <BdiCode>{formatNumber(plan.maxUsers)}</BdiCode>
-                        </div>
-                        <div className="text-[11px] text-[var(--text-secondary)]">مستخدم</div>
-                      </div>
-                      <div className="p-2 bg-[var(--bg-subtle)] rounded-[var(--radius-sm)]">
-                        <div className="text-[13px] font-semibold text-[var(--text-primary)]">
-                          <BdiCode>{formatNumber(plan.maxBranches)}</BdiCode>
-                        </div>
-                        <div className="text-[11px] text-[var(--text-secondary)]">فروع</div>
-                      </div>
-                      <div className="p-2 bg-[var(--bg-subtle)] rounded-[var(--radius-sm)]">
-                        <div className="text-[13px] font-semibold text-[var(--text-primary)]">
-                          <BdiCode>
-                            {plan.maxMonthlyInvoices >= 1000
-                              ? `${plan.maxMonthlyInvoices / 1000}K`
-                              : plan.maxMonthlyInvoices}
-                          </BdiCode>
-                        </div>
-                        <div className="text-[11px] text-[var(--text-secondary)]">فاتورة/شهر</div>
-                      </div>
-                    </div>
-
-                    <ul className="space-y-2 mb-6">
-                      {info.featuresAr.map((feat, i) => (
-                        <li
-                          key={i}
-                          className="flex items-start gap-2 text-[13px] text-[var(--text-secondary)]"
-                        >
-                          <Check
-                            size={15}
-                            weight="bold"
-                            className="text-[var(--positive)] shrink-0 mt-0.5"
-                          />
-                          <span>{feat}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-
-                  <Link href={`/signup?plan=${code}&cycle=${billingCycle}&trial=${isFree ? "0" : "1"}`}>
-                    <Button
-                      variant={info.highlighted ? "primary" : "secondary"}
-                      className="mk-cta-btn w-full h-9"
-                    >
-                      <span>{info.ctaAr}</span>
-                      <ArrowLeft size={14} weight="regular" className="mk-cta-arrow" />
-                    </Button>
-                  </Link>
-                </div>
-              </Reveal>
-            );
-          })}
-        </div>
-      </section>
+      <SecurityIsolationSection />
 
       {/* ================================================================= */}
-      {/* FAQ WITH SMOOTH HEIGHT TRANSITION & 180deg CHEVRON ROTATION       */}
+      {/* SECTION 7: PRICING + EXPANDABLE COMPARISON TABLE (--bg-app)       */}
       {/* ================================================================= */}
-      <section id="faq" className="py-14 bg-[var(--bg-surface)] border-t border-[var(--border)]">
-        <Reveal className="max-w-3xl mx-auto px-5">
-          <h2 className="text-[20px] font-bold text-[var(--text-primary)] mb-6">
-            الأسئلة الشائعة
-          </h2>
-          <div className="border border-[var(--border)] rounded-[var(--radius-md)] divide-y divide-[var(--border)] bg-[var(--bg-surface)]">
-            {FAQS.map((item, idx) => {
-              const isOpen = openFaq === idx;
-              return (
-                <div key={idx}>
-                  <button
-                    type="button"
-                    aria-expanded={isOpen}
-                    onClick={() => setOpenFaq(isOpen ? null : idx)}
-                    className="w-full px-4 py-3.5 flex items-center justify-between gap-4 text-start cursor-pointer hover:bg-[var(--bg-subtle)] transition-colors duration-[160ms]"
-                  >
-                    <span className="text-[14px] font-medium text-[var(--text-primary)]">
-                      {item.q}
-                    </span>
-                    <CaretDown
-                      size={15}
-                      weight="regular"
-                      style={{
-                        transform: isOpen ? "rotate(180deg)" : "rotate(0deg)",
-                        transition: reduced
-                          ? "none"
-                          : `transform ${MOTION.durations.state}ms ${MOTION.easing.state}`,
-                      }}
-                      className="text-[var(--text-secondary)] shrink-0"
-                    />
-                  </button>
-                  <div className="mk-accordion-body" data-open={isOpen ? "true" : "false"}>
-                    <div className="mk-accordion-inner">
-                      <div className="px-4 pb-4 text-[13px] text-[var(--text-secondary)] leading-relaxed">
-                        {item.a}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </Reveal>
-      </section>
+      <PricingSection />
 
-      {/* Footer */}
-      <footer className="border-t border-[var(--border)] py-8 bg-[var(--bg-app)]">
-        <div className="max-w-6xl mx-auto px-5 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <BrandLogo size="sm" />
-            <span className="text-[12px] text-[var(--text-secondary)]">
-              نظام المحاسبة وإدارة المخزون والمستودعات
-            </span>
-          </div>
-          <div className="flex items-center gap-5 text-[12px] text-[var(--text-secondary)]">
-            <a href="#modules" className="mk-nav-link hover:text-[var(--text-primary)]">المنظومات</a>
-            <a href="#workflow" className="mk-nav-link hover:text-[var(--text-primary)]">كيف يعمل</a>
-            <a href="#pricing" className="mk-nav-link hover:text-[var(--text-primary)]">الباقات</a>
-            <Link href="/signup" className="mk-nav-link hover:text-[var(--text-primary)]">إنشاء شركة</Link>
-            <Link href="/login" className="mk-nav-link hover:text-[var(--text-primary)]">تسجيل الدخول</Link>
-          </div>
-        </div>
-      </footer>
+      {/* ================================================================= */}
+      {/* SECTION 8: 2-COLUMN FAQ & CONTACT (--bg-surface)                  */}
+      {/* ================================================================= */}
+      <FaqSection />
+
+      {/* ================================================================= */}
+      {/* SECTION 9: FULL-WIDTH TEAL (#0F5C55) FINAL CTA BAND               */}
+      {/* ================================================================= */}
+      <FinalCtaBand />
+
+      {/* ================================================================= */}
+      {/* SECTION 10: 4-COLUMN FOOTER (--bg-app)                            */}
+      {/* ================================================================= */}
+      <WelcomeFooter />
       </div>
     </MotionConfig>
   );

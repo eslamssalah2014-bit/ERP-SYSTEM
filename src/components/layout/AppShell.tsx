@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { useRouter, usePathname } from "next/navigation";
+import { MotionConfig } from "framer-motion";
 import { ERPProvider } from "@/context/erp-context";
 import Sidebar from "@/components/layout/Sidebar";
 import Header from "@/components/layout/Header";
@@ -56,32 +57,34 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   }, [pathname, router, isStandalonePage]);
 
   return (
-    <ERPProvider>
-      {isMarketingPage ? (
-        <div className="min-h-screen w-full bg-[var(--bg-app)] text-[var(--text-primary)]">
-          {children}
-        </div>
-      ) : isAuthPage ? (
-        <div className="min-h-screen w-full bg-[var(--bg-app)] text-[var(--text-primary)] flex items-center justify-center p-4 py-10">
-          {children}
-        </div>
-      ) : (
-        <div className="flex h-screen w-screen overflow-hidden bg-[var(--bg-app)] text-[var(--text-primary)]">
-          <Sidebar />
-
-          <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
-            <Header onOpenSearch={() => setIsSearchOpen(true)} />
-            <main className="flex-1 overflow-y-auto px-6 py-5 bg-[var(--bg-app)] custom-scrollbar">
-              <div className="w-full space-y-5">{children}</div>
-            </main>
+    <MotionConfig reducedMotion="user">
+      <ERPProvider>
+        {isMarketingPage ? (
+          <div className="min-h-screen w-full bg-[var(--bg-app)] text-[var(--text-primary)]">
+            {children}
           </div>
+        ) : isAuthPage ? (
+          <div className="min-h-screen w-full bg-[var(--bg-app)] text-[var(--text-primary)] flex items-center justify-center p-4 py-10">
+            {children}
+          </div>
+        ) : (
+          <div className="flex h-screen w-screen overflow-hidden bg-[var(--bg-app)] text-[var(--text-primary)]">
+            <Sidebar />
 
-          <CommandPalette
-            isOpen={isSearchOpen}
-            onClose={() => setIsSearchOpen(false)}
-          />
-        </div>
-      )}
-    </ERPProvider>
+            <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
+              <Header onOpenSearch={() => setIsSearchOpen(true)} />
+              <main className="flex-1 overflow-y-auto p-6 bg-[var(--bg-app)] custom-scrollbar">
+                <div className="w-full space-y-4">{children}</div>
+              </main>
+            </div>
+
+            <CommandPalette
+              isOpen={isSearchOpen}
+              onClose={() => setIsSearchOpen(false)}
+            />
+          </div>
+        )}
+      </ERPProvider>
+    </MotionConfig>
   );
 }

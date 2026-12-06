@@ -2,7 +2,7 @@
 
 import React from "react";
 import { cn } from "@/lib/utils";
-import { CircleNotch } from "@phosphor-icons/react";
+import { TwoDotsLoader, AnimatedCheck } from "./BrandMotifs";
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 export type ButtonSize = "sm" | "md" | "icon";
@@ -11,6 +11,7 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
   variant?: ButtonVariant;
   size?: ButtonSize;
   loading?: boolean;
+  saved?: boolean;
 }
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
@@ -25,9 +26,9 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
-  sm: "h-7 px-2.5 text-[12px] gap-1.5",
-  md: "h-8 px-3 text-[13px] gap-1.5",
-  icon: "h-7 w-7 p-0 justify-center",
+  sm: "h-7.5 px-2.5 text-[12px] gap-1.5",
+  md: "h-8.5 px-3.5 text-[13px] gap-1.5",
+  icon: "h-8 w-8 p-0 justify-center",
 };
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
@@ -37,6 +38,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       variant = "secondary",
       size = "md",
       loading = false,
+      saved = false,
       disabled,
       children,
       type = "button",
@@ -50,14 +52,18 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         type={type}
         disabled={disabled || loading}
         className={cn(
-          "inline-flex items-center justify-center font-medium rounded-[var(--radius-md)] transition-colors duration-[120ms] cursor-pointer select-none whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed",
+          "inline-flex items-center justify-center font-medium rounded-[var(--radius-md)] transition-[background-color,border-color,color,transform,opacity] duration-[150ms] ease-out active:scale-[0.98] cursor-pointer select-none whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100",
           VARIANT_CLASSES[variant],
           SIZE_CLASSES[size],
           className
         )}
         {...props}
       >
-        {loading && <CircleNotch size={14} weight="regular" className="animate-spin shrink-0" />}
+        {loading ? (
+          <TwoDotsLoader size={5} />
+        ) : saved ? (
+          <AnimatedCheck size={15} />
+        ) : null}
         {children}
       </button>
     );

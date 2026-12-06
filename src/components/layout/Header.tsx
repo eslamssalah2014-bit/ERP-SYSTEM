@@ -8,6 +8,7 @@ import Modal from "@/components/ui/Modal";
 import { Button } from "@/components/ui/primitives/Button";
 import { Input, FieldLabel } from "@/components/ui/primitives/Input";
 import { BdiCode } from "@/components/ui/primitives/Numeric";
+import { TwoDotsMark } from "@/components/ui/primitives/BrandMotifs";
 import {
   MagnifyingGlass,
   Sun,
@@ -46,7 +47,6 @@ export default function Header({ onOpenSearch }: { onOpenSearch?: () => void }) 
     notifications,
     markNotificationRead,
     refreshData,
-    isDbConnected,
     isLoadingData,
   } = useERP();
 
@@ -230,41 +230,50 @@ export default function Header({ onOpenSearch }: { onOpenSearch?: () => void }) 
     <>
       <header
         ref={headerRef}
-        className="h-[var(--topbar-height)] bg-[var(--bg-surface)] border-b border-[var(--border)] px-4 flex items-center justify-between gap-3 sticky top-0 z-30 shrink-0"
+        className="h-[var(--topbar-height)] bg-[var(--bg-surface)] border-b border-[var(--border)] px-6 flex items-center justify-between gap-3 sticky top-0 z-30 shrink-0"
       >
-        {/* Start Controls: Global Search + Company/Branch + Fiscal Period */}
+        {/* Start Controls: Ctrl+K Search + Company / Branch + Fiscal Period */}
         <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
             onClick={onOpenSearch}
-            className="h-8 w-52 sm:w-64 px-2.5 bg-[var(--bg-subtle)] hover:border-[var(--border-strong)] border border-[var(--border)] rounded-[var(--radius-sm)] flex items-center justify-between gap-2 text-[12px] text-[var(--text-secondary)] transition-colors duration-[120ms] cursor-pointer"
+            className="h-8.5 w-56 sm:w-68 px-3 bg-[var(--bg-app)] hover:bg-[var(--bg-subtle)] border border-[var(--border)] hover:border-[var(--border-strong)] rounded-[var(--radius-md)] flex items-center justify-between gap-2 text-[12.5px] text-[var(--text-secondary)] transition-colors duration-[150ms] cursor-pointer"
           >
-            <span className="flex items-center gap-1.5 truncate">
-              <MagnifyingGlass size={15} weight="regular" className="shrink-0" />
+            <span className="flex items-center gap-2 truncate">
+              <MagnifyingGlass size={16} weight="regular" className="shrink-0 text-[var(--text-muted)]" />
               <span className="truncate">
-                {isAr ? "بحث سريع في الفواتير والأصناف..." : "Search invoices, SKUs..."}
+                {isAr ? "بحث في الفواتير والعملاء والأصناف..." : "Search invoices, customers, SKUs..."}
               </span>
             </span>
-            <BdiCode className="text-[10px] px-1 py-0.5 rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border)] text-[var(--text-secondary)] shrink-0">
+            <BdiCode className="text-[10.5px] px-1.5 py-0.5 rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border)] text-[var(--text-muted)] shrink-0">
               Ctrl+K
             </BdiCode>
           </button>
 
-          {/* Company Display / Multi-Company Switcher (ONLY in Top Bar) */}
+          {/* Company Display / Multi-Company Switcher */}
           {canSwitchCompanies ? (
             <div className="relative">
               <button
                 type="button"
                 onClick={() => setOpenMenu(openMenu === "company" ? null : "company")}
-                className="h-8 px-2.5 bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] flex items-center gap-1.5 text-[12px] font-medium text-[var(--text-primary)] cursor-pointer transition-colors duration-[120ms]"
+                className={cn(
+                  "h-8.5 px-3 rounded-[var(--radius-md)] border flex items-center gap-1.5 text-[12.5px] font-medium cursor-pointer transition-colors duration-[150ms]",
+                  openMenu === "company"
+                    ? "bg-[var(--brand-subtle)] border-[var(--brand-subtle-border)] text-[var(--brand)]"
+                    : "bg-[var(--bg-surface)] border-[var(--border)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)]"
+                )}
               >
-                <Stack size={15} weight="regular" className="text-[var(--brand)] shrink-0" />
+                <Stack
+                  size={16}
+                  weight={openMenu === "company" ? "duotone" : "regular"}
+                  className={openMenu === "company" ? "text-[var(--brand)] shrink-0" : "text-[var(--text-secondary)] shrink-0"}
+                />
                 <span className="max-w-[160px] truncate">{companyLabel}</span>
-                <CaretDown size={12} weight="regular" className="text-[var(--text-secondary)]" />
+                <CaretDown size={12} weight="regular" className="text-[var(--text-muted)]" />
               </button>
 
               {openMenu === "company" && (
-                <div className="absolute start-0 mt-1.5 w-64 bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-lg)] shadow-[var(--shadow-pop)] py-1 z-50">
+                <div className="absolute start-0 mt-1.5 w-64 bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-modal)] shadow-[var(--shadow-pop)] py-1 z-50">
                   <div className="px-3 py-1.5 text-[12px] font-medium text-[var(--text-secondary)] border-b border-[var(--border)]">
                     {isAr ? "تبديل الشركة النشطة" : "Switch Company"}
                   </div>
@@ -277,7 +286,7 @@ export default function Header({ onOpenSearch }: { onOpenSearch?: () => void }) 
                           type="button"
                           onClick={() => handleSwitchCompany(m.companyId)}
                           className={cn(
-                            "w-full px-3 py-1.5 flex items-center justify-between gap-2 text-[13px] text-start transition-colors cursor-pointer",
+                            "w-full px-3 py-2 flex items-center justify-between gap-2 text-[13px] text-start transition-colors cursor-pointer",
                             active
                               ? "bg-[var(--brand-subtle)] text-[var(--brand)] font-medium"
                               : "text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
@@ -293,8 +302,8 @@ export default function Header({ onOpenSearch }: { onOpenSearch?: () => void }) 
               )}
             </div>
           ) : (
-            <div className="hidden sm:flex items-center gap-1.5 h-8 px-2.5 bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] text-[12px] font-medium text-[var(--text-primary)] max-w-[180px]">
-              <Buildings size={14} weight="regular" className="text-[var(--text-secondary)] shrink-0" />
+            <div className="hidden sm:flex items-center gap-1.5 h-8.5 px-3 bg-[var(--bg-app)] border border-[var(--border)] rounded-[var(--radius-md)] text-[12.5px] font-medium text-[var(--text-primary)] max-w-[190px]">
+              <Buildings size={15} weight="regular" className="text-[var(--text-secondary)] shrink-0" />
               <span className="truncate">{companyLabel}</span>
             </div>
           )}
@@ -305,9 +314,14 @@ export default function Header({ onOpenSearch }: { onOpenSearch?: () => void }) 
               <button
                 type="button"
                 onClick={() => setOpenMenu(openMenu === "branch" ? null : "branch")}
-                className="h-8 px-2.5 bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] flex items-center gap-1.5 text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition-colors duration-[120ms]"
+                className={cn(
+                  "h-8.5 px-3 rounded-[var(--radius-md)] border flex items-center gap-1.5 text-[12.5px] cursor-pointer transition-colors duration-[150ms]",
+                  openMenu === "branch"
+                    ? "bg-[var(--brand-subtle)] border-[var(--brand-subtle-border)] text-[var(--brand)] font-medium"
+                    : "bg-[var(--bg-surface)] border-[var(--border)] hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                )}
               >
-                <Buildings size={15} weight="regular" className="shrink-0" />
+                <Buildings size={16} weight={openMenu === "branch" ? "duotone" : "regular"} className="shrink-0" />
                 <span className="max-w-[120px] truncate">
                   {activeBranch ? (isAr ? activeBranch.nameAr : activeBranch.nameEn) : "—"}
                 </span>
@@ -315,7 +329,7 @@ export default function Header({ onOpenSearch }: { onOpenSearch?: () => void }) 
               </button>
 
               {openMenu === "branch" && (
-                <div className="absolute start-0 mt-1.5 w-52 bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-lg)] shadow-[var(--shadow-pop)] py-1 z-50">
+                <div className="absolute start-0 mt-1.5 w-52 bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-modal)] shadow-[var(--shadow-pop)] py-1 z-50">
                   {branches.map((b) => {
                     const active = b.id === activeBranchId;
                     return (
@@ -327,7 +341,7 @@ export default function Header({ onOpenSearch }: { onOpenSearch?: () => void }) 
                           setOpenMenu(null);
                         }}
                         className={cn(
-                          "w-full px-3 py-1.5 flex items-center justify-between gap-2 text-[13px] text-start cursor-pointer",
+                          "w-full px-3 py-2 flex items-center justify-between gap-2 text-[13px] text-start cursor-pointer",
                           active
                             ? "bg-[var(--brand-subtle)] text-[var(--brand)] font-medium"
                             : "text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
@@ -348,15 +362,20 @@ export default function Header({ onOpenSearch }: { onOpenSearch?: () => void }) 
             <button
               type="button"
               onClick={() => setOpenMenu(openMenu === "period" ? null : "period")}
-              className="h-8 px-2.5 bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] flex items-center gap-1.5 text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition-colors duration-[120ms]"
+              className={cn(
+                "h-8.5 px-3 rounded-[var(--radius-md)] border flex items-center gap-1.5 text-[12.5px] cursor-pointer transition-colors duration-[150ms]",
+                openMenu === "period"
+                  ? "bg-[var(--brand-subtle)] border-[var(--brand-subtle-border)] text-[var(--brand)] font-medium"
+                  : "bg-[var(--bg-surface)] border-[var(--border)] hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              )}
             >
-              <CalendarBlank size={15} weight="regular" className="shrink-0" />
+              <CalendarBlank size={16} weight={openMenu === "period" ? "duotone" : "regular"} className="shrink-0" />
               <BdiCode>{isAr ? activePeriodObj.labelAr : activePeriodObj.labelEn}</BdiCode>
               <CaretDown size={12} weight="regular" />
             </button>
 
             {openMenu === "period" && (
-              <div className="absolute start-0 mt-1.5 w-44 bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-lg)] shadow-[var(--shadow-pop)] py-1 z-50">
+              <div className="absolute start-0 mt-1.5 w-48 bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-modal)] shadow-[var(--shadow-pop)] py-1 z-50">
                 {FISCAL_PERIODS.map((p) => {
                   const active = p.value === fiscalPeriod;
                   return (
@@ -368,7 +387,7 @@ export default function Header({ onOpenSearch }: { onOpenSearch?: () => void }) 
                         setOpenMenu(null);
                       }}
                       className={cn(
-                        "w-full px-3 py-1.5 flex items-center justify-between text-[12px] cursor-pointer",
+                        "w-full px-3 py-2 flex items-center justify-between text-[12.5px] cursor-pointer",
                         active
                           ? "bg-[var(--brand-subtle)] text-[var(--brand)] font-medium"
                           : "text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
@@ -384,32 +403,12 @@ export default function Header({ onOpenSearch }: { onOpenSearch?: () => void }) 
           </div>
         </div>
 
-        {/* End Controls */}
+        {/* End Controls (NO meaningless status dot) */}
         <div className="flex items-center gap-1.5 shrink-0">
-          <div
-            title={
-              isDbConnected
-                ? isAr
-                  ? "قاعدة البيانات متصلة"
-                  : "Database connected"
-                : isAr
-                ? "جاري الاتصال"
-                : "Connecting"
-            }
-            className="h-8 w-8 inline-flex items-center justify-center rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--bg-surface)]"
-          >
-            <span
-              className={cn(
-                "w-2 h-2 rounded-full",
-                isDbConnected ? "bg-[var(--positive)]" : "bg-[var(--warning)]"
-              )}
-            />
-          </div>
-
           <button
             type="button"
             onClick={() => setLocale(isAr ? "en" : "ar")}
-            className="h-8 px-2 rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-[12px] font-mono font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition-colors duration-[120ms]"
+            className="h-8.5 px-2.5 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition-colors duration-[150ms]"
           >
             {isAr ? "EN" : "عربي"}
           </button>
@@ -426,7 +425,8 @@ export default function Header({ onOpenSearch }: { onOpenSearch?: () => void }) 
                 ? "الوضع الليلي"
                 : "Dark mode"
             }
-            className="h-8 w-8 inline-flex items-center justify-center rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition-colors duration-[120ms]"
+            aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+            className="h-8.5 w-8.5 inline-flex items-center justify-center rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition-colors duration-[150ms]"
           >
             {theme === "dark" ? (
               <Sun size={16} weight="regular" />
@@ -435,28 +435,41 @@ export default function Header({ onOpenSearch }: { onOpenSearch?: () => void }) 
             )}
           </button>
 
+          {/* Notifications with Signature Two-Dots Indicator */}
           <div className="relative">
             <button
               type="button"
               onClick={() => setOpenMenu(openMenu === "notif" ? null : "notif")}
               aria-label={isAr ? "التنبيهات" : "Notifications"}
-              className="relative h-8 w-8 inline-flex items-center justify-center rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition-colors duration-[120ms]"
+              className={cn(
+                "relative h-8.5 w-8.5 inline-flex items-center justify-center rounded-[var(--radius-md)] border cursor-pointer transition-colors duration-[150ms]",
+                openMenu === "notif"
+                  ? "bg-[var(--brand-subtle)] border-[var(--brand-subtle-border)] text-[var(--brand)]"
+                  : "border-[var(--border)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              )}
             >
-              <Bell size={16} weight="regular" />
+              <Bell size={16} weight={openMenu === "notif" ? "duotone" : "regular"} />
               {unreadNotifs.length > 0 && (
-                <span className="absolute top-1.5 end-1.5 w-1.5 h-1.5 rounded-full bg-[var(--negative)]" />
+                <span className="absolute -top-0.5 end-1 flex items-center gap-[2px]">
+                  <span className="w-[4px] h-[4px] rounded-full bg-[var(--brand)]" />
+                  <span className="w-[4px] h-[4px] rounded-full bg-[var(--brand)]" />
+                </span>
               )}
             </button>
 
             {openMenu === "notif" && (
-              <div className="absolute end-0 mt-1.5 w-72 bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-lg)] shadow-[var(--shadow-pop)] overflow-hidden z-50">
-                <div className="px-3 py-2 border-b border-[var(--border)] text-[12px] font-semibold text-[var(--text-primary)]">
-                  {isAr ? "التنبيهات" : "Notifications"} (<BdiCode>{unreadNotifs.length}</BdiCode>)
+              <div className="absolute end-0 mt-1.5 w-76 bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-modal)] shadow-[var(--shadow-pop)] overflow-hidden z-50">
+                <div className="px-3.5 py-2.5 border-b border-[var(--border)] flex items-center justify-between text-[12px] font-semibold text-[var(--text-primary)]">
+                  <span>{isAr ? "التنبيهات" : "Notifications"}</span>
+                  <BdiCode className="px-1.5 py-0.5 rounded-[var(--radius-pill)] bg-[var(--brand-subtle)] text-[var(--brand)] text-[11px]">
+                    {unreadNotifs.length}
+                  </BdiCode>
                 </div>
                 <div className="max-h-64 overflow-y-auto divide-y divide-[var(--border)]">
                   {notifications.length === 0 ? (
-                    <div className="p-4 text-center text-[12px] text-[var(--text-secondary)]">
-                      {isAr ? "لا توجد تنبيهات" : "No notifications"}
+                    <div className="p-6 text-center flex flex-col items-center gap-1.5 text-[12px] text-[var(--text-secondary)]">
+                      <TwoDotsMark size={5} tone="muted" />
+                      <span>{isAr ? "لا توجد تنبيهات جديدة" : "No new notifications"}</span>
                     </div>
                   ) : (
                     notifications.slice(0, 8).map((n) => (
@@ -464,12 +477,12 @@ export default function Header({ onOpenSearch }: { onOpenSearch?: () => void }) 
                         key={n.id}
                         type="button"
                         onClick={() => markNotificationRead(n.id)}
-                        className="w-full px-3 py-2 text-start hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer"
+                        className="w-full px-3.5 py-2.5 text-start hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer"
                       >
-                        <div className="text-[12px] font-medium text-[var(--text-primary)]">
+                        <div className="text-[12.5px] font-medium text-[var(--text-primary)]">
                           {n.titleAr || n.titleEn}
                         </div>
-                        <div className="text-[11px] text-[var(--text-secondary)] mt-0.5 line-clamp-2">
+                        <div className="text-[11.5px] text-[var(--text-secondary)] mt-0.5 line-clamp-2">
                           {n.messageAr || n.messageEn}
                         </div>
                       </button>
@@ -480,25 +493,25 @@ export default function Header({ onOpenSearch }: { onOpenSearch?: () => void }) 
             )}
           </div>
 
-          {/* User Menu */}
+          {/* User Menu with Pill Avatar (999px) */}
           <div className="relative">
             <button
               type="button"
               onClick={() => setOpenMenu(openMenu === "user" ? null : "user")}
-              className="h-8 ps-1.5 pe-2.5 rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] flex items-center gap-2 cursor-pointer transition-colors duration-[120ms]"
+              className="h-8.5 ps-1.5 pe-2.5 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] flex items-center gap-2 cursor-pointer transition-colors duration-[150ms]"
             >
-              <span className="w-5 h-5 rounded-[var(--radius-sm)] bg-[var(--brand-subtle)] text-[var(--brand)] text-[11px] font-semibold inline-flex items-center justify-center shrink-0">
+              <span className="w-6 h-6 rounded-[var(--radius-pill)] bg-[var(--brand-subtle)] text-[var(--brand)] text-[11px] font-semibold inline-flex items-center justify-center shrink-0">
                 {(currentUser?.name || "U").charAt(0)}
               </span>
-              <span className="hidden sm:inline text-[12px] font-medium text-[var(--text-primary)] max-w-[110px] truncate">
+              <span className="hidden sm:inline text-[12.5px] font-medium text-[var(--text-primary)] max-w-[115px] truncate">
                 {currentUser?.name || "..."}
               </span>
-              <CaretDown size={12} weight="regular" className="text-[var(--text-secondary)]" />
+              <CaretDown size={12} weight="regular" className="text-[var(--text-muted)]" />
             </button>
 
             {openMenu === "user" && (
-              <div className="absolute end-0 mt-1.5 w-56 bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-lg)] shadow-[var(--shadow-pop)] py-1 z-50">
-                <div className="px-3 py-2 border-b border-[var(--border)]">
+              <div className="absolute end-0 mt-1.5 w-56 bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-modal)] shadow-[var(--shadow-pop)] py-1 z-50">
+                <div className="px-3.5 py-2.5 border-b border-[var(--border)]">
                   <div className="text-[13px] font-semibold text-[var(--text-primary)] truncate">
                     {currentUser?.name}
                   </div>
@@ -513,18 +526,18 @@ export default function Header({ onOpenSearch }: { onOpenSearch?: () => void }) 
                     setOpenMenu(null);
                     setShowPasswordModal(true);
                   }}
-                  className="w-full px-3 py-2 flex items-center gap-2 text-[13px] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+                  className="w-full px-3.5 py-2 flex items-center gap-2 text-[13px] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] cursor-pointer transition-colors"
                 >
-                  <Key size={15} weight="regular" className="text-[var(--text-secondary)]" />
+                  <Key size={16} weight="regular" className="text-[var(--text-secondary)]" />
                   <span>{isAr ? "تغيير كلمة المرور" : "Change Password"}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="w-full px-3 py-2 flex items-center gap-2 text-[13px] text-[var(--negative)] hover:bg-[var(--negative-subtle)] cursor-pointer border-t border-[var(--border)]"
+                  className="w-full px-3.5 py-2 flex items-center gap-2 text-[13px] text-[var(--negative)] hover:bg-[var(--negative-subtle)] cursor-pointer border-t border-[var(--border)] transition-colors"
                 >
-                  <SignOut size={15} weight="regular" className="icon-directional" />
+                  <SignOut size={16} weight="regular" className="icon-directional" />
                   <span>{isAr ? "تسجيل الخروج" : "Sign Out"}</span>
                 </button>
               </div>
@@ -539,11 +552,11 @@ export default function Header({ onOpenSearch }: { onOpenSearch?: () => void }) 
         title={isAr ? "تغيير كلمة المرور" : "Change Password"}
         maxWidth="sm"
       >
-        <form onSubmit={handleChangePassword} className="space-y-3">
+        <form onSubmit={handleChangePassword} className="space-y-3.5">
           {pwStatus && (
             <div
               className={cn(
-                "px-3 py-2 rounded-[var(--radius-sm)] text-[12px]",
+                "px-3 py-2 rounded-[var(--radius-md)] text-[12px]",
                 pwStatus.type === "success"
                   ? "bg-[var(--positive-subtle)] text-[var(--positive)]"
                   : "bg-[var(--negative-subtle)] text-[var(--negative)]"

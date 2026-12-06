@@ -207,7 +207,7 @@ export function DateInput({
         placeholder={placeholder}
         onChange={(e) => handleTextChange(e.target.value)}
         onBlur={handleBlur}
-        className="w-full h-8 ps-2.5 pe-7 bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] text-[13px] font-mono tabular-nums placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--brand)] disabled:bg-[var(--bg-subtle)] disabled:opacity-60"
+        className="w-full h-8.5 ps-3 pe-8 bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-strong)] rounded-[var(--radius-md)] text-[13px] font-mono tabular-nums placeholder:text-[var(--text-muted)] transition-[border-color,box-shadow] duration-[150ms] focus:outline-none focus:border-[var(--brand)] focus:shadow-[var(--focus-ring)] disabled:bg-[var(--bg-subtle)] disabled:opacity-60"
       />
       <button
         type="button"
