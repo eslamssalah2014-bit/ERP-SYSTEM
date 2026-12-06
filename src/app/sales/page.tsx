@@ -15,16 +15,29 @@ import SearchableSelect, { SearchableOption } from "@/components/ui/SearchableSe
 import { Button } from "@/components/ui/primitives/Button";
 import { Input, Select, FieldLabel, FieldError } from "@/components/ui/primitives/Input";
 import { Badge } from "@/components/ui/primitives/Badge";
-import { Tabs } from "@/components/ui/primitives/Tabs";
 import { DataTable, DataTableColumn } from "@/components/ui/primitives/DataTable";
 import { Drawer } from "@/components/ui/primitives/Drawer";
 import { ConfirmDialog } from "@/components/ui/primitives/ConfirmDialog";
 import { Amount, BdiCode, DateInput } from "@/components/ui/primitives/Numeric";
+import { DateRangePicker } from "@/components/ui/primitives/DateRangePicker";
 import {
   PageHeader,
   CopyableCode,
   ChangedNumber,
 } from "@/components/ui/primitives/BrandMotifs";
+import {
+  SummaryStrip,
+  DistributionBar,
+  SmartViews,
+  DetailDrawer,
+  PaymentProgress,
+} from "@/components/ui/primitives/InsightPrimitives";
+import {
+  daysBetween,
+  formatRelativeDate,
+  getDateGroupBucket,
+  getDateGroupTitle,
+} from "@/lib/format-human";
 import { SalesInvoice, SalesInvoiceItem, InvoiceStatus } from "@/types/erp";
 import {
   Plus,
@@ -33,12 +46,14 @@ import {
   Printer,
   PencilSimple,
   Trash,
-  SlidersHorizontal,
   X,
   CheckCircle,
+  CaretDown,
+  ListBullets,
+  CalendarBlank,
 } from "@phosphor-icons/react";
 
-type StatusFilter = "all" | "paid" | "partially_paid" | "unpaid";
+type StatusFilter = "all" | "due_today" | "overdue" | "unpaid" | "paid";
 
 export default function SalesInvoicesPage() {
   const {
@@ -60,18 +75,19 @@ export default function SalesInvoicesPage() {
   const isAr = locale === "ar";
   const currLabel = getCurrencyLabel(organization.currency, locale);
 
-  // Filters
+  // Filters & URL-synced Smart Views
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [warehouseFilter, setWarehouseFilter] = useState<string>("all");
   const [dateFrom, setDateFrom] = useState<string>("");
   const [dateTo, setDateTo] = useState<string>("");
-  const [moreFiltersOpen, setMoreFiltersOpen] = useState(false);
-  const moreFiltersRef = useRef<HTMLDivElement>(null);
+  const [groupByDate, setGroupByDate] = useState<boolean>(true);
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
   // Modals / Drawer state
+  const [drawerInvoice, setDrawerInvoice] = useState<SalesInvoice | null>(null);
   const [selectedInvoice, setSelectedInvoice] = useState<SalesInvoice | null>(null);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingInvoice, setEditingInvoice] = useState<SalesInvoice | null>(null);
@@ -95,16 +111,27 @@ export default function SalesInvoicesPage() {
   const [paidAmount, setPaidAmount] = useState<number>(0);
   const [items, setItems] = useState<Omit<SalesInvoiceItem, "id">[]>([]);
 
+  // Read URL smart view & search query (supports Smart Ctrl+K search intents!)
   useEffect(() => {
-    if (!moreFiltersOpen) return;
-    const onDocClick = (e: MouseEvent) => {
-      if (moreFiltersRef.current && !moreFiltersRef.current.contains(e.target as Node)) {
-        setMoreFiltersOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", onDocClick);
-    return () => document.removeEventListener("mousedown", onDocClick);
-  }, [moreFiltersOpen]);
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const st = params.get("status") as StatusFilter | null;
+    const q = params.get("q");
+    if (st && ["all", "due_today", "overdue", "unpaid", "paid"].includes(st)) {
+      setStatusFilter(st);
+    }
+    if (q) setSearchQuery(q);
+  }, []);
+
+  const handleStatusChange = (next: StatusFilter) => {
+    setStatusFilter(next);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      if (next === "all") url.searchParams.delete("status");
+      else url.searchParams.set("status", next);
+      window.history.replaceState({}, "", url.toString());
+    }
+  };
 
   const customerOptions = useMemo<SearchableOption[]>(
     () =>
@@ -152,10 +179,31 @@ export default function SalesInvoicesPage() {
     [salesInvoices]
   );
 
+  const todayIso = useMemo(() => new Date().toISOString().split("T")[0], []);
+
+  const isInvoiceOverdue = useCallback(
+    (inv: SalesInvoice) =>
+      inv.status !== "paid" &&
+      (Number(inv.dueAmount) || 0) > 0 &&
+      Boolean(inv.dueDate && inv.dueDate < todayIso),
+    [todayIso]
+  );
+
+  const isInvoiceDueToday = useCallback(
+    (inv: SalesInvoice) =>
+      inv.status !== "paid" &&
+      (Number(inv.dueAmount) || 0) > 0 &&
+      inv.dueDate === todayIso,
+    [todayIso]
+  );
+
   const filteredInvoices = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return invoicesList.filter((inv) => {
-      if (statusFilter !== "all" && inv.status !== statusFilter) return false;
+      if (statusFilter === "paid" && inv.status !== "paid") return false;
+      if (statusFilter === "unpaid" && inv.status === "paid") return false;
+      if (statusFilter === "overdue" && !isInvoiceOverdue(inv)) return false;
+      if (statusFilter === "due_today" && !isInvoiceDueToday(inv)) return false;
       if (warehouseFilter !== "all" && inv.warehouseId !== warehouseFilter) return false;
       if (dateFrom && inv.date && inv.date < dateFrom) return false;
       if (dateTo && inv.date && inv.date > dateTo) return false;
@@ -167,17 +215,56 @@ export default function SalesInvoicesPage() {
       }
       return true;
     });
-  }, [invoicesList, statusFilter, warehouseFilter, dateFrom, dateTo, searchQuery]);
+  }, [invoicesList, statusFilter, warehouseFilter, dateFrom, dateTo, searchQuery, isInvoiceOverdue, isInvoiceDueToday]);
 
-  const statusCounts = useMemo(
-    () => ({
+  const statusCounts = useMemo(() => {
+    const paid = invoicesList.filter((i) => i.status === "paid").length;
+    const partial = invoicesList.filter((i) => i.status === "partially_paid").length;
+    const overdue = invoicesList.filter((i) => isInvoiceOverdue(i)).length;
+    const dueToday = invoicesList.filter((i) => isInvoiceDueToday(i)).length;
+    const unpaid = invoicesList.filter((i) => i.status !== "paid").length;
+    const totalBilled = invoicesList.reduce((s, i) => s + (Number(i.grandTotal) || 0), 0);
+    const totalPaid = invoicesList.reduce((s, i) => s + (Number(i.paidAmount) || 0), 0);
+    const totalDue = invoicesList.reduce((s, i) => s + (Number(i.dueAmount) || 0), 0);
+    return {
       all: invoicesList.length,
-      paid: invoicesList.filter((i) => i.status === "paid").length,
-      partially_paid: invoicesList.filter((i) => i.status === "partially_paid").length,
-      unpaid: invoicesList.filter((i) => i.status === "unpaid").length,
-    }),
-    [invoicesList]
-  );
+      paid,
+      partial,
+      overdue,
+      dueToday,
+      unpaid,
+      unpaidNotOverdue: Math.max(0, unpaid - overdue - partial),
+      totalBilled,
+      totalPaid,
+      totalDue,
+    };
+  }, [invoicesList, isInvoiceOverdue, isInvoiceDueToday]);
+
+  // Date-grouped view ("اليوم / أمس / هذا الأسبوع / أقدم")
+  const groupedInvoices = useMemo(() => {
+    const order: Array<"today" | "yesterday" | "week" | "older"> = [
+      "today",
+      "yesterday",
+      "week",
+      "older",
+    ];
+    const sorted = [...filteredInvoices].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+    const map = new Map<string, SalesInvoice[]>();
+    sorted.forEach((inv) => {
+      const bucket = getDateGroupBucket(inv.date);
+      const list = map.get(bucket) || [];
+      list.push(inv);
+      map.set(bucket, list);
+    });
+    return order
+      .map((bucket) => ({
+        bucket,
+        title: getDateGroupTitle(bucket, locale),
+        rows: map.get(bucket) || [],
+        subtotal: (map.get(bucket) || []).reduce((s, r) => s + (Number(r.grandTotal) || 0), 0),
+      }))
+      .filter((g) => g.rows.length > 0);
+  }, [filteredInvoices, locale]);
 
   const createBlankItem = useCallback(
     (whId?: string): Omit<SalesInvoiceItem, "id"> => ({
@@ -591,10 +678,15 @@ export default function SalesInvoicesPage() {
         header: isAr ? "تاريخ الإصدار" : "Issue Date",
         sortable: true,
         sortValue: (r) => r.date || "",
-        width: 112,
-        numeric: true,
+        width: 118,
+        align: "end",
         cell: (inv) => (
-          <BdiCode className="text-[var(--text-secondary)]">{formatDate(inv.date, locale)}</BdiCode>
+          <span
+            title={formatDate(inv.date, locale)}
+            className="text-[12.5px] text-[var(--text-secondary)]"
+          >
+            {formatRelativeDate(inv.date, locale)}
+          </span>
         ),
       },
       {
@@ -667,32 +759,21 @@ export default function SalesInvoicesPage() {
       },
       {
         id: "status",
-        header: isAr ? "الحالة" : "Status",
-        align: "center",
-        width: 112,
+        header: isAr ? "السداد والحالة" : "Payment",
+        align: "start",
+        width: 155,
         sortable: true,
-        sortValue: (r) => r.status,
-        cell: (inv) => {
-          if (inv.status === "paid") {
-            return (
-              <Badge tone="success" dot>
-                {isAr ? "مسددة" : "Paid"}
-              </Badge>
-            );
-          }
-          if (inv.status === "partially_paid") {
-            return (
-              <Badge tone="warning" dot>
-                {isAr ? "جزئي" : "Partial"}
-              </Badge>
-            );
-          }
-          return (
-            <Badge tone="danger" dot>
-              {isAr ? "غير مسددة" : "Unpaid"}
-            </Badge>
-          );
-        },
+        sortValue: (r) => (r.grandTotal > 0 ? (r.paidAmount || 0) / r.grandTotal : 0),
+        cell: (inv) => (
+          <PaymentProgress
+            paid={inv.paidAmount || 0}
+            total={inv.grandTotal || 0}
+            overdueDays={
+              inv.status !== "paid" && inv.dueDate ? Math.max(0, daysBetween(inv.dueDate)) : 0
+            }
+            isAr={isAr}
+          />
+        ),
       },
       {
         id: "actions",
@@ -707,7 +788,7 @@ export default function SalesInvoicesPage() {
               variant="ghost"
               size="icon"
               title={isAr ? "معاينة" : "View"}
-              onClick={() => setSelectedInvoice(inv)}
+              onClick={() => setDrawerInvoice(inv)}
             >
               <Eye size={16} weight="regular" />
             </Button>
@@ -771,8 +852,6 @@ export default function SalesInvoicesPage() {
     return chips;
   }, [warehouseFilter, dateFrom, dateTo, warehouses, isAr, locale]);
 
-  const extraFilterCount = (dateFrom ? 1 : 0) + (dateTo ? 1 : 0);
-
   const selectedCustomerObj = customers.find((c) => c.id === customerId);
   const selectedWarehouseObj = warehouses.find((w) => w.id === warehouseId);
   const totalQuantityInForm = items.reduce((s, it) => s + (Number(it.quantity) || 0), 0);
@@ -803,109 +882,169 @@ export default function SalesInvoicesPage() {
         }
       />
 
-      {/* Sliding Dash Status Tabs + Compact Filter Bar + Removable Active Filter Chips */}
+      {/* Slim Summary Strip + Clickable Status Distribution Bar */}
       <div className="space-y-3">
-        <div className="border-b border-[var(--border)]">
-          <Tabs<StatusFilter>
-            value={statusFilter}
-            onChange={(v) => setStatusFilter(v)}
-            className="border-b-0"
-            options={[
-              { value: "all", label: isAr ? "الكل" : "All", count: statusCounts.all },
-              { value: "paid", label: isAr ? "مسددة" : "Paid", count: statusCounts.paid },
+        <SummaryStrip
+          locale={locale}
+          metrics={[
+            {
+              id: "inv-count",
+              label: isAr ? "إجمالي الفواتير" : "Invoices",
+              value: statusCounts.all,
+              caption: isAr ? `${statusCounts.paid} مسددة بالكامل` : `${statusCounts.paid} paid`,
+              onClick: () => handleStatusChange("all"),
+            },
+            {
+              id: "inv-billed",
+              label: isAr ? "إجمالي المبيعات" : "Total Billed",
+              value: statusCounts.totalBilled,
+              unitSuffix: currLabel,
+            },
+            {
+              id: "inv-paid",
+              label: isAr ? "المحصّل" : "Collected",
+              value: statusCounts.totalPaid,
+              unitSuffix: currLabel,
+              onClick: () => handleStatusChange("paid"),
+            },
+            {
+              id: "inv-due",
+              label: isAr ? "المتبقي للتحصيل" : "Outstanding",
+              value: statusCounts.totalDue,
+              unitSuffix: currLabel,
+              caption:
+                statusCounts.overdue > 0
+                  ? isAr
+                    ? `${statusCounts.overdue} متأخرة`
+                    : `${statusCounts.overdue} overdue`
+                  : undefined,
+              onClick: () => handleStatusChange(statusCounts.overdue > 0 ? "overdue" : "unpaid"),
+            },
+          ]}
+        />
+
+        <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] px-4 py-3">
+          <DistributionBar
+            activeId={statusFilter}
+            segments={[
               {
-                value: "partially_paid",
-                label: isAr ? "جزئي" : "Partial",
-                count: statusCounts.partially_paid,
+                id: "paid",
+                label: isAr ? "مسددة" : "Paid",
+                value: statusCounts.paid,
+                count: statusCounts.paid,
+                tone: "positive",
+                onClick: () => handleStatusChange("paid"),
               },
-              { value: "unpaid", label: isAr ? "غير مسددة" : "Unpaid", count: statusCounts.unpaid },
+              {
+                id: "unpaid",
+                label: isAr ? "جزئي / غير مسددة" : "Open",
+                value: statusCounts.partial + statusCounts.unpaidNotOverdue,
+                count: statusCounts.partial + statusCounts.unpaidNotOverdue,
+                tone: "warning",
+                onClick: () => handleStatusChange("unpaid"),
+              },
+              {
+                id: "overdue",
+                label: isAr ? "متأخرة" : "Overdue",
+                value: statusCounts.overdue,
+                count: statusCounts.overdue,
+                tone: "negative",
+                onClick: () => handleStatusChange("overdue"),
+              },
             ]}
           />
         </div>
+      </div>
+
+      {/* URL-Synced Smart Views + Compact Filter Bar + DateRangePicker + Grouping Toggle */}
+      <div className="space-y-3">
+        <SmartViews<StatusFilter>
+          activeView={statusFilter}
+          onChange={handleStatusChange}
+          views={[
+            { value: "all", label: isAr ? "الكل" : "All", count: statusCounts.all },
+            { value: "due_today", label: isAr ? "مستحقة اليوم" : "Due Today", count: statusCounts.dueToday },
+            { value: "overdue", label: isAr ? "متأخرة" : "Overdue", count: statusCounts.overdue },
+            { value: "unpaid", label: isAr ? "غير مسددة" : "Unpaid", count: statusCounts.unpaid },
+            { value: "paid", label: isAr ? "مسددة" : "Paid", count: statusCounts.paid },
+          ]}
+        />
 
         {/* Compact Single-Level Filter Bar */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative flex-1 min-w-[220px] max-w-md">
-            <MagnifyingGlass
-              size={16}
-              weight="regular"
-              className="absolute start-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] pointer-events-none"
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+            <div className="relative flex-1 min-w-[220px] max-w-md">
+              <MagnifyingGlass
+                size={16}
+                weight="regular"
+                className="absolute start-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] pointer-events-none"
+              />
+              <Input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={isAr ? "بحث برقم الفاتورة أو اسم العميل..." : "Invoice # or customer..."}
+                className="ps-9"
+              />
+            </div>
+
+            <DateRangePicker
+              from={dateFrom}
+              to={dateTo}
+              onChange={({ from, to }) => {
+                setDateFrom(from);
+                setDateTo(to);
+              }}
+              isAr={isAr}
             />
-            <Input
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={isAr ? "بحث برقم الفاتورة أو اسم العميل..." : "Invoice # or customer..."}
-              className="ps-9"
-            />
+
+            {warehouses.length > 1 && (
+              <Select
+                value={warehouseFilter}
+                onChange={(e) => setWarehouseFilter(e.target.value)}
+                className="w-44"
+              >
+                <option value="all">{isAr ? "كل المستودعات" : "All Warehouses"}</option>
+                {warehouses.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {isAr ? w.nameAr : w.nameEn}
+                  </option>
+                ))}
+              </Select>
+            )}
           </div>
 
-          {warehouses.length > 1 && (
-            <Select
-              value={warehouseFilter}
-              onChange={(e) => setWarehouseFilter(e.target.value)}
-              className="w-44"
-            >
-              <option value="all">{isAr ? "كل المستودعات" : "All Warehouses"}</option>
-              {warehouses.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {isAr ? w.nameAr : w.nameEn}
-                </option>
-              ))}
-            </Select>
-          )}
-
-          {/* "فلاتر إضافية" Popover */}
-          <div ref={moreFiltersRef} className="relative">
-            <Button
-              variant="secondary"
-              onClick={() => setMoreFiltersOpen((o) => !o)}
+          {/* Grouping Mode Switcher: Date-Grouped vs Flat Table */}
+          <div
+            role="group"
+            aria-label={isAr ? "تجميع القائمة" : "List grouping"}
+            className="inline-flex items-center p-0.5 bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] text-[12px]"
+          >
+            <button
+              type="button"
+              onClick={() => setGroupByDate(true)}
               className={cn(
-                (moreFiltersOpen || extraFilterCount > 0) &&
-                  "bg-[var(--brand-subtle)] border-[var(--brand-subtle-border)] text-[var(--brand)]"
+                "px-2.5 py-1 rounded-[6px] inline-flex items-center gap-1.5 cursor-pointer transition-colors duration-[150ms]",
+                groupByDate
+                  ? "bg-[var(--brand-subtle)] text-[var(--brand)] font-semibold"
+                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               )}
             >
-              <SlidersHorizontal
-                size={15}
-                weight={moreFiltersOpen || extraFilterCount > 0 ? "duotone" : "regular"}
-              />
-              <span>{isAr ? "فلاتر إضافية" : "More filters"}</span>
-              {extraFilterCount > 0 && (
-                <BdiCode className="px-1.5 py-0.25 rounded-[var(--radius-pill)] bg-[var(--brand)] text-[var(--brand-on)] text-[10.5px]">
-                  {extraFilterCount}
-                </BdiCode>
+              <CalendarBlank size={14} weight={groupByDate ? "duotone" : "regular"} />
+              <span>{isAr ? "مجمّع بالتاريخ" : "By Date"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setGroupByDate(false)}
+              className={cn(
+                "px-2.5 py-1 rounded-[6px] inline-flex items-center gap-1.5 cursor-pointer transition-colors duration-[150ms]",
+                !groupByDate
+                  ? "bg-[var(--brand-subtle)] text-[var(--brand)] font-semibold"
+                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               )}
-            </Button>
-
-            {moreFiltersOpen && (
-              <div className="absolute end-0 mt-1.5 w-72 p-4 bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-modal)] shadow-[var(--shadow-pop)] space-y-3 z-40">
-                <div className="text-[12.5px] font-semibold text-[var(--text-primary)]">
-                  {isAr ? "تصفية حسب التاريخ" : "Filter by date range"}
-                </div>
-                <div>
-                  <FieldLabel>{isAr ? "من تاريخ" : "From date"}</FieldLabel>
-                  <DateInput value={dateFrom} onChange={setDateFrom} />
-                </div>
-                <div>
-                  <FieldLabel>{isAr ? "إلى تاريخ" : "To date"}</FieldLabel>
-                  <DateInput value={dateTo} onChange={setDateTo} />
-                </div>
-                <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border)]">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      setDateFrom("");
-                      setDateTo("");
-                    }}
-                  >
-                    {isAr ? "مسح" : "Clear"}
-                  </Button>
-                  <Button variant="primary" size="sm" onClick={() => setMoreFiltersOpen(false)}>
-                    {isAr ? "تطبيق" : "Apply"}
-                  </Button>
-                </div>
-              </div>
-            )}
+            >
+              <ListBullets size={14} weight={!groupByDate ? "duotone" : "regular"} />
+              <span>{isAr ? "جدول كامل" : "Table"}</span>
+            </button>
           </div>
         </div>
 
@@ -945,53 +1084,364 @@ export default function SalesInvoicesPage() {
         )}
       </div>
 
-      {/* Main DataTable with Column Picker + Hover Row Actions + Sliding Bulk Bar */}
-      <DataTable
-        data={filteredInvoices}
-        columns={columns}
-        getRowId={(r) => r.id}
-        isAr={isAr}
-        loading={isLoadingData}
-        selectable
-        columnPicker
-        selectedIds={selectedIds}
-        onSelectedIdsChange={setSelectedIds}
-        defaultSort={{ columnId: "date", direction: "desc" }}
-        defaultPageSize={25}
-        onRowDoubleClick={(inv) => setSelectedInvoice(inv)}
-        emptyMessage={isAr ? "لا توجد فواتير مبيعات مطابقة" : "No matching sales invoices"}
-        emptyDetail={
-          isAr
-            ? "ابدأ بإصدار فاتورة مبيعات جديدة أو عدّل شروط التصفية."
-            : "Create a new invoice or adjust filters."
-        }
-        emptyActionLabel={isAr ? "فاتورة مبيعات جديدة" : "New Invoice"}
-        onEmptyAction={handleOpenAddModal}
-        bulkActions={(rows, clear) => (
-          <>
-            <span className="text-[12px] text-[var(--text-secondary)] me-2">
-              {isAr ? "الإجمالي:" : "Sum:"}{" "}
-              <Amount
-                value={rows.reduce((s, r) => s + (Number(r.grandTotal) || 0), 0)}
-                currency={organization.currency}
-                locale={locale}
-                showCurrency
-                className="font-semibold"
+      {/* Grouped by Date View OR Full DataTable */}
+      {groupByDate ? (
+        <div className="space-y-3">
+          {groupedInvoices.length === 0 ? (
+            <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)]">
+              <div className="py-12 text-center space-y-2">
+                <p className="text-[14px] font-medium text-[var(--text-primary)]">
+                  {isAr ? "لا توجد فواتير مبيعات مطابقة" : "No matching sales invoices"}
+                </p>
+                <Button variant="primary" size="sm" onClick={handleOpenAddModal}>
+                  {isAr ? "فاتورة مبيعات جديدة" : "New Invoice"}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            groupedInvoices.map((grp) => {
+              const isCollapsed = Boolean(collapsedGroups[grp.bucket]);
+              return (
+                <div
+                  key={grp.bucket}
+                  className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] overflow-hidden"
+                >
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCollapsedGroups((prev) => ({
+                        ...prev,
+                        [grp.bucket]: !prev[grp.bucket],
+                      }))
+                    }
+                    className="w-full px-4 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border)] flex items-center justify-between gap-3 cursor-pointer hover:bg-[var(--bg-subtle)]/80 transition-colors"
+                  >
+                    <span className="flex items-center gap-2 text-[13px] font-semibold text-[var(--text-primary)]">
+                      <CaretDown
+                        size={14}
+                        weight="bold"
+                        className={cn(
+                          "text-[var(--text-muted)] transition-transform duration-[150ms]",
+                          isCollapsed && "-rotate-90"
+                        )}
+                      />
+                      <span>{grp.title}</span>
+                      <BdiCode className="px-2 py-0.25 rounded-[var(--radius-pill)] bg-[var(--bg-surface)] border border-[var(--border)] text-[11px] font-medium text-[var(--text-secondary)]">
+                        {grp.rows.length}
+                      </BdiCode>
+                    </span>
+                    <span className="text-[12.5px] font-semibold text-[var(--text-primary)]">
+                      <Amount
+                        value={grp.subtotal}
+                        currency={organization.currency}
+                        locale={locale}
+                        showCurrency
+                      />
+                    </span>
+                  </button>
+
+                  {!isCollapsed && (
+                    <div className="overflow-x-auto">
+                      <table className="w-full border-collapse text-[13px]">
+                        <tbody className="divide-y divide-[var(--border)]">
+                          {grp.rows.map((inv) => (
+                            <tr
+                              key={inv.id}
+                              onClick={() => setDrawerInvoice(inv)}
+                              className="group h-11 hover:bg-[var(--bg-subtle)]/60 transition-colors duration-[120ms] cursor-pointer"
+                            >
+                              <td className="px-4 py-2 w-40 whitespace-nowrap">
+                                <CopyableCode
+                                  value={inv.invoiceNumber}
+                                  isAr={isAr}
+                                  className="font-semibold text-[var(--brand)]"
+                                />
+                              </td>
+                              <td className="px-3 py-2 min-w-[180px]">
+                                <div className="font-medium text-[var(--text-primary)] truncate max-w-[240px]">
+                                  {inv.customerName}
+                                </div>
+                              </td>
+                              <td className="px-3 py-2 text-end whitespace-nowrap w-28">
+                                <span
+                                  title={formatDate(inv.date, locale)}
+                                  className="text-[12px] text-[var(--text-muted)]"
+                                >
+                                  {formatRelativeDate(inv.date, locale)}
+                                </span>
+                              </td>
+                              <td className="px-3 py-2 text-end whitespace-nowrap w-36 font-semibold">
+                                <Amount value={inv.grandTotal} />
+                              </td>
+                              <td className="px-3 py-2 w-44">
+                                <PaymentProgress
+                                  paid={inv.paidAmount || 0}
+                                  total={inv.grandTotal || 0}
+                                  overdueDays={
+                                    inv.status !== "paid" && inv.dueDate
+                                      ? Math.max(0, daysBetween(inv.dueDate))
+                                      : 0
+                                  }
+                                  isAr={isAr}
+                                />
+                              </td>
+                              <td
+                                className="px-3 py-2 text-center w-28"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <div className="inline-flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-[150ms]">
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    title={isAr ? "طباعة" : "Print"}
+                                    onClick={() => setSelectedInvoice(inv)}
+                                  >
+                                    <Printer size={15} weight="regular" />
+                                  </Button>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    title={isAr ? "تعديل" : "Edit"}
+                                    onClick={() => handleOpenEditModal(inv)}
+                                  >
+                                    <PencilSimple size={15} weight="regular" />
+                                  </Button>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    title={isAr ? "حذف" : "Delete"}
+                                    className="hover:text-[var(--negative)] hover:bg-[var(--negative-subtle)]"
+                                    onClick={() => setDeletingInvoice(inv)}
+                                  >
+                                    <Trash size={15} weight="regular" />
+                                  </Button>
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+      ) : (
+        <DataTable
+          data={filteredInvoices}
+          columns={columns}
+          getRowId={(r) => r.id}
+          isAr={isAr}
+          loading={isLoadingData}
+          selectable
+          columnPicker
+          selectedIds={selectedIds}
+          onSelectedIdsChange={setSelectedIds}
+          defaultSort={{ columnId: "date", direction: "desc" }}
+          defaultPageSize={25}
+          onRowDoubleClick={(inv) => setDrawerInvoice(inv)}
+          emptyMessage={isAr ? "لا توجد فواتير مبيعات مطابقة" : "No matching sales invoices"}
+          emptyDetail={
+            isAr
+              ? "ابدأ بإصدار فاتورة مبيعات جديدة أو عدّل شروط التصفية."
+              : "Create a new invoice or adjust filters."
+          }
+          emptyActionLabel={isAr ? "فاتورة مبيعات جديدة" : "New Invoice"}
+          onEmptyAction={handleOpenAddModal}
+          bulkActions={(rows, clear) => (
+            <>
+              <span className="text-[12px] text-[var(--text-secondary)] me-2">
+                {isAr ? "الإجمالي:" : "Sum:"}{" "}
+                <Amount
+                  value={rows.reduce((s, r) => s + (Number(r.grandTotal) || 0), 0)}
+                  currency={organization.currency}
+                  locale={locale}
+                  showCurrency
+                  className="font-semibold"
+                />
+              </span>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  exportCsv(rows);
+                  clear();
+                }}
+              >
+                {isAr ? "تصدير المحدد" : "Export Selected"}
+              </Button>
+            </>
+          )}
+        />
+      )}
+
+      {/* Printed-Invoice-Style Detail Drawer on Row Click */}
+      <DetailDrawer
+        isOpen={Boolean(drawerInvoice)}
+        onClose={() => setDrawerInvoice(null)}
+        title={drawerInvoice ? drawerInvoice.customerName : ""}
+        code={drawerInvoice?.invoiceNumber}
+        status={
+          drawerInvoice && (
+            <>
+              <Badge
+                tone={
+                  drawerInvoice.status === "paid"
+                    ? "success"
+                    : drawerInvoice.status === "partially_paid"
+                    ? "warning"
+                    : "danger"
+                }
+                dot
+              >
+                {drawerInvoice.status === "paid"
+                  ? isAr ? "مسددة" : "Paid"
+                  : drawerInvoice.status === "partially_paid"
+                  ? isAr ? "سداد جزئي" : "Partial"
+                  : isAr ? "غير مسددة" : "Unpaid"}
+              </Badge>
+              <CopyableCode
+                value={drawerInvoice.invoiceNumber}
+                isAr={isAr}
+                className="text-[12px] font-semibold text-[var(--brand)]"
               />
-            </span>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                exportCsv(rows);
-                clear();
-              }}
-            >
-              {isAr ? "تصدير المحدد" : "Export Selected"}
-            </Button>
-          </>
+            </>
+          )
+        }
+        actions={
+          drawerInvoice && (
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    const inv = drawerInvoice;
+                    setDrawerInvoice(null);
+                    handleOpenEditModal(inv);
+                  }}
+                >
+                  {isAr ? "تعديل" : "Edit"}
+                </Button>
+                <Button
+                  variant="ghost"
+                  className="text-[var(--negative)] hover:bg-[var(--negative-subtle)]"
+                  onClick={() => {
+                    const inv = drawerInvoice;
+                    setDrawerInvoice(null);
+                    setDeletingInvoice(inv);
+                  }}
+                >
+                  {isAr ? "حذف" : "Delete"}
+                </Button>
+              </div>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  const inv = drawerInvoice;
+                  setDrawerInvoice(null);
+                  setSelectedInvoice(inv);
+                }}
+              >
+                <Printer size={15} weight="regular" />
+                <span>{isAr ? "طباعة الفاتورة (QR)" : "Print Invoice"}</span>
+              </Button>
+            </div>
+          )
+        }
+      >
+        {drawerInvoice && (
+          <div className="space-y-5">
+            {/* Printed-Document-Style Header */}
+            <div className="p-4 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-app)] space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <div className="text-[14px] font-bold text-[var(--text-primary)]">
+                    {isAr ? organization.nameAr : organization.nameEn}
+                  </div>
+                  <div className="text-[12px] text-[var(--text-secondary)] mt-0.5">
+                    {isAr ? "العميل:" : "Customer:"} {drawerInvoice.customerName}
+                  </div>
+                </div>
+                <div className="text-end text-[11.5px] text-[var(--text-secondary)] space-y-0.5">
+                  <div>
+                    {isAr ? "التاريخ:" : "Date:"} <BdiCode>{formatDate(drawerInvoice.date, locale)}</BdiCode>
+                  </div>
+                  {drawerInvoice.dueDate && (
+                    <div>
+                      {isAr ? "الاستحقاق:" : "Due:"} <BdiCode>{formatDate(drawerInvoice.dueDate, locale)}</BdiCode>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <PaymentProgress
+                paid={drawerInvoice.paidAmount || 0}
+                total={drawerInvoice.grandTotal || 0}
+                overdueDays={
+                  drawerInvoice.status !== "paid" && drawerInvoice.dueDate
+                    ? Math.max(0, daysBetween(drawerInvoice.dueDate))
+                    : 0
+                }
+                isAr={isAr}
+              />
+            </div>
+
+            {/* Printed-Style Line Items Table */}
+            <div className="border border-[var(--border)] rounded-[var(--radius-md)] overflow-hidden">
+              <table className="w-full border-collapse text-[12.5px]">
+                <thead>
+                  <tr className="h-9 bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-b border-[var(--border)]">
+                    <th className="px-3 text-start font-medium">{isAr ? "الصنف" : "Item"}</th>
+                    <th className="px-3 text-end font-medium">{isAr ? "الكمية" : "Qty"}</th>
+                    <th className="px-3 text-end font-medium">{isAr ? "السعر" : "Price"}</th>
+                    <th className="px-3 text-end font-medium">{isAr ? "الإجمالي" : "Total"}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border)]">
+                  {(drawerInvoice.items || []).map((it, idx) => (
+                    <tr key={it.id || idx} className="h-9">
+                      <td className="px-3 font-medium text-[var(--text-primary)]">{it.productName}</td>
+                      <td className="px-3 text-end"><BdiCode>{formatNumber(it.quantity)}</BdiCode></td>
+                      <td className="px-3 text-end"><Amount value={it.unitPrice} /></td>
+                      <td className="px-3 text-end font-semibold"><Amount value={it.total} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Printed Totals Block */}
+            <div className="space-y-1.5 text-[13px] pt-2 border-t border-[var(--border)]">
+              <div className="flex justify-between text-[var(--text-secondary)]">
+                <span>{isAr ? "المجموع قبل الضريبة" : "Subtotal"}</span>
+                <Amount value={drawerInvoice.subtotal} />
+              </div>
+              {(Number(drawerInvoice.discountTotal) || 0) > 0 && (
+                <div className="flex justify-between text-[var(--text-secondary)]">
+                  <span>{isAr ? "الخصم" : "Discount"}</span>
+                  <Amount value={-(Number(drawerInvoice.discountTotal) || 0)} />
+                </div>
+              )}
+              <div className="flex justify-between text-[var(--text-secondary)]">
+                <span>{isAr ? "ضريبة القيمة المضافة" : "VAT"}</span>
+                <Amount value={drawerInvoice.taxTotal} />
+              </div>
+              <div className="flex justify-between pt-2 border-t border-[var(--border-strong)] text-[15px] font-bold">
+                <span>{isAr ? "الإجمالي النهائي" : "Grand Total"}</span>
+                <Amount
+                  value={drawerInvoice.grandTotal}
+                  currency={organization.currency}
+                  locale={locale}
+                  showCurrency
+                  className="text-[var(--brand)]"
+                />
+              </div>
+            </div>
+          </div>
         )}
-      />
+      </DetailDrawer>
 
       {/* SLIDE-IN DRAWER FOR CREATE / EDIT INVOICE FORM (No Card-Inside-Card) */}
       <Drawer

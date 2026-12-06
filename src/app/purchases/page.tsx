@@ -2,9 +2,21 @@
 
 import React, { useState, useMemo } from "react";
 import { useERP } from "@/context/erp-context";
-import { formatCurrency, formatDate, generateId } from "@/lib/utils";
+import { formatCurrency, formatDate, generateId, getCurrencyLabel } from "@/lib/utils";
+import { daysBetween, formatRelativeDate } from "@/lib/format-human";
 import Modal from "@/components/ui/Modal";
 import TableSkeleton from "@/components/ui/TableSkeleton";
+import { Button } from "@/components/ui/primitives/Button";
+import { Input } from "@/components/ui/primitives/Input";
+import { Amount, BdiCode, DateInput } from "@/components/ui/primitives/Numeric";
+import { DateRangePicker } from "@/components/ui/primitives/DateRangePicker";
+import { PageHeader, CopyableCode } from "@/components/ui/primitives/BrandMotifs";
+import {
+  SummaryStrip,
+  DistributionBar,
+  SmartViews,
+  PaymentProgress,
+} from "@/components/ui/primitives/InsightPrimitives";
 import { PurchaseInvoice, PurchaseInvoiceItem, InvoiceStatus } from "@/types/erp";
 import {
   ShoppingBag,
@@ -39,8 +51,11 @@ export default function PurchasesPage() {
   } = useERP();
 
   const isAr = locale === "ar";
+  const currLabel = getCurrencyLabel(organization.currency, locale);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "paid" | "unpaid" | "partially_paid">("all");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   
   // Modals state
   const [selectedInvoice, setSelectedInvoice] = useState<PurchaseInvoice | null>(null);
@@ -390,6 +405,8 @@ export default function PurchasesPage() {
   // Filtered List
   const filteredInvoices = invoicesList.filter(inv => {
     if (statusFilter !== "all" && inv.status !== statusFilter) return false;
+    if (dateFrom && inv.date && inv.date < dateFrom) return false;
+    if (dateTo && inv.date && inv.date > dateTo) return false;
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
       return (inv.invoiceNumber || "").toLowerCase().includes(q) || (inv.supplierName || "").includes(q) || (inv.supplierInvoiceRef || "").includes(q);
@@ -401,191 +418,192 @@ export default function PurchasesPage() {
     return <TableSkeleton rows={6} columns={8} summaryCards={4} isAr={isAr} />;
   }
 
+  const paidCount = invoicesList.filter((i) => i.status === "paid").length;
+  const partialCount = invoicesList.filter((i) => i.status === "partially_paid").length;
+  const unpaidCount = invoicesList.filter((i) => i.status === "unpaid").length;
+
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-[var(--bg-surface)] p-6 rounded-[var(--radius-md)] border border-[var(--border)]">
-        <div>
-          <h1 className="text-xl font-bold text-[var(--text-primary)] flex items-center gap-2.5">
-            <ShoppingBag className="w-6 h-6 text-[var(--brand)]" />
-            <span>{isAr ? "فواتير المشتريات والتوريد" : "Purchase Invoices"}</span>
-          </h1>
-          <p className="text-xs text-[var(--text-secondary)] mt-1">
-            {isAr ? "تسجيل وإدارة فواتير المشتريات وتوريد المخزون التلقائي وحسابات الموردين" : "Manage vendor purchase invoices with automatic stock increment and AP entries"}
-          </p>
-        </div>
+    <div className="space-y-4">
+      <PageHeader
+        title={isAr ? "فواتير المشتريات والتوريد" : "Purchase Invoices"}
+        subtitle={
+          isAr
+            ? "تسجيل وإدارة فواتير المشتريات مع التوريد التلقائي للمخزون وحسابات الموردين"
+            : "Manage vendor bills with automatic stock increment and AP entries"
+        }
+        actions={
+          <Button variant="primary" onClick={handleOpenAddModal}>
+            {isAr ? "فاتورة مشتريات جديدة" : "New Purchase Bill"}
+          </Button>
+        }
+      />
 
-        <div className="flex items-center gap-3">
-          <button
-            onClick={handleOpenAddModal}
-            className="flex items-center gap-2 px-4 py-2.5 bg-[var(--brand)] hover:opacity-95 text-[var(--brand-on)] text-xs font-bold rounded-[var(--radius-sm)] transition-all cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>{isAr ? "تسجيل فاتورة مشتريات جديدة" : "New Purchase Invoice"}</span>
-          </button>
+      {/* Slim Summary Strip + Distribution Bar */}
+      <div className="space-y-3">
+        <SummaryStrip
+          locale={locale}
+          metrics={[
+            {
+              id: "p-count",
+              label: isAr ? "إجمالي الفواتير" : "Total Bills",
+              value: metrics.count,
+              caption: isAr ? `${paidCount} مسددة` : `${paidCount} paid`,
+              onClick: () => setStatusFilter("all"),
+            },
+            {
+              id: "p-total",
+              label: isAr ? "إجمالي المشتريات" : "Total Purchases",
+              value: metrics.totalPurchases,
+              unitSuffix: currLabel,
+            },
+            {
+              id: "p-paid",
+              label: isAr ? "المسدد للموردين" : "Paid to Vendors",
+              value: metrics.totalPaid,
+              unitSuffix: currLabel,
+              onClick: () => setStatusFilter("paid"),
+            },
+            {
+              id: "p-due",
+              label: isAr ? "المتبقي للموردين" : "Payable Balance",
+              value: metrics.totalDue,
+              unitSuffix: currLabel,
+              onClick: () => setStatusFilter("unpaid"),
+            },
+          ]}
+        />
+
+        <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] px-4 py-3">
+          <DistributionBar
+            activeId={statusFilter}
+            segments={[
+              { id: "paid", label: isAr ? "مسددة" : "Paid", value: paidCount, count: paidCount, tone: "positive", onClick: () => setStatusFilter("paid") },
+              { id: "partially_paid", label: isAr ? "جزئي" : "Partial", value: partialCount, count: partialCount, tone: "warning", onClick: () => setStatusFilter("partially_paid") },
+              { id: "unpaid", label: isAr ? "غير مسددة" : "Unpaid", value: unpaidCount, count: unpaidCount, tone: "negative", onClick: () => setStatusFilter("unpaid") },
+            ]}
+          />
         </div>
       </div>
 
-      {/* Metrics Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-[var(--bg-surface)] p-4 rounded-[var(--radius-md)] border border-[var(--border)]">
-          <div className="text-xs text-[var(--text-secondary)] font-bold mb-1">{isAr ? "إجمالي الفواتير المسجلة" : "Total Invoices"}</div>
-          <div className="text-xl font-extrabold text-[var(--text-primary)] font-mono">{metrics.count}</div>
-        </div>
-        <div className="bg-[var(--bg-surface)] p-4 rounded-[var(--radius-md)] border border-[var(--border)]">
-          <div className="text-xs text-[var(--text-secondary)] font-bold mb-1">{isAr ? "إجمالي المشتريات" : "Total Purchases"}</div>
-          <div className="text-xl font-extrabold text-[var(--brand)] font-mono">{formatCurrency(metrics.totalPurchases, organization.currency, locale)}</div>
-        </div>
-        <div className="bg-[var(--bg-surface)] p-4 rounded-[var(--radius-md)] border border-[var(--border)]">
-          <div className="text-xs text-[var(--text-secondary)] font-bold mb-1">{isAr ? "المبالغ المسددة للموردين" : "Total Paid"}</div>
-          <div className="text-xl font-extrabold text-[var(--positive)] font-mono">{formatCurrency(metrics.totalPaid, organization.currency, locale)}</div>
-        </div>
-        <div className="bg-[var(--bg-surface)] p-4 rounded-[var(--radius-md)] border border-[var(--border)]">
-          <div className="text-xs text-[var(--text-secondary)] font-bold mb-1">{isAr ? "المبالغ المستحقة (المتبقية)" : "Total Due"}</div>
-          <div className="text-xl font-extrabold text-[var(--warning)] font-mono">{formatCurrency(metrics.totalDue, organization.currency, locale)}</div>
-        </div>
-      </div>
+      {/* Smart Views + Compact Filter Bar with DateRangePicker */}
+      <div className="space-y-3">
+        <SmartViews<"all" | "paid" | "unpaid" | "partially_paid">
+          activeView={statusFilter}
+          onChange={setStatusFilter}
+          views={[
+            { value: "all", label: isAr ? "الكل" : "All", count: invoicesList.length },
+            { value: "unpaid", label: isAr ? "غير مسددة" : "Unpaid", count: unpaidCount },
+            { value: "partially_paid", label: isAr ? "جزئي" : "Partial", count: partialCount },
+            { value: "paid", label: isAr ? "مسددة" : "Paid", count: paidCount },
+          ]}
+        />
 
-      {/* Filters & Search */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-[var(--bg-surface)] p-4 rounded-[var(--radius-md)] border border-[var(--border)]">
-        <div className="flex items-center gap-2 flex-wrap">
-          <button
-            onClick={() => setStatusFilter("all")}
-            className={`px-3 py-1.5 rounded-[var(--radius-sm)] text-xs font-bold transition-colors cursor-pointer ${
-              statusFilter === "all" ? "bg-[var(--brand)] text-[var(--brand-on)]" : "bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-            }`}
-          >
-            {isAr ? "الكل" : "All"} ({invoicesList.length})
-          </button>
-          <button
-            onClick={() => setStatusFilter("paid")}
-            className={`px-3 py-1.5 rounded-[var(--radius-sm)] text-xs font-bold transition-colors cursor-pointer ${
-              statusFilter === "paid" ? "bg-[var(--brand)] text-[var(--brand-on)]" : "bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-            }`}
-          >
-            {isAr ? "مسددة" : "Paid"} ({invoicesList.filter(i => i.status === "paid").length})
-          </button>
-          <button
-            onClick={() => setStatusFilter("unpaid")}
-            className={`px-3 py-1.5 rounded-[var(--radius-sm)] text-xs font-bold transition-colors cursor-pointer ${
-              statusFilter === "unpaid" ? "bg-[var(--brand)] text-[var(--brand-on)]" : "bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-            }`}
-          >
-            {isAr ? "غير مسددة (آجلة)" : "Unpaid"} ({invoicesList.filter(i => i.status === "unpaid").length})
-          </button>
-          <button
-            onClick={() => setStatusFilter("partially_paid")}
-            className={`px-3 py-1.5 rounded-[var(--radius-sm)] text-xs font-bold transition-colors cursor-pointer ${
-              statusFilter === "partially_paid" ? "bg-[var(--brand)] text-[var(--brand-on)]" : "bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-            }`}
-          >
-            {isAr ? "مسددة جزئياً" : "Partially Paid"} ({invoicesList.filter(i => i.status === "partially_paid").length})
-          </button>
-        </div>
-
-        <div className="relative min-w-[260px]">
-          <Search className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-secondary)]" />
-          <input
-            type="text"
-            placeholder={isAr ? "بحث برقم الفاتورة أو اسم المورد..." : "Search invoice number or supplier..."}
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-3 pr-9 py-2 bg-[var(--bg-subtle)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--brand)]"
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative flex-1 min-w-[220px] max-w-md">
+            <Search size={16} weight="regular" className="absolute start-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] pointer-events-none" />
+            <Input
+              placeholder={isAr ? "بحث برقم الفاتورة أو اسم المورد..." : "Search invoice number or supplier..."}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="ps-9"
+            />
+          </div>
+          <DateRangePicker
+            from={dateFrom}
+            to={dateTo}
+            onChange={({ from, to }) => {
+              setDateFrom(from);
+              setDateTo(to);
+            }}
+            isAr={isAr}
           />
         </div>
       </div>
 
       {/* Invoices Table */}
       <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs text-right border-collapse">
+        <div className="overflow-auto max-h-[62vh] custom-scrollbar">
+          <table className="w-full text-[13px] border-collapse">
             <thead>
-              <tr className="bg-[var(--bg-subtle)] text-[var(--text-secondary)] font-bold border-b border-[var(--border-strong)]">
-                <th className="p-3.5 rounded-r-lg">#</th>
-                <th className="p-3.5">{isAr ? "رقم الفاتورة" : "Invoice No"}</th>
-                <th className="p-3.5">{isAr ? "المورد" : "Supplier"}</th>
-                <th className="p-3.5">{isAr ? "رقم فاتورة المورد" : "Supplier Ref"}</th>
-                <th className="p-3.5">{isAr ? "تاريخ الفاتورة" : "Date"}</th>
-                <th className="p-3.5 text-center font-mono">{isAr ? "الإجمالي قبل الضريبة" : "Subtotal"}</th>
-                <th className="p-3.5 text-center font-mono">{isAr ? "الضريبة (14%)" : "Tax (14%)"}</th>
-                <th className="p-3.5 text-center font-mono">{isAr ? "الصافي الإجمالي" : "Grand Total"}</th>
-                <th className="p-3.5 text-center">{isAr ? "حالة السداد" : "Status"}</th>
-                <th className="p-3.5 rounded-l-lg text-center">{isAr ? "الإجراءات" : "Actions"}</th>
+              <tr className="h-10 bg-[var(--bg-subtle)] text-[var(--text-secondary)] text-[12px] font-medium border-b border-[var(--border)]">
+                <th className="sticky top-0 z-20 bg-[var(--bg-subtle)] px-3.5 text-start">{isAr ? "رقم الفاتورة" : "Invoice No"}</th>
+                <th className="sticky top-0 z-20 bg-[var(--bg-subtle)] px-3.5 text-start">{isAr ? "المورد" : "Supplier"}</th>
+                <th className="sticky top-0 z-20 bg-[var(--bg-subtle)] px-3.5 text-start">{isAr ? "مرجع المورد" : "Vendor Ref"}</th>
+                <th className="sticky top-0 z-20 bg-[var(--bg-subtle)] px-3.5 text-end">{isAr ? "التاريخ" : "Date"}</th>
+                <th className="sticky top-0 z-20 bg-[var(--bg-subtle)] px-3.5 text-end">{isAr ? `الضريبة (${currLabel})` : `VAT (${currLabel})`}</th>
+                <th className="sticky top-0 z-20 bg-[var(--bg-subtle)] px-3.5 text-end">{isAr ? `الإجمالي (${currLabel})` : `Total (${currLabel})`}</th>
+                <th className="sticky top-0 z-20 bg-[var(--bg-subtle)] px-3.5 text-start">{isAr ? "السداد" : "Payment"}</th>
+                <th className="sticky top-0 z-20 bg-[var(--bg-subtle)] px-3 text-center w-32" />
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border)]">
               {filteredInvoices.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="p-12 text-center text-[var(--text-secondary)] font-bold">
-                    {isAr ? "لا توجد فواتير مشتريات مسجلة." : "No purchase invoices found."}
+                  <td colSpan={8} className="p-12 text-center text-[var(--text-secondary)]">
+                    {isAr ? "لا توجد فواتير مشتريات مطابقة." : "No matching purchase invoices."}
                   </td>
                 </tr>
               ) : (
-                filteredInvoices.map((inv, idx) => (
-                  <tr key={inv.id} className="hover:bg-[var(--bg-subtle)] transition-colors">
-                    <td className="p-3.5 text-[var(--text-secondary)] font-mono">{idx + 1}</td>
-                    <td className="p-3.5 font-bold text-[var(--text-primary)] font-mono flex items-center gap-1.5">
-                      <ShoppingBag className="w-3.5 h-3.5 text-[var(--brand)] shrink-0" />
-                      <span>{inv.invoiceNumber}</span>
+                filteredInvoices.map((inv) => (
+                  <tr
+                    key={inv.id}
+                    onDoubleClick={() => setSelectedInvoice(inv)}
+                    className="group h-10 hover:bg-[var(--bg-subtle)]/60 transition-colors duration-[120ms] cursor-pointer"
+                  >
+                    <td className="px-3.5 py-2 whitespace-nowrap">
+                      <CopyableCode
+                        value={inv.invoiceNumber}
+                        isAr={isAr}
+                        className="font-semibold text-[var(--brand)]"
+                      />
                     </td>
-                    <td className="p-3.5 text-[var(--text-primary)]">
-                      <div className="font-bold">{inv.supplierName}</div>
-                      {inv.supplierTaxNumber && (
-                        <div className="text-[10px] text-[var(--text-secondary)] font-mono">{inv.supplierTaxNumber}</div>
-                      )}
+                    <td className="px-3.5 py-2 text-[var(--text-primary)]">
+                      <div className="font-medium truncate max-w-[220px]">{inv.supplierName}</div>
                     </td>
-                    <td className="p-3.5 text-[var(--text-secondary)] font-mono">{inv.supplierInvoiceRef || "—"}</td>
-                    <td className="p-3.5 text-[var(--text-secondary)] font-mono">{formatDate(inv.date, locale)}</td>
-                    <td className="p-3.5 text-center font-mono text-[var(--text-primary)]">
-                      {formatCurrency(inv.subtotal - (inv.discountTotal || 0), organization.currency, locale)}
+                    <td className="px-3.5 py-2 text-[var(--text-secondary)]">
+                      <BdiCode>{inv.supplierInvoiceRef || "—"}</BdiCode>
                     </td>
-                    <td className="p-3.5 text-center font-mono text-[var(--text-secondary)]">
-                      {formatCurrency(inv.taxTotal, organization.currency, locale)}
-                    </td>
-                    <td className="p-3.5 text-center font-mono font-bold text-[var(--brand)]">
-                      {formatCurrency(inv.grandTotal, organization.currency, locale)}
-                    </td>
-                    <td className="p-3.5 text-center">
-                      <span className={`px-2.5 py-1 rounded-[var(--radius-sm)] font-bold border text-[11px] ${
-                        inv.status === "paid"
-                          ? "bg-[var(--positive-subtle)] text-[var(--positive)] border-[var(--border-strong)]"
-                          : inv.status === "partially_paid"
-                          ? "bg-[var(--warning-subtle)] text-[var(--warning)] border-[var(--warning)]"
-                          : "bg-[var(--negative-subtle)] text-[var(--negative)] border-[var(--negative)]"
-                      }`}>
-                        {inv.status === "paid" ? (isAr ? "مسددة" : "Paid") : inv.status === "partially_paid" ? (isAr ? "جزئي" : "Partial") : (isAr ? "آجلة / غير مسددة" : "Unpaid")}
+                    <td className="px-3.5 py-2 text-end whitespace-nowrap">
+                      <span title={formatDate(inv.date, locale)} className="text-[12px] text-[var(--text-secondary)]">
+                        {formatRelativeDate(inv.date, locale)}
                       </span>
                     </td>
-                    <td className="p-3.5 text-center">
-                      <div className="flex items-center justify-center gap-1.5">
-                        <button
-                          onClick={() => setSelectedInvoice(inv)}
-                          title={isAr ? "معاينة الفاتورة" : "View Details"}
-                          className="p-1.5 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] rounded-lg transition-colors cursor-pointer"
-                        >
-                          <Eye className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          onClick={() => setPrintInvoice(inv)}
-                          title={isAr ? "طباعة الفاتورة" : "Print"}
-                          className="p-1.5 bg-[var(--bg-subtle)] hover:bg-[var(--brand-subtle)] text-[var(--brand)] rounded-lg transition-colors cursor-pointer"
-                        >
-                          <Printer className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          onClick={() => handleOpenEditModal(inv)}
-                          title={isAr ? "تعديل الفاتورة" : "Edit"}
-                          className="p-1.5 bg-[var(--bg-subtle)] hover:bg-[var(--brand-subtle)] text-[var(--brand)] rounded-lg transition-colors cursor-pointer"
-                        >
-                          <Edit className="w-3.5 h-3.5" />
-                        </button>
-                        <button
+                    <td className="px-3.5 py-2 text-end whitespace-nowrap">
+                      <Amount value={inv.taxTotal} />
+                    </td>
+                    <td className="px-3.5 py-2 text-end whitespace-nowrap font-semibold">
+                      <Amount value={inv.grandTotal} />
+                    </td>
+                    <td className="px-3.5 py-2">
+                      <PaymentProgress
+                        paid={inv.paidAmount || 0}
+                        total={inv.grandTotal || 0}
+                        overdueDays={
+                          inv.status !== "paid" && inv.dueDate ? Math.max(0, daysBetween(inv.dueDate)) : 0
+                        }
+                        isAr={isAr}
+                      />
+                    </td>
+                    <td className="px-3 py-2 text-center">
+                      <div className="inline-flex items-center justify-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-[150ms]">
+                        <Button variant="ghost" size="icon" title={isAr ? "معاينة" : "View"} onClick={() => setSelectedInvoice(inv)}>
+                          <Eye size={15} weight="regular" />
+                        </Button>
+                        <Button variant="ghost" size="icon" title={isAr ? "طباعة" : "Print"} onClick={() => setPrintInvoice(inv)}>
+                          <Printer size={15} weight="regular" />
+                        </Button>
+                        <Button variant="ghost" size="icon" title={isAr ? "تعديل" : "Edit"} onClick={() => handleOpenEditModal(inv)}>
+                          <Edit size={15} weight="regular" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          title={isAr ? "حذف" : "Delete"}
+                          className="hover:text-[var(--negative)] hover:bg-[var(--negative-subtle)]"
                           onClick={() => setDeletingInvoice(inv)}
-                          title={isAr ? "حذف الفاتورة" : "Delete"}
-                          className="p-1.5 bg-[var(--bg-subtle)] hover:bg-[var(--negative-subtle)] text-[var(--negative)] rounded-lg transition-colors cursor-pointer"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                          <Trash2 size={15} weight="regular" />
+                        </Button>
                       </div>
                     </td>
                   </tr>
@@ -664,29 +682,17 @@ export default function PurchasesPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-bold text-[var(--text-primary)] mb-1.5">
+              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
                 {isAr ? "تاريخ الفاتورة" : "Invoice Date"}
               </label>
-              <input
-                type="date"
-                required
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="w-full px-3 py-2 bg-[var(--bg-subtle)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)] font-mono"
-              />
+              <DateInput value={date} onChange={setDate} required />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-[var(--text-primary)] mb-1.5">
+              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
                 {isAr ? "تاريخ الاستحقاق" : "Due Date"}
               </label>
-              <input
-                type="date"
-                required
-                value={dueDate}
-                onChange={(e) => setDueDate(e.target.value)}
-                className="w-full px-3 py-2 bg-[var(--bg-subtle)] border border-[var(--border-strong)] rounded-[var(--radius-sm)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)] font-mono"
-              />
+              <DateInput value={dueDate} onChange={setDueDate} required />
             </div>
 
             <div>
