@@ -90,21 +90,78 @@
   }
 }
 
-/* 5. Navbar Scroll State (85% --bg-surface, NO blur, smooth 200ms height shrink) */
+/* 5. Navbar Scroll State (NO blur, solid surface, smooth 200ms height shrink) */
 .mk-navbar {
-  height: 64px;
-  background-color: var(--bg-app);
-  border-bottom: 1px solid transparent;
+  height: 72px;
+  background-color: var(--bg-surface);
+  border-bottom: 1px solid var(--border);
   transition:
     height 200ms cubic-bezier(0.4, 0, 0.2, 1),
-    background-color 200ms cubic-bezier(0.4, 0, 0.2, 1),
     border-color 200ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .mk-navbar-scrolled {
-  height: 56px;
-  background-color: color-mix(in srgb, var(--bg-surface) 88%, transparent);
-  border-bottom-color: var(--border);
+  height: 60px;
+  background-color: var(--bg-surface);
+  border-bottom-color: var(--border-strong);
+}
+
+/* Marketing Hero subtle 20s slow photo zoom (1 -> 1.05, pauses when reduced-motion) */
+.mk-hero-photo {
+  transform: scale(1);
+  animation: mk-hero-slow-zoom 20s cubic-bezier(0.4, 0, 0.2, 1) infinite alternate;
+  will-change: transform;
+}
+
+@keyframes mk-hero-slow-zoom {
+  0% {
+    transform: scale(1);
+  }
+  100% {
+    transform: scale(1.05);
+  }
+}
+
+/* Marketing floating UI cards pop-in (visible immediately at start >= 0.98, subtle scale .96 -> 1) */
+.mk-float-card {
+  animation: mk-card-pop 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes mk-card-pop {
+  0% {
+    opacity: 0.92;
+    transform: translate3d(0, 10px, 0) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+/* Progressive hero word motion: visible by default even before animation completes */
+.mk-hero-word {
+  display: inline-block;
+  animation: mk-hero-word-rise 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes mk-hero-word-rise {
+  0% {
+    opacity: 0.9;
+    transform: translate3d(0, 10px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mk-hero-photo,
+  .mk-float-card,
+  .mk-hero-word {
+    animation: none !important;
+    transform: none !important;
+  }
 }
 
 /* 6. Nav Link Center-Out Underline */
