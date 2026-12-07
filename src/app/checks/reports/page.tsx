@@ -20,8 +20,65 @@ import {
 } from "@phosphor-icons/react";
 
 export default function ChecksReportsPage() {
-  const { checks, organization, locale } = useERP();
+  const { checks, treasuryAccounts, accounts, journalEntries, organization, locale } = useERP();
   const isAr = locale === "ar";
+
+  // Registered Banks statistics (from treasuryAccounts type='bank_account' + GL bank accounts)
+  const bankAccountsList = React.useMemo(() => {
+    const seenIds = new Set<string>();
+    const list: Array<{ id: string; name: string; code: string; glAccountId?: string; balance: number }> = [];
+
+    const calcGlBalance = (glId?: string, glCode?: string, fallback = 0) => {
+      if (!glId && !glCode) return fallback;
+      let net = 0;
+      let found = false;
+      journalEntries.forEach((je) => {
+        (je.lines || []).forEach((l) => {
+          if ((glId && l.accountId === glId) || (glCode && l.accountCode === glCode)) {
+            net += (Number(l.debit) || 0) - (Number(l.credit) || 0);
+            found = true;
+          }
+        });
+      });
+      return found ? net : fallback;
+    };
+
+    treasuryAccounts
+      .filter((t) => t.type === "bank_account")
+      .forEach((t) => {
+        const linkedAcc = accounts.find((a) => a.id === t.glAccountId || a.code === t.code);
+        if (linkedAcc?.id) seenIds.add(linkedAcc.id);
+        list.push({
+          id: t.id,
+          name: isAr ? t.nameAr : t.nameEn,
+          code: linkedAcc?.code || t.code,
+          glAccountId: linkedAcc?.id || t.glAccountId,
+          balance: calcGlBalance(linkedAcc?.id || t.glAccountId, linkedAcc?.code, Number(t.balance) || 0),
+        });
+      });
+
+    accounts
+      .filter((a) => {
+        if (seenIds.has(a.id)) return false;
+        const isLeaf = a.level === 4 || !accounts.some((sub) => sub.parentId === a.id);
+        if (!isLeaf) return false;
+        const n = `${a.nameAr} ${a.nameEn}`.toLowerCase();
+        return (n.includes("بنك") || n.includes("مصرف") || n.includes("bank")) && a.code.startsWith("1");
+      })
+      .forEach((a) => {
+        list.push({
+          id: `gl-${a.id}`,
+          name: isAr ? a.nameAr : a.nameEn,
+          code: a.code,
+          glAccountId: a.id,
+          balance: calcGlBalance(a.id, a.code, Number(a.balance) || 0),
+        });
+      });
+
+    return list;
+  }, [treasuryAccounts, accounts, journalEntries, isAr]);
+
+  const totalBanksBalance = bankAccountsList.reduce((s, b) => s + b.balance, 0);
 
   // Statistics for Card 1: تقرير أوراق القبض (Incoming)
   const incomingChecks = checks.filter(c => c.type === "incoming");
@@ -94,6 +151,24 @@ export default function ChecksReportsPage() {
         { labelAr: "أوراق دفع", labelEn: "Payables", val: outgoingChecks.length, color: "text-[var(--warning)]" },
         { labelAr: "نسبة التحصيل", labelEn: "Collection Rate", val: incomingChecks.length ? `${Math.round((incomingCollected / incomingChecks.length) * 100)}%` : "0%", color: "text-[var(--brand)]" },
       ]
+    },
+    {
+      id: "card_bank_statement",
+      titleAr: "كشف حساب البنوك (حركة البنك)",
+      titleEn: "Bank Account Statements",
+      subtitleAr: "كشف حساب تفصيلي لكل بنك مسجل يوضح رصيد أول المدة من النقدية وكافة الحركات والقيود اليومية المتعلقة بالبنك",
+      subtitleEn: "Detailed ledger statement for each registered bank including opening cash balance and all journal entries",
+      icon: Landmark,
+      color: "indigo",
+      badgeAr: `${bankAccountsList.length} بنك مسجل`,
+      badgeEn: `${bankAccountsList.length} Banks`,
+      amount: totalBanksBalance,
+      href: "/checks/bank-statement",
+      metrics: [
+        { labelAr: "البنوك المسجلة", labelEn: "Registered Banks", val: bankAccountsList.length, color: "text-[var(--brand)]" },
+        { labelAr: "إيداعات/شيكات", labelEn: "Cheques", val: totalChecksCount, color: "text-[var(--positive)]" },
+        { labelAr: "قيود اليومية", labelEn: "GL Entries", val: journalEntries.length, color: "text-[var(--text-primary)]" },
+      ]
     }
   ];
 
@@ -138,8 +213,8 @@ export default function ChecksReportsPage() {
         </div>
       </div>
 
-      {/* 3 Report Cards Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      {/* 4 Report Cards Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
         {cards.map((card, idx) => {
           const Icon = card.icon;
           return (

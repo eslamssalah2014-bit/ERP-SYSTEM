@@ -89,7 +89,9 @@ export default function PurchaseReportsPage() {
     });
   }, [purchaseInvoices, dateFrom, dateTo, selectedSupplierId, selectedProductId, selectedGroupId, searchQuery, products]);
 
-  // Filtered Line Items
+  const isItemScoped = selectedProductId !== "all" || selectedGroupId !== "all";
+
+  // Filtered Line Items (accounting proportionally for any invoice-level discount)
   const filteredItems = useMemo(() => {
     const list: Array<{
       invoiceId: string;
@@ -104,12 +106,17 @@ export default function PurchaseReportsPage() {
       categoryName: string;
       quantity: number;
       unitCost: number;
+      subtotal: number;
       taxRate: number;
       taxAmount: number;
       total: number;
     }> = [];
 
     filteredInvoices.forEach(inv => {
+      const invRawSub = Number(inv.subtotal) || 0;
+      const invDisc = Number(inv.discountTotal) || 0;
+      const discountRatio = invRawSub > 0 && invDisc > 0 ? Math.max(0, (invRawSub - invDisc) / invRawSub) : 1;
+
       inv.items.forEach(item => {
         if (selectedProductId !== "all" && item.productId !== selectedProductId) return;
 
@@ -118,6 +125,13 @@ export default function PurchaseReportsPage() {
         if (selectedGroupId !== "all" && catId !== selectedGroupId) return;
 
         const cat = categories.find((c: any) => c.id === catId);
+        const qty = Number(item.quantity) || 0;
+        const unitCost = Number(item.unitCost) || 0;
+        const rawTax = Number(item.taxAmount) || 0;
+        const rawLineSub = Number(item.total) > 0 ? Math.max(0, Number(item.total) - rawTax) : unitCost * qty;
+        const netSub = rawLineSub * discountRatio;
+        const netTax = rawTax * discountRatio;
+        const netTotal = netSub + netTax;
 
         list.push({
           invoiceId: inv.id,
@@ -130,11 +144,12 @@ export default function PurchaseReportsPage() {
           productSku: prod?.sku || "-",
           categoryId: catId,
           categoryName: cat?.nameAr || (isAr ? "عام" : "General"),
-          quantity: Number(item.quantity) || 0,
-          unitCost: Number(item.unitCost) || 0,
+          quantity: qty,
+          unitCost,
+          subtotal: netSub,
           taxRate: Number(item.taxRate) || 0,
-          taxAmount: Number(item.taxAmount) || 0,
-          total: Number(item.total) || 0,
+          taxAmount: netTax,
+          total: netTotal,
         });
       });
     });
@@ -142,16 +157,49 @@ export default function PurchaseReportsPage() {
     return list;
   }, [filteredInvoices, selectedProductId, selectedGroupId, products, categories, isAr]);
 
-  // Overall KPIs
+  // Scoped Invoices: when filtering by product or category, compute ONLY the matching line items' values
+  const scopedInvoices = useMemo(() => {
+    const itemsByInv = new Map<string, typeof filteredItems>();
+    filteredItems.forEach(it => {
+      const arr = itemsByInv.get(it.invoiceId) || [];
+      arr.push(it);
+      itemsByInv.set(it.invoiceId, arr);
+    });
+
+    return filteredInvoices.map(inv => {
+      const matched = itemsByInv.get(inv.id) || [];
+      if (!isItemScoped) {
+        return {
+          ...inv,
+          matchedItemsCount: inv.items?.length || 0,
+          scopedSubtotal: Math.max(0, (Number(inv.subtotal) || 0) - (Number(inv.discountTotal) || 0)),
+          scopedTax: Number(inv.taxTotal) || 0,
+          scopedTotal: Number(inv.grandTotal) || 0,
+        };
+      }
+      const scopedSubtotal = matched.reduce((s, it) => s + it.subtotal, 0);
+      const scopedTax = matched.reduce((s, it) => s + it.taxAmount, 0);
+      const scopedTotal = matched.reduce((s, it) => s + it.total, 0);
+      return {
+        ...inv,
+        matchedItemsCount: matched.length,
+        scopedSubtotal,
+        scopedTax,
+        scopedTotal,
+      };
+    });
+  }, [filteredInvoices, filteredItems, isItemScoped]);
+
+  // Overall KPIs (strictly matching filtered product/group when scoped)
   const totalPurchasesCost = useMemo(() => {
-    return filteredInvoices.reduce((s, inv) => s + (Number(inv.grandTotal) || 0), 0);
-  }, [filteredInvoices]);
+    return scopedInvoices.reduce((s, inv) => s + inv.scopedTotal, 0);
+  }, [scopedInvoices]);
 
   const totalPurchasesTax = useMemo(() => {
-    return filteredInvoices.reduce((s, inv) => s + (Number(inv.taxTotal) || 0), 0);
-  }, [filteredInvoices]);
+    return scopedInvoices.reduce((s, inv) => s + inv.scopedTax, 0);
+  }, [scopedInvoices]);
 
-  const totalInvoicesCount = filteredInvoices.length;
+  const totalInvoicesCount = scopedInvoices.length;
 
   const totalQuantityPurchased = useMemo(() => {
     return filteredItems.reduce((s, item) => s + item.quantity, 0);
@@ -169,7 +217,7 @@ export default function PurchaseReportsPage() {
       grandTotal: number;
     }>();
 
-    filteredInvoices.forEach(inv => {
+    scopedInvoices.forEach(inv => {
       const monthKey = inv.date ? inv.date.slice(0, 7) : "Unknown";
       const existing = map.get(monthKey) || {
         monthKey,
@@ -180,14 +228,14 @@ export default function PurchaseReportsPage() {
       };
 
       existing.invoicesCount += 1;
-      existing.subtotal += Number(inv.subtotal) || 0;
-      existing.taxTotal += Number(inv.taxTotal) || 0;
-      existing.grandTotal += Number(inv.grandTotal) || 0;
+      existing.subtotal += inv.scopedSubtotal;
+      existing.taxTotal += inv.scopedTax;
+      existing.grandTotal += inv.scopedTotal;
       map.set(monthKey, existing);
     });
 
     return Array.from(map.values()).sort((a, b) => b.monthKey.localeCompare(a.monthKey));
-  }, [filteredInvoices]);
+  }, [scopedInvoices]);
 
   // 2. Purchases by Supplier Data
   const supplierData = useMemo(() => {
@@ -203,7 +251,7 @@ export default function PurchaseReportsPage() {
       dueAmount: number;
     }>();
 
-    filteredInvoices.forEach(inv => {
+    scopedInvoices.forEach(inv => {
       const supp = suppliers.find(s => s.id === inv.supplierId);
       const existing = map.get(inv.supplierId) || {
         supplierId: inv.supplierId,
@@ -217,17 +265,20 @@ export default function PurchaseReportsPage() {
         dueAmount: 0
       };
 
+      const fullTotal = Number(inv.grandTotal) || 0;
+      const shareRatio = isItemScoped && fullTotal > 0 ? Math.min(1, inv.scopedTotal / fullTotal) : 1;
+
       existing.invoicesCount += 1;
-      existing.subtotal += Number(inv.subtotal) || 0;
-      existing.taxTotal += Number(inv.taxTotal) || 0;
-      existing.grandTotal += Number(inv.grandTotal) || 0;
-      existing.paidAmount += Number(inv.paidAmount) || 0;
-      existing.dueAmount += Number(inv.dueAmount) || 0;
+      existing.subtotal += inv.scopedSubtotal;
+      existing.taxTotal += inv.scopedTax;
+      existing.grandTotal += inv.scopedTotal;
+      existing.paidAmount += (Number(inv.paidAmount) || 0) * shareRatio;
+      existing.dueAmount += (Number(inv.dueAmount) || 0) * shareRatio;
       map.set(inv.supplierId, existing);
     });
 
     return Array.from(map.values()).sort((a, b) => b.grandTotal - a.grandTotal);
-  }, [filteredInvoices, suppliers]);
+  }, [scopedInvoices, suppliers, isItemScoped]);
 
   // 3. Purchases by Product Data
   const productData = useMemo(() => {
@@ -778,14 +829,14 @@ export default function PurchaseReportsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border)] font-mono">
-                {filteredInvoices.length === 0 ? (
+                {scopedInvoices.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="p-8 text-center text-[var(--text-secondary)] font-sans">
                       {isAr ? "لا توجد فواتير مشتريات مسجلة خلال الفترة المحددة." : "No purchase invoices during selected period."}
                     </td>
                   </tr>
                 ) : (
-                  filteredInvoices.map((inv, idx) => (
+                  scopedInvoices.map((inv, idx) => (
                     <tr key={inv.id} className="hover:bg-[var(--bg-subtle)] transition-colors">
                       <td className="p-3.5 text-[var(--text-secondary)]">{idx + 1}</td>
                       <td className="p-3.5 font-bold text-[var(--text-primary)]">
@@ -795,20 +846,20 @@ export default function PurchaseReportsPage() {
                       </td>
                       <td className="p-3.5 text-[var(--text-secondary)]">{formatDate(inv.date, locale)}</td>
                       <td className="p-3.5 font-sans font-medium text-[var(--text-primary)]">{inv.supplierName}</td>
-                      <td className="p-3.5 text-center text-[var(--text-secondary)]">{inv.items?.length || 0}</td>
-                      <td className="p-3.5 text-center text-[var(--text-primary)]">{formatCurrency(inv.subtotal, organization.currency, locale)}</td>
-                      <td className="p-3.5 text-center text-[var(--brand)] font-semibold">{formatCurrency(inv.taxTotal, organization.currency, locale)}</td>
-                      <td className="p-3.5 text-center text-[var(--positive)] font-black">{formatCurrency(inv.grandTotal, organization.currency, locale)}</td>
+                      <td className="p-3.5 text-center text-[var(--text-secondary)]">{inv.matchedItemsCount}</td>
+                      <td className="p-3.5 text-center text-[var(--text-primary)]">{formatCurrency(inv.scopedSubtotal, organization.currency, locale)}</td>
+                      <td className="p-3.5 text-center text-[var(--brand)] font-semibold">{formatCurrency(inv.scopedTax, organization.currency, locale)}</td>
+                      <td className="p-3.5 text-center text-[var(--positive)] font-black">{formatCurrency(inv.scopedTotal, organization.currency, locale)}</td>
                     </tr>
                   ))
                 )}
               </tbody>
-              {filteredInvoices.length > 0 && (
+              {scopedInvoices.length > 0 && (
                 <tfoot>
                   <tr className="bg-[var(--bg-subtle)] font-bold border-t border-[var(--border)] text-[var(--text-primary)] font-mono">
                     <td colSpan={4} className="p-3.5 font-sans">{isAr ? "الإجمالي العام للفترة:" : "Period Total:"}</td>
-                    <td className="p-3.5 text-center">{filteredInvoices.reduce((s, inv) => s + (inv.items?.length || 0), 0)}</td>
-                    <td className="p-3.5 text-center">{formatCurrency(filteredInvoices.reduce((s, inv) => s + Number(inv.subtotal), 0), organization.currency, locale)}</td>
+                    <td className="p-3.5 text-center">{scopedInvoices.reduce((s, inv) => s + inv.matchedItemsCount, 0)}</td>
+                    <td className="p-3.5 text-center">{formatCurrency(scopedInvoices.reduce((s, inv) => s + inv.scopedSubtotal, 0), organization.currency, locale)}</td>
                     <td className="p-3.5 text-center text-[var(--brand)]">{formatCurrency(totalPurchasesTax, organization.currency, locale)}</td>
                     <td className="p-3.5 text-center text-[var(--positive)] text-sm font-black">{formatCurrency(totalPurchasesCost, organization.currency, locale)}</td>
                   </tr>

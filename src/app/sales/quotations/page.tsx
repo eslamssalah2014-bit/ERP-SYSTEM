@@ -274,6 +274,8 @@ export default function SalesQuotationsPage() {
     try {
       if (editingQuote) {
         await updateSalesInvoice(editingQuote.id, {
+          invoiceType: "quotation",
+          invoiceNumber: editingQuote.invoiceNumber,
           customerId: cust.id,
           customerName: cust.nameAr,
           customerTaxNumber: cust.taxNumber,
@@ -579,18 +581,18 @@ export default function SalesQuotationsPage() {
 
           {/* Line Items */}
           <div className="space-y-3 pt-2">
-            <div className="flex items-center justify-between">
+            <div className="sticky top-0 z-20 bg-[var(--bg-surface)] py-2 border-b border-[var(--border)] flex items-center justify-between">
               <h3 className="text-xs font-bold text-[var(--text-primary)] flex items-center gap-2">
                 <FileText className="w-4 h-4 text-[var(--positive)]" />
-                <span>{isAr ? "بنود عرض السعر" : "Quote Items"}</span>
+                <span>{isAr ? `بنود عرض السعر (${items.length})` : `Quote Items (${items.length})`}</span>
               </h3>
               <button
                 type="button"
                 onClick={handleAddItem}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-[var(--positive-subtle)] text-[var(--positive)] hover:bg-[var(--brand-hover)] rounded-[var(--radius-sm)] text-xs font-bold transition-colors cursor-pointer"
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-[var(--brand-subtle)] text-[var(--brand)] hover:bg-[var(--brand)] hover:text-[var(--brand-on)] rounded-[var(--radius-sm)] text-xs font-bold transition-colors cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>{isAr ? "إضافة بند" : "Add Item"}</span>
+                <span>{isAr ? "إضافة صنف" : "Add Item"}</span>
               </button>
             </div>
 
@@ -681,6 +683,20 @@ export default function SalesQuotationsPage() {
                   </tbody>
                 </table>
               )}
+              {/* Always-visible Add Item bar directly below the last item */}
+              <div className="px-3 py-2 bg-[var(--bg-surface)] border-t border-[var(--border)] flex items-center justify-between rounded-b-[var(--radius-md)]">
+                <button
+                  type="button"
+                  onClick={handleAddItem}
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-[var(--brand-subtle)] text-[var(--brand)] hover:bg-[var(--brand)] hover:text-[var(--brand-on)] rounded-[var(--radius-sm)] text-xs font-bold transition-colors cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{isAr ? "إضافة صنف آخر" : "Add Another Item"}</span>
+                </button>
+                <span className="text-[11px] text-[var(--text-muted)]">
+                  {isAr ? `إجمالي البنود: ${items.length}` : `Total items: ${items.length}`}
+                </span>
+              </div>
             </div>
           </div>
 

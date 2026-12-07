@@ -236,14 +236,24 @@ export default function Dashboard() {
   const activeYear = String(fiscalPeriod || new Date().getFullYear());
   const yearEndIso = `${activeYear}-12-31`;
 
-  // Filter period-driven datasets by selected fiscal year in Header
+  // Filter period-driven datasets by selected fiscal year in Header (strictly excluding non-posting quotations & POs)
   const periodSalesInvoices = useMemo(
-    () => salesInvoices.filter((inv) => !activeYear || (inv.date || "").startsWith(activeYear)),
+    () =>
+      salesInvoices.filter(
+        (inv) =>
+          inv.invoiceType !== "quotation" &&
+          (!activeYear || (inv.date || "").startsWith(activeYear))
+      ),
     [salesInvoices, activeYear]
   );
 
   const periodPurchaseInvoices = useMemo(
-    () => purchaseInvoices.filter((inv) => !activeYear || (inv.date || "").startsWith(activeYear)),
+    () =>
+      purchaseInvoices.filter(
+        (inv) =>
+          inv.invoiceType !== "purchase_order" &&
+          (!activeYear || (inv.date || "").startsWith(activeYear))
+      ),
     [purchaseInvoices, activeYear]
   );
 

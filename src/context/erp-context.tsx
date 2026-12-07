@@ -1252,69 +1252,72 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
       throw new Error(res.error || "فشل حفظ فاتورة المبيعات في قاعدة البيانات");
     }
     const savedInvoice = res.data;
+    const isQuotation = savedInvoice.invoiceType === "quotation" || inv.invoiceType === "quotation";
     const invoiceItems = savedInvoice.items || [];
 
-    let totalCogs = 0;
-    const movementsToCreate: StockMovement[] = [];
+    if (!isQuotation) {
+      let totalCogs = 0;
+      const movementsToCreate: StockMovement[] = [];
 
-    // Deduct Stock & Create Stock Movements
-    invoiceItems.forEach(item => {
-      totalCogs += item.costPrice * item.quantity;
+      // Deduct Stock & Create Stock Movements (ONLY for posted invoices — NEVER quotations)
+      invoiceItems.forEach(item => {
+        totalCogs += item.costPrice * item.quantity;
 
-      movementsToCreate.push({
-        id: generateId(),
-        organizationId: organization.id,
-        productId: item.productId,
-        warehouseId: item.warehouseId,
-        movementType: "sales_issue",
-        referenceId: savedInvoice.id,
-        referenceNumber: savedInvoice.invoiceNumber,
-        date: savedInvoice.date,
-        quantity: -Math.abs(item.quantity),
-        unitCost: item.costPrice,
-        totalCost: -Math.abs(item.costPrice * item.quantity),
-        balanceQuantity: 0,
-        partnerId: savedInvoice.customerId,
-        partnerName: savedInvoice.customerName,
-        partnerType: "customer",
-        notes: `صرف مبيعات فاتورة ${savedInvoice.invoiceNumber}`,
+        movementsToCreate.push({
+          id: generateId(),
+          organizationId: organization.id,
+          productId: item.productId,
+          warehouseId: item.warehouseId,
+          movementType: "sales_issue",
+          referenceId: savedInvoice.id,
+          referenceNumber: savedInvoice.invoiceNumber,
+          date: savedInvoice.date,
+          quantity: -Math.abs(item.quantity),
+          unitCost: item.costPrice,
+          totalCost: -Math.abs(item.costPrice * item.quantity),
+          balanceQuantity: 0,
+          partnerId: savedInvoice.customerId,
+          partnerName: savedInvoice.customerName,
+          partnerType: "customer",
+          notes: `صرف مبيعات فاتورة ${savedInvoice.invoiceNumber}`,
+        });
+
+        setProducts(prev => prev.map(p => {
+          if (p.id === item.productId) {
+            const currentWhStock = p.warehouseStock[item.warehouseId] || 0;
+            return {
+              ...p,
+              warehouseStock: {
+                ...p.warehouseStock,
+                [item.warehouseId]: Math.max(0, currentWhStock - item.quantity),
+              }
+            };
+          }
+          return p;
+        }));
       });
 
-      setProducts(prev => prev.map(p => {
-        if (p.id === item.productId) {
-          const currentWhStock = p.warehouseStock[item.warehouseId] || 0;
-          return {
-            ...p,
-            warehouseStock: {
-              ...p.warehouseStock,
-              [item.warehouseId]: Math.max(0, currentWhStock - item.quantity),
-            }
-          };
-        }
-        return p;
-      }));
-    });
+      if (movementsToCreate.length > 0) {
+        setStockMovements(prev => [...movementsToCreate, ...prev]);
+      }
 
-    if (movementsToCreate.length > 0) {
-      setStockMovements(prev => [...movementsToCreate, ...prev]);
-    }
+      if (savedInvoice.status === "unpaid" || savedInvoice.status === "partially_paid") {
+        setCustomers(prev => prev.map(c =>
+          c.id === savedInvoice.customerId ? { ...c, currentBalance: c.currentBalance + savedInvoice.dueAmount } : c
+        ));
+      }
 
-    if (savedInvoice.status === "unpaid" || savedInvoice.status === "partially_paid") {
-      setCustomers(prev => prev.map(c =>
-        c.id === savedInvoice.customerId ? { ...c, currentBalance: c.currentBalance + savedInvoice.dueAmount } : c
-      ));
-    }
-
-    const journalDraft = generateSalesInvoiceJournal(savedInvoice, accounts, totalCogs);
-    if (journalDraft) {
-      const newJournal: JournalEntry = {
-        ...journalDraft,
-        id: generateId(),
-        entryNumber: `JV-SALES-${savedInvoice.invoiceNumber}`,
-        referenceId: savedInvoice.id,
-        referenceType: "sales_invoice",
-      };
-      setJournalEntries(prev => [newJournal, ...prev.filter(j => j.referenceId !== savedInvoice.id && j.entryNumber !== newJournal.entryNumber)]);
+      const journalDraft = generateSalesInvoiceJournal(savedInvoice, accounts, totalCogs);
+      if (journalDraft) {
+        const newJournal: JournalEntry = {
+          ...journalDraft,
+          id: generateId(),
+          entryNumber: `JV-SALES-${savedInvoice.invoiceNumber}`,
+          referenceId: savedInvoice.id,
+          referenceType: "sales_invoice",
+        };
+        setJournalEntries(prev => [newJournal, ...prev.filter(j => j.referenceId !== savedInvoice.id && j.entryNumber !== newJournal.entryNumber)]);
+      }
     }
 
     setSalesInvoices(prev => [savedInvoice, ...prev.filter(x => x.id !== savedInvoice.id)]);
@@ -1324,12 +1327,16 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
       userId: currentUser.id,
       userName: currentUser.name,
       action: "create",
-      entityType: "SalesInvoice",
+      entityType: isQuotation ? "SalesQuotation" : "SalesInvoice",
       entityId: savedInvoice.id,
-      details: `إصدار فاتورة مبيعات ${savedInvoice.invoiceNumber} بمبلغ ${savedInvoice.grandTotal}`,
+      details: isQuotation
+        ? `إنشاء عرض أسعار ${savedInvoice.invoiceNumber} بمبلغ ${savedInvoice.grandTotal}`
+        : `إصدار فاتورة مبيعات ${savedInvoice.invoiceNumber} بمبلغ ${savedInvoice.grandTotal}`,
     });
 
-    showToast(locale === "ar" ? `تم إصدار فاتورة المبيعات (${savedInvoice.invoiceNumber}) وترحيل القيد والمخزن بنجاح` : `Sales invoice (${savedInvoice.invoiceNumber}) issued & posted successfully`, "success");
+    if (!isQuotation) {
+      showToast(locale === "ar" ? `تم إصدار فاتورة المبيعات (${savedInvoice.invoiceNumber}) وترحيل القيد والمخزن بنجاح` : `Sales invoice (${savedInvoice.invoiceNumber}) issued & posted successfully`, "success");
+    }
     return savedInvoice;
   };
 
@@ -1342,88 +1349,94 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
 
   const updateSalesInvoice = async (id: string, inv: Partial<SalesInvoice>): Promise<SalesInvoice> => {
     const oldInvoice = salesInvoices.find(item => item.id === id);
-    const res = await updateSalesInvoiceDB(id, inv);
+    const payloadToPersist: Partial<SalesInvoice> = {
+      ...inv,
+      invoiceType: inv.invoiceType ?? oldInvoice?.invoiceType,
+      invoiceNumber: inv.invoiceNumber ?? oldInvoice?.invoiceNumber,
+    };
+    const res = await updateSalesInvoiceDB(id, payloadToPersist);
     if (!res.success || !res.data) {
       throw new Error(res.error || "فشل تعديل فاتورة المبيعات في قاعدة البيانات");
     }
     const savedInvoice = res.data;
+    const isQuotation = savedInvoice.invoiceType === "quotation" || payloadToPersist.invoiceType === "quotation";
 
-    // 1. Delta on Customer Balance
-    const oldDue = (oldInvoice && (oldInvoice.status === "unpaid" || oldInvoice.status === "partially_paid"))
-      ? (Number(oldInvoice.dueAmount) || 0) : 0;
-    const newDue = (savedInvoice.status === "unpaid" || savedInvoice.status === "partially_paid")
-      ? (Number(savedInvoice.dueAmount) || 0) : 0;
+    if (!isQuotation) {
+      // 1. Delta on Customer Balance
+      const oldDue = (oldInvoice && oldInvoice.invoiceType !== "quotation" && (oldInvoice.status === "unpaid" || oldInvoice.status === "partially_paid"))
+        ? (Number(oldInvoice.dueAmount) || 0) : 0;
+      const newDue = (savedInvoice.status === "unpaid" || savedInvoice.status === "partially_paid")
+        ? (Number(savedInvoice.dueAmount) || 0) : 0;
 
-    if (savedInvoice.customerId) {
-      if (oldInvoice && oldInvoice.customerId !== savedInvoice.customerId) {
-        setCustomers(prev => prev.map(c => {
-          if (c.id === oldInvoice.customerId) return { ...c, currentBalance: Math.max(0, c.currentBalance - oldDue) };
-          if (c.id === savedInvoice.customerId) return { ...c, currentBalance: c.currentBalance + newDue };
-          return c;
-        }));
-      } else {
-        const delta = newDue - oldDue;
-        if (delta !== 0) {
-          setCustomers(prev => prev.map(c =>
-            c.id === savedInvoice.customerId ? { ...c, currentBalance: Math.max(0, c.currentBalance + delta) } : c
-          ));
+      if (savedInvoice.customerId) {
+        if (oldInvoice && oldInvoice.customerId !== savedInvoice.customerId) {
+          setCustomers(prev => prev.map(c => {
+            if (c.id === oldInvoice.customerId) return { ...c, currentBalance: Math.max(0, c.currentBalance - oldDue) };
+            if (c.id === savedInvoice.customerId) return { ...c, currentBalance: c.currentBalance + newDue };
+            return c;
+          }));
+        } else {
+          const delta = newDue - oldDue;
+          if (delta !== 0) {
+            setCustomers(prev => prev.map(c =>
+              c.id === savedInvoice.customerId ? { ...c, currentBalance: Math.max(0, c.currentBalance + delta) } : c
+            ));
+          }
         }
       }
-    }
 
-    // 2. Rebuild & update linked journal entry
-    const existingJE = journalEntries.find(j =>
-      j.referenceId === savedInvoice.id ||
-      j.entryNumber === `JV-SALES-${savedInvoice.invoiceNumber}` ||
-      (oldInvoice && j.entryNumber === `JV-SALES-${oldInvoice.invoiceNumber}`)
-    );
+      // 2. Rebuild & update linked journal entry
+      const existingJE = journalEntries.find(j =>
+        j.referenceId === savedInvoice.id ||
+        j.entryNumber === `JV-SALES-${savedInvoice.invoiceNumber}` ||
+        (oldInvoice && j.entryNumber === `JV-SALES-${oldInvoice.invoiceNumber}`)
+      );
 
-    let totalCogs = 0;
-    (savedInvoice.items || []).forEach(it => {
-      totalCogs += (Number(it.costPrice) || 0) * (Number(it.quantity) || 0);
-    });
+      let totalCogs = 0;
+      (savedInvoice.items || []).forEach(it => {
+        totalCogs += (Number(it.costPrice) || 0) * (Number(it.quantity) || 0);
+      });
 
-    const stamp = formatAuditStamp(savedInvoice.invoiceNumber);
-    const journalDraft = generateSalesInvoiceJournal(savedInvoice, accounts, totalCogs);
+      const stamp = formatAuditStamp(savedInvoice.invoiceNumber);
+      const journalDraft = generateSalesInvoiceJournal(savedInvoice, accounts, totalCogs);
 
-    if (existingJE && journalDraft) {
-      const cleanDesc = existingJE.description.replace(/\s*\[تم التعديل[^\]]*\]/g, "").trim();
-      const updatedJE: JournalEntry = {
-        ...existingJE,
-        lines: journalDraft.lines.map(l => ({ ...l, id: generateId() })),
-        totalDebit: journalDraft.totalDebit,
-        totalCredit: journalDraft.totalCredit,
-        isBalanced: journalDraft.isBalanced,
-        date: savedInvoice.date || existingJE.date,
-        description: `${cleanDesc} ${stamp}`,
-      };
+      if (existingJE && journalDraft) {
+        const cleanDesc = existingJE.description.replace(/\s*\[تم التعديل[^\]]*\]/g, "").trim();
+        const updatedJE: JournalEntry = {
+          ...existingJE,
+          lines: journalDraft.lines.map(l => ({ ...l, id: generateId() })),
+          totalDebit: journalDraft.totalDebit,
+          totalCredit: journalDraft.totalCredit,
+          isBalanced: journalDraft.isBalanced,
+          date: savedInvoice.date || existingJE.date,
+          description: `${cleanDesc} ${stamp}`,
+        };
 
-      setJournalEntries(prev => prev.map(j => j.id === existingJE.id ? updatedJE : j));
-      try {
-        await updateJournalEntryDB(existingJE.id, updatedJE);
-      } catch (err) {
-        console.warn("Failed to persist updated journal entry:", err);
+        setJournalEntries(prev => prev.map(j => j.id === existingJE.id ? updatedJE : j));
+        try {
+          await updateJournalEntryDB(existingJE.id, updatedJE);
+        } catch (err) {
+          console.warn("Failed to persist updated journal entry:", err);
+        }
+      } else if (journalDraft) {
+        const cleanDesc = journalDraft.description.replace(/\s*\[تم التعديل[^\]]*\]/g, "").trim();
+        const newJE: JournalEntry = {
+          ...journalDraft,
+          id: generateId(),
+          entryNumber: `JV-SALES-${savedInvoice.invoiceNumber}`,
+          referenceId: savedInvoice.id,
+          referenceType: "sales_invoice",
+          description: `${cleanDesc} ${stamp}`,
+        };
+        setJournalEntries(prev => [newJE, ...prev]);
+        try {
+          await persistJournalEntryDB(newJE as any);
+        } catch (err) {
+          console.warn("Failed to persist new journal entry on invoice update:", err);
+        }
       }
-    } else if (journalDraft) {
-      const cleanDesc = journalDraft.description.replace(/\s*\[تم التعديل[^\]]*\]/g, "").trim();
-      const newJE: JournalEntry = {
-        ...journalDraft,
-        id: generateId(),
-        entryNumber: `JV-SALES-${savedInvoice.invoiceNumber}`,
-        referenceId: savedInvoice.id,
-        referenceType: "sales_invoice",
-        description: `${cleanDesc} ${stamp}`,
-      };
-      setJournalEntries(prev => [newJE, ...prev]);
-      try {
-        await persistJournalEntryDB(newJE as any);
-      } catch (err) {
-        console.warn("Failed to persist new journal entry on invoice update:", err);
-      }
-    }
 
-    // 3. Synchronize stock movements and product stock in memory
-    if (savedInvoice.invoiceType !== "quotation") {
+      // 3. Synchronize stock movements and product stock in memory
       const updatedMovements: StockMovement[] = (savedInvoice.items || []).map(item => ({
         id: generateId(),
         organizationId: organization.id,
@@ -1456,23 +1469,28 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
       userId: currentUser.id,
       userName: currentUser.name,
       action: "update",
-      entityType: "SalesInvoice",
+      entityType: isQuotation ? "SalesQuotation" : "SalesInvoice",
       entityId: savedInvoice.id,
-      details: `تعديل فاتورة مبيعات ${savedInvoice.invoiceNumber} بمبلغ ${savedInvoice.grandTotal}`,
+      details: isQuotation
+        ? `تعديل عرض أسعار ${savedInvoice.invoiceNumber} بمبلغ ${savedInvoice.grandTotal}`
+        : `تعديل فاتورة مبيعات ${savedInvoice.invoiceNumber} بمبلغ ${savedInvoice.grandTotal}`,
     });
 
-    showToast(locale === "ar" ? `تم تحديث فاتورة المبيعات (${savedInvoice.invoiceNumber}) والقيود بنجاح` : `Sales invoice updated`, "success");
+    if (!isQuotation) {
+      showToast(locale === "ar" ? `تم تحديث فاتورة المبيعات (${savedInvoice.invoiceNumber}) والقيود بنجاح` : `Sales invoice updated`, "success");
+    }
     return savedInvoice;
   };
 
   const deleteSalesInvoice = async (id: string) => {
     const targetInvoice = salesInvoices.find(inv => inv.id === id);
+    const isQuotation = targetInvoice?.invoiceType === "quotation";
     const res = await deleteSalesInvoiceDB(id);
     if (!res.success) {
       throw new Error(res.error || "فشل حذف فاتورة المبيعات من قاعدة البيانات");
     }
 
-    if (targetInvoice && targetInvoice.items) {
+    if (!isQuotation && targetInvoice && targetInvoice.items) {
       targetInvoice.items.forEach(item => {
         setProducts(prev => prev.map(p => {
           if (p.id === item.productId) {
@@ -1492,7 +1510,10 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
 
     setSalesInvoices(prev => prev.filter(inv => inv.id !== id));
     setStockMovements(prev => prev.filter(sm => sm.referenceId !== id));
-    showToast(locale === "ar" ? "تم حذف فاتورة المبيعات بنجاح" : "Sales invoice deleted successfully", "success");
+    setJournalEntries(prev => prev.filter(je => je.referenceId !== id));
+    if (!isQuotation) {
+      showToast(locale === "ar" ? "تم حذف فاتورة المبيعات بنجاح" : "Sales invoice deleted successfully", "success");
+    }
   };
 
   const createPurchaseInvoice = async (inv: Omit<PurchaseInvoice, "id">): Promise<PurchaseInvoice> => {
@@ -1501,65 +1522,68 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
       throw new Error(res.error || "فشل حفظ فاتورة المشتريات في قاعدة البيانات");
     }
     const savedInvoice = res.data;
+    const isPurchaseOrder = savedInvoice.invoiceType === "purchase_order" || inv.invoiceType === "purchase_order";
     const invoiceItems = savedInvoice.items || [];
 
-    const movementsToCreate: StockMovement[] = [];
+    if (!isPurchaseOrder) {
+      const movementsToCreate: StockMovement[] = [];
 
-    invoiceItems.forEach(item => {
-      movementsToCreate.push({
-        id: generateId(),
-        organizationId: organization.id,
-        productId: item.productId,
-        warehouseId: item.warehouseId,
-        movementType: "purchase_receipt",
-        referenceId: savedInvoice.id,
-        referenceNumber: savedInvoice.invoiceNumber,
-        date: savedInvoice.date,
-        quantity: Math.abs(item.quantity),
-        unitCost: item.unitCost,
-        totalCost: Math.abs(item.unitCost * item.quantity),
-        balanceQuantity: 0,
-        partnerId: savedInvoice.supplierId,
-        partnerName: savedInvoice.supplierName,
-        partnerType: "supplier",
-        notes: `توريد مشتريات فاتورة ${savedInvoice.invoiceNumber}`,
+      invoiceItems.forEach(item => {
+        movementsToCreate.push({
+          id: generateId(),
+          organizationId: organization.id,
+          productId: item.productId,
+          warehouseId: item.warehouseId,
+          movementType: "purchase_receipt",
+          referenceId: savedInvoice.id,
+          referenceNumber: savedInvoice.invoiceNumber,
+          date: savedInvoice.date,
+          quantity: Math.abs(item.quantity),
+          unitCost: item.unitCost,
+          totalCost: Math.abs(item.unitCost * item.quantity),
+          balanceQuantity: 0,
+          partnerId: savedInvoice.supplierId,
+          partnerName: savedInvoice.supplierName,
+          partnerType: "supplier",
+          notes: `توريد مشتريات فاتورة ${savedInvoice.invoiceNumber}`,
+        });
+
+        setProducts(prev => prev.map(p => {
+          if (p.id === item.productId) {
+            const currentWhStock = p.warehouseStock[item.warehouseId] || 0;
+            return {
+              ...p,
+              warehouseStock: {
+                ...p.warehouseStock,
+                [item.warehouseId]: currentWhStock + item.quantity,
+              }
+            };
+          }
+          return p;
+        }));
       });
 
-      setProducts(prev => prev.map(p => {
-        if (p.id === item.productId) {
-          const currentWhStock = p.warehouseStock[item.warehouseId] || 0;
-          return {
-            ...p,
-            warehouseStock: {
-              ...p.warehouseStock,
-              [item.warehouseId]: currentWhStock + item.quantity,
-            }
-          };
-        }
-        return p;
-      }));
-    });
+      if (movementsToCreate.length > 0) {
+        setStockMovements(prev => [...movementsToCreate, ...prev]);
+      }
 
-    if (movementsToCreate.length > 0) {
-      setStockMovements(prev => [...movementsToCreate, ...prev]);
-    }
+      if (savedInvoice.status === "unpaid" || savedInvoice.status === "partially_paid") {
+        setSuppliers(prev => prev.map(s =>
+          s.id === savedInvoice.supplierId ? { ...s, currentBalance: s.currentBalance + savedInvoice.dueAmount } : s
+        ));
+      }
 
-    if (savedInvoice.status === "unpaid" || savedInvoice.status === "partially_paid") {
-      setSuppliers(prev => prev.map(s =>
-        s.id === savedInvoice.supplierId ? { ...s, currentBalance: s.currentBalance + savedInvoice.dueAmount } : s
-      ));
-    }
-
-    const journalDraft = generatePurchaseInvoiceJournal(savedInvoice, accounts);
-    if (journalDraft) {
-      const newJournal: JournalEntry = {
-        ...journalDraft,
-        id: generateId(),
-        entryNumber: `JV-PURCHASE-${savedInvoice.invoiceNumber}`,
-        referenceId: savedInvoice.id,
-        referenceType: "purchase_invoice",
-      };
-      setJournalEntries(prev => [newJournal, ...prev.filter(j => j.referenceId !== savedInvoice.id && j.entryNumber !== newJournal.entryNumber)]);
+      const journalDraft = generatePurchaseInvoiceJournal(savedInvoice, accounts);
+      if (journalDraft) {
+        const newJournal: JournalEntry = {
+          ...journalDraft,
+          id: generateId(),
+          entryNumber: `JV-PURCHASE-${savedInvoice.invoiceNumber}`,
+          referenceId: savedInvoice.id,
+          referenceType: "purchase_invoice",
+        };
+        setJournalEntries(prev => [newJournal, ...prev.filter(j => j.referenceId !== savedInvoice.id && j.entryNumber !== newJournal.entryNumber)]);
+      }
     }
 
     setPurchaseInvoices(prev => [savedInvoice, ...prev.filter(x => x.id !== savedInvoice.id)]);
@@ -1569,94 +1593,104 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
       userId: currentUser.id,
       userName: currentUser.name,
       action: "create",
-      entityType: "PurchaseInvoice",
+      entityType: isPurchaseOrder ? "PurchaseOrder" : "PurchaseInvoice",
       entityId: savedInvoice.id,
-      details: `تسجيل فاتورة مشتريات وتوريد مخزن ${savedInvoice.invoiceNumber} بمبلغ ${savedInvoice.grandTotal}`,
+      details: isPurchaseOrder
+        ? `إنشاء أمر شراء ${savedInvoice.invoiceNumber} بمبلغ ${savedInvoice.grandTotal}`
+        : `تسجيل فاتورة مشتريات وتوريد مخزن ${savedInvoice.invoiceNumber} بمبلغ ${savedInvoice.grandTotal}`,
     });
 
-    showToast(locale === "ar" ? `تم تسجيل فاتورة المشتريات (${savedInvoice.invoiceNumber}) وتوريد المخزون بنجاح` : `Purchase invoice (${savedInvoice.invoiceNumber}) registered & posted successfully`, "success");
+    if (!isPurchaseOrder) {
+      showToast(locale === "ar" ? `تم تسجيل فاتورة المشتريات (${savedInvoice.invoiceNumber}) وتوريد المخزون بنجاح` : `Purchase invoice (${savedInvoice.invoiceNumber}) registered & posted successfully`, "success");
+    }
     return savedInvoice;
   };
 
   const updatePurchaseInvoice = async (id: string, pinv: Partial<PurchaseInvoice>): Promise<PurchaseInvoice> => {
     const oldInvoice = purchaseInvoices.find(item => item.id === id);
-    const res = await updatePurchaseInvoiceDB(id, pinv);
+    const payloadToPersist: Partial<PurchaseInvoice> = {
+      ...pinv,
+      invoiceType: pinv.invoiceType ?? oldInvoice?.invoiceType,
+      invoiceNumber: pinv.invoiceNumber ?? oldInvoice?.invoiceNumber,
+    };
+    const res = await updatePurchaseInvoiceDB(id, payloadToPersist);
     if (!res.success || !res.data) {
       throw new Error(res.error || "فشل تعديل فاتورة المشتريات في قاعدة البيانات");
     }
     const savedInvoice = res.data;
+    const isPurchaseOrder = savedInvoice.invoiceType === "purchase_order" || payloadToPersist.invoiceType === "purchase_order";
 
-    // 1. Delta on Supplier Balance
-    const oldDue = (oldInvoice && (oldInvoice.status === "unpaid" || oldInvoice.status === "partially_paid"))
-      ? (Number(oldInvoice.dueAmount) || 0) : 0;
-    const newDue = (savedInvoice.status === "unpaid" || savedInvoice.status === "partially_paid")
-      ? (Number(savedInvoice.dueAmount) || 0) : 0;
+    if (!isPurchaseOrder) {
+      // 1. Delta on Supplier Balance
+      const oldDue = (oldInvoice && oldInvoice.invoiceType !== "purchase_order" && (oldInvoice.status === "unpaid" || oldInvoice.status === "partially_paid"))
+        ? (Number(oldInvoice.dueAmount) || 0) : 0;
+      const newDue = (savedInvoice.status === "unpaid" || savedInvoice.status === "partially_paid")
+        ? (Number(savedInvoice.dueAmount) || 0) : 0;
 
-    if (savedInvoice.supplierId) {
-      if (oldInvoice && oldInvoice.supplierId !== savedInvoice.supplierId) {
-        setSuppliers(prev => prev.map(s => {
-          if (s.id === oldInvoice.supplierId) return { ...s, currentBalance: Math.max(0, s.currentBalance - oldDue) };
-          if (s.id === savedInvoice.supplierId) return { ...s, currentBalance: s.currentBalance + newDue };
-          return s;
-        }));
-      } else {
-        const delta = newDue - oldDue;
-        if (delta !== 0) {
-          setSuppliers(prev => prev.map(s =>
-            s.id === savedInvoice.supplierId ? { ...s, currentBalance: Math.max(0, s.currentBalance + delta) } : s
-          ));
+      if (savedInvoice.supplierId) {
+        if (oldInvoice && oldInvoice.supplierId !== savedInvoice.supplierId) {
+          setSuppliers(prev => prev.map(s => {
+            if (s.id === oldInvoice.supplierId) return { ...s, currentBalance: Math.max(0, s.currentBalance - oldDue) };
+            if (s.id === savedInvoice.supplierId) return { ...s, currentBalance: s.currentBalance + newDue };
+            return s;
+          }));
+        } else {
+          const delta = newDue - oldDue;
+          if (delta !== 0) {
+            setSuppliers(prev => prev.map(s =>
+              s.id === savedInvoice.supplierId ? { ...s, currentBalance: Math.max(0, s.currentBalance + delta) } : s
+            ));
+          }
         }
       }
-    }
 
-    // 2. Rebuild & update linked journal entry
-    const existingJE = journalEntries.find(j =>
-      j.referenceId === savedInvoice.id ||
-      j.entryNumber === `JV-PURCHASE-${savedInvoice.invoiceNumber}` ||
-      (oldInvoice && j.entryNumber === `JV-PURCHASE-${oldInvoice.invoiceNumber}`)
-    );
+      // 2. Rebuild & update linked journal entry
+      const existingJE = journalEntries.find(j =>
+        j.referenceId === savedInvoice.id ||
+        j.entryNumber === `JV-PURCHASE-${savedInvoice.invoiceNumber}` ||
+        (oldInvoice && j.entryNumber === `JV-PURCHASE-${oldInvoice.invoiceNumber}`)
+      );
 
-    const stamp = formatAuditStamp(savedInvoice.invoiceNumber);
-    const journalDraft = generatePurchaseInvoiceJournal(savedInvoice, accounts);
+      const stamp = formatAuditStamp(savedInvoice.invoiceNumber);
+      const journalDraft = generatePurchaseInvoiceJournal(savedInvoice, accounts);
 
-    if (existingJE && journalDraft) {
-      const cleanDesc = existingJE.description.replace(/\s*\[تم التعديل[^\]]*\]/g, "").trim();
-      const updatedJE: JournalEntry = {
-        ...existingJE,
-        lines: journalDraft.lines.map(l => ({ ...l, id: generateId() })),
-        totalDebit: journalDraft.totalDebit,
-        totalCredit: journalDraft.totalCredit,
-        isBalanced: journalDraft.isBalanced,
-        date: savedInvoice.date || existingJE.date,
-        description: `${cleanDesc} ${stamp}`,
-      };
+      if (existingJE && journalDraft) {
+        const cleanDesc = existingJE.description.replace(/\s*\[تم التعديل[^\]]*\]/g, "").trim();
+        const updatedJE: JournalEntry = {
+          ...existingJE,
+          lines: journalDraft.lines.map(l => ({ ...l, id: generateId() })),
+          totalDebit: journalDraft.totalDebit,
+          totalCredit: journalDraft.totalCredit,
+          isBalanced: journalDraft.isBalanced,
+          date: savedInvoice.date || existingJE.date,
+          description: `${cleanDesc} ${stamp}`,
+        };
 
-      setJournalEntries(prev => prev.map(j => j.id === existingJE.id ? updatedJE : j));
-      try {
-        await updateJournalEntryDB(existingJE.id, updatedJE);
-      } catch (err) {
-        console.warn("Failed to persist updated journal entry:", err);
+        setJournalEntries(prev => prev.map(j => j.id === existingJE.id ? updatedJE : j));
+        try {
+          await updateJournalEntryDB(existingJE.id, updatedJE);
+        } catch (err) {
+          console.warn("Failed to persist updated journal entry:", err);
+        }
+      } else if (journalDraft) {
+        const cleanDesc = journalDraft.description.replace(/\s*\[تم التعديل[^\]]*\]/g, "").trim();
+        const newJE: JournalEntry = {
+          ...journalDraft,
+          id: generateId(),
+          entryNumber: `JV-PURCHASE-${savedInvoice.invoiceNumber}`,
+          referenceId: savedInvoice.id,
+          referenceType: "purchase_invoice",
+          description: `${cleanDesc} ${stamp}`,
+        };
+        setJournalEntries(prev => [newJE, ...prev]);
+        try {
+          await persistJournalEntryDB(newJE as any);
+        } catch (err) {
+          console.warn("Failed to persist new journal entry on purchase update:", err);
+        }
       }
-    } else if (journalDraft) {
-      const cleanDesc = journalDraft.description.replace(/\s*\[تم التعديل[^\]]*\]/g, "").trim();
-      const newJE: JournalEntry = {
-        ...journalDraft,
-        id: generateId(),
-        entryNumber: `JV-PURCHASE-${savedInvoice.invoiceNumber}`,
-        referenceId: savedInvoice.id,
-        referenceType: "purchase_invoice",
-        description: `${cleanDesc} ${stamp}`,
-      };
-      setJournalEntries(prev => [newJE, ...prev]);
-      try {
-        await persistJournalEntryDB(newJE as any);
-      } catch (err) {
-        console.warn("Failed to persist new journal entry on purchase update:", err);
-      }
-    }
 
-    // 3. Synchronize stock movements in memory
-    if (savedInvoice.invoiceType !== "purchase_order") {
+      // 3. Synchronize stock movements in memory
       const updatedMovements: StockMovement[] = (savedInvoice.items || []).map(item => ({
         id: generateId(),
         organizationId: organization.id,
@@ -1689,23 +1723,28 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
       userId: currentUser.id,
       userName: currentUser.name,
       action: "update",
-      entityType: "PurchaseInvoice",
+      entityType: isPurchaseOrder ? "PurchaseOrder" : "PurchaseInvoice",
       entityId: savedInvoice.id,
-      details: `تعديل فاتورة مشتريات ${savedInvoice.invoiceNumber} بمبلغ ${savedInvoice.grandTotal}`,
+      details: isPurchaseOrder
+        ? `تعديل أمر شراء ${savedInvoice.invoiceNumber} بمبلغ ${savedInvoice.grandTotal}`
+        : `تعديل فاتورة مشتريات ${savedInvoice.invoiceNumber} بمبلغ ${savedInvoice.grandTotal}`,
     });
 
-    showToast(locale === "ar" ? `تم تحديث فاتورة المشتريات (${savedInvoice.invoiceNumber}) والقيود بنجاح` : `Purchase invoice updated`, "success");
+    if (!isPurchaseOrder) {
+      showToast(locale === "ar" ? `تم تحديث فاتورة المشتريات (${savedInvoice.invoiceNumber}) والقيود بنجاح` : `Purchase invoice updated`, "success");
+    }
     return savedInvoice;
   };
 
   const deletePurchaseInvoice = async (id: string) => {
     const targetInvoice = purchaseInvoices.find(inv => inv.id === id);
+    const isPurchaseOrder = targetInvoice?.invoiceType === "purchase_order";
     const res = await deletePurchaseInvoiceDB(id);
     if (!res.success) {
       throw new Error(res.error || "فشل حذف فاتورة المشتريات من قاعدة البيانات");
     }
 
-    if (targetInvoice && targetInvoice.items) {
+    if (!isPurchaseOrder && targetInvoice && targetInvoice.items) {
       targetInvoice.items.forEach(item => {
         setProducts(prev => prev.map(p => {
           if (p.id === item.productId) {
@@ -1725,7 +1764,10 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
 
     setPurchaseInvoices(prev => prev.filter(inv => inv.id !== id));
     setStockMovements(prev => prev.filter(sm => sm.referenceId !== id));
-    showToast(locale === "ar" ? "تم حذف فاتورة المشتريات بنجاح" : "Purchase invoice deleted successfully", "success");
+    setJournalEntries(prev => prev.filter(je => je.referenceId !== id));
+    if (!isPurchaseOrder) {
+      showToast(locale === "ar" ? "تم حذف فاتورة المشتريات بنجاح" : "Purchase invoice deleted successfully", "success");
+    }
   };
 
   // Sales Returns CRUD

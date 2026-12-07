@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { useERP } from "@/context/erp-context";
 import { formatCurrency, formatDate, generateId } from "@/lib/utils";
+import { exportTableToExcel } from "@/lib/excel-export";
 import Modal from "@/components/ui/Modal";
 import TableSkeleton from "@/components/ui/TableSkeleton";
 import { DateInput } from "@/components/ui/primitives";
@@ -211,39 +212,73 @@ export default function OpeningBalancePage() {
     }
   };
 
-  // Export to CSV
+  // Export Opening Entry as a structured Financial Statement Excel (.xlsx)
   const handleExportCSV = () => {
-    const headers = [
-      isAr ? "كود الحساب" : "Account Code",
-      isAr ? "اسم الحساب" : "Account Name",
-      isAr ? "النوع" : "Type",
-      isAr ? "مدين" : "Debit",
-      isAr ? "دائن" : "Credit",
-      isAr ? "ملاحظات" : "Notes",
-    ];
+    const typeLabelMap: Record<AccountType, { ar: string; en: string }> = {
+      assets: { ar: "الأصول", en: "Assets" },
+      liabilities: { ar: "الالتزامات", en: "Liabilities" },
+      equity: { ar: "حقوق الملكية", en: "Equity" },
+      revenue: { ar: "الإيرادات", en: "Revenues" },
+      expense: { ar: "المصروفات", en: "Expenses" },
+    };
 
-    const rows = accounts
-      .filter((a) => a.level === 4 || !accounts.some((sub) => sub.parentId === a.id))
+    const tree = buildHierarchicalAccountTree(accounts);
+    const leafAccounts = tree.filter(
+      (a) => a.level === 4 || !accounts.some((sub) => sub.parentId === a.id)
+    );
+
+    const activeLeafRows = leafAccounts
       .map((acc) => {
         const b = balances[acc.code] || { debit: 0, credit: 0, note: "" };
-        return [
-          `"${acc.code}"`,
-          `"${isAr ? acc.nameAr : acc.nameEn}"`,
-          `"${acc.type}"`,
-          b.debit.toFixed(2),
-          b.credit.toFixed(2),
-          `"${b.note}"`,
-        ];
-      });
+        return { acc, debit: Number(b.debit) || 0, credit: Number(b.credit) || 0, note: b.note || "" };
+      })
+      .filter((r) => r.debit > 0 || r.credit > 0);
 
-    const csvContent = "data:text/csv;charset=utf-8,\uFEFF" + [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `Opening_Balances_${selectedYear}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const sourceRows =
+      activeLeafRows.length > 0
+        ? activeLeafRows
+        : leafAccounts.map((acc) => ({ acc, debit: 0, credit: 0, note: "" }));
+
+    const exportData: Record<string, any>[] = sourceRows.map(({ acc, debit, credit, note }) => ({
+      code: acc.code,
+      statement: isAr ? acc.nameAr : acc.nameEn,
+      category: typeLabelMap[acc.type] ? (isAr ? typeLabelMap[acc.type].ar : typeLabelMap[acc.type].en) : acc.type,
+      debit: Number(debit.toFixed(2)),
+      credit: Number(credit.toFixed(2)),
+      note,
+    }));
+
+    // Totals row at bottom of the financial statement
+    exportData.push({
+      code: "",
+      statement: isAr ? "الإجمالي العام للقيد الافتتاحي" : "Grand Total (Opening Entry)",
+      category: isBalanced
+        ? (isAr ? "متزن ✓" : "Balanced")
+        : (isAr ? `الفرق: ${difference.toFixed(2)}` : `Diff: ${difference.toFixed(2)}`),
+      debit: Number(totalDebit.toFixed(2)),
+      credit: Number(totalCredit.toFixed(2)),
+      note: description || "",
+    });
+
+    exportTableToExcel({
+      filename: isAr
+        ? `القيد_الافتتاحي_${selectedYear}`
+        : `Opening_Balances_${selectedYear}`,
+      sheetName: isAr ? `القيد الافتتاحي ${selectedYear}` : `Opening ${selectedYear}`,
+      organizationName: isAr ? organization.nameAr : organization.nameEn,
+      title: isAr
+        ? `قائمة القيد الافتتاحي (الأرصدة الافتتاحية لأول المدة) — السنة المالية ${selectedYear} — تاريخ: ${entryDate}`
+        : `Opening Balance Financial Statement — FY ${selectedYear} — Date: ${entryDate}`,
+      columns: [
+        { header: isAr ? "كود الحساب" : "Account Code", key: "code", width: 14 },
+        { header: isAr ? "البيان (اسم الحساب)" : "Statement / Account", key: "statement", width: 38 },
+        { header: isAr ? "التصنيف المالي" : "Category", key: "category", width: 18 },
+        { header: isAr ? "مدين" : "Debit", key: "debit", width: 16 },
+        { header: isAr ? "دائن" : "Credit", key: "credit", width: 16 },
+        { header: isAr ? "ملاحظات" : "Notes", key: "note", width: 28 },
+      ],
+      data: exportData,
+    });
   };
 
   // Filter accounts for UI table (preserving hierarchical depth-first accounting order)

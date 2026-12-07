@@ -253,7 +253,7 @@ export default function Sidebar() {
                 titleAr: "تقارير الشيكات",
                 titleEn: "Cheque Reports",
                 href: "/checks/reports",
-                matchPrefixes: ["/checks/report-payable", "/checks/report-receivable"],
+                matchPrefixes: ["/checks/report-payable", "/checks/report-receivable", "/checks/bank-statement"],
               },
             ],
           },

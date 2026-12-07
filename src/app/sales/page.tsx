@@ -1558,7 +1558,7 @@ export default function SalesInvoicesPage() {
 
           {/* Section 2: Line Items Grid */}
           <div className="pt-5 border-t border-[var(--border)] space-y-2.5">
-            <div className="flex items-center justify-between">
+            <div className="sticky top-0 z-20 bg-[var(--bg-surface)] py-2 -mx-1 px-1 border-b border-[var(--border)] flex items-center justify-between">
               <div className="text-[13px] font-semibold text-[var(--text-primary)]">
                 {isAr ? "بنود الفاتورة" : "Line Items"}{" "}
                 <BdiCode className="text-[12px] text-[var(--text-secondary)] font-normal">
@@ -1670,6 +1670,16 @@ export default function SalesInvoicesPage() {
                   ))}
                 </tbody>
               </table>
+              {/* Always-visible Add Item bar directly below the last item */}
+              <div className="px-3 py-2 bg-[var(--bg-subtle)]/70 border-t border-[var(--border)] flex items-center justify-between">
+                <Button variant="secondary" size="sm" onClick={handleAddItem}>
+                  <Plus size={14} weight="bold" />
+                  <span>{isAr ? "إضافة صنف آخر (Alt+N)" : "Add Another Item (Alt+N)"}</span>
+                </Button>
+                <span className="text-[11.5px] text-[var(--text-muted)]">
+                  {isAr ? `عدد البنود: ${items.length}` : `Items: ${items.length}`}
+                </span>
+              </div>
             </div>
           </div>
 

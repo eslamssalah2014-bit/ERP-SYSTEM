@@ -143,22 +143,31 @@ export default function ReportsPage() {
     [productChangeLogs, chProductId, chChangeType, chDateFrom, chDateTo]
   );
 
+  const postedSalesInvoices = useMemo(
+    () => salesInvoices.filter((inv) => inv.invoiceType !== "quotation"),
+    [salesInvoices]
+  );
+  const postedPurchaseInvoices = useMemo(
+    () => purchaseInvoices.filter((inv) => inv.invoiceType !== "purchase_order"),
+    [purchaseInvoices]
+  );
+
   const incomeData = useMemo(
-    () => computeIncomeStatement(accounts, journalEntries, products, purchaseInvoices, stockMovements),
-    [accounts, journalEntries, products, purchaseInvoices, stockMovements]
+    () => computeIncomeStatement(accounts, journalEntries, products, postedPurchaseInvoices, stockMovements),
+    [accounts, journalEntries, products, postedPurchaseInvoices, stockMovements]
   );
 
   const { openingInventoryValue, purchasesValue, closingInventoryValue, periodicCOGS } = incomeData;
   const totalSalesRevenue = useMemo(
-    () => salesInvoices.reduce((s, inv) => s + (Number(inv.subtotal) || 0), 0),
-    [salesInvoices]
+    () => postedSalesInvoices.reduce((s, inv) => s + (Number(inv.subtotal) || 0), 0),
+    [postedSalesInvoices]
   );
   const operatingExpenses = Math.max(0, Number(incomeData.totalExpenses) || 0);
 
-  const totalSalesTaxable = salesInvoices.reduce((sum, inv) => sum + inv.subtotal, 0);
-  const totalSalesVat = salesInvoices.reduce((sum, inv) => sum + inv.taxTotal, 0);
-  const totalPurchasesTaxable = purchaseInvoices.reduce((sum, inv) => sum + inv.subtotal, 0);
-  const totalPurchasesVat = purchaseInvoices.reduce((sum, inv) => sum + inv.taxTotal, 0);
+  const totalSalesTaxable = postedSalesInvoices.reduce((sum, inv) => sum + inv.subtotal, 0);
+  const totalSalesVat = postedSalesInvoices.reduce((sum, inv) => sum + inv.taxTotal, 0);
+  const totalPurchasesTaxable = postedPurchaseInvoices.reduce((sum, inv) => sum + inv.subtotal, 0);
+  const totalPurchasesVat = postedPurchaseInvoices.reduce((sum, inv) => sum + inv.taxTotal, 0);
   const netVatPayable = totalSalesVat - totalPurchasesVat;
 
   const filteredInventoryProducts = useMemo(() => {

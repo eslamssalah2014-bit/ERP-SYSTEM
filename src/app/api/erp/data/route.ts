@@ -3087,11 +3087,26 @@ export async function POST(request: Request) {
         const validWhId = cleanUUID(warehouseId, DEFAULT_WAREHOUSE_ID);
         const validCustId = cleanUUID(customerId, DEFAULT_POS_CUSTOMER_ID);
         const validRepId = cleanUUID(salesRepId, null);
-        const invType = invoiceType || "tax_invoice";
 
-        const taggedNotes = `[TYPE:${invType}][DISC:${discountType || "percentage"}:${Number(discountValue) || 0}] ${notes || ""}`.trim();
+        // Preserve existing invoice type, number, and prior customer balance when updating
+        let existingSalesRow: any = null;
+        if (validId) {
+          const { data: exRow } = await supabaseAdmin
+            .from("sales_invoices")
+            .select("id, invoice_number, notes, customer_id, status, due_amount, grand_total")
+            .eq("id", validId)
+            .maybeSingle();
+          existingSalesRow = exRow;
+        }
 
-        let finalInvoiceNumber = (invoiceNumber || "").trim();
+        const existingTypeMatch = /\[TYPE:([^\]]+)\]/.exec(existingSalesRow?.notes || "");
+        const existingInvType = existingTypeMatch ? existingTypeMatch[1] : undefined;
+        const invType = invoiceType || existingInvType || "tax_invoice";
+
+        const cleanRawNotes = String(notes || "").replace(/\[TYPE:[^\]]*\]/g, "").replace(/\[DISC:[^\]]*\]/g, "").trim();
+        const taggedNotes = `[TYPE:${invType}][DISC:${discountType || "percentage"}:${Number(discountValue) || 0}] ${cleanRawNotes}`.trim();
+
+        let finalInvoiceNumber = (invoiceNumber || existingSalesRow?.invoice_number || "").trim();
         if (!finalInvoiceNumber || /^INV-\d{6}$/.test(finalInvoiceNumber) || /^QUOT-\d{6}$/.test(finalInvoiceNumber)) {
           const pfx = invType === "quotation" ? "QUOT" : "INV";
           finalInvoiceNumber = await getNextSequentialNumber(pfx, "sales_invoices", "invoice_number", validOrgId);
@@ -3137,7 +3152,7 @@ export async function POST(request: Request) {
             .select("product_id, warehouse_id, quantity")
             .eq("sales_invoice_id", validId);
 
-          if (previousItems && previousItems.length > 0 && invType !== "quotation") {
+          if (previousItems && previousItems.length > 0 && existingInvType !== "quotation" && invType !== "quotation") {
             for (const prevIt of previousItems) {
               if (prevIt.product_id && prevIt.warehouse_id) {
                 const { data: currStock } = await supabaseAdmin
@@ -3250,18 +3265,48 @@ export async function POST(request: Request) {
           }
         }
 
-        // Atomically update customer balance in PostgreSQL (only for non-quotations)
-        if (invType !== "quotation" && validCustId && (Number(dueAmount) > 0 || status === "unpaid" || status === "partially_paid")) {
-          const { data: currentCust } = await supabaseAdmin
-            .from("customers")
-            .select("current_balance")
-            .eq("id", validCustId)
-            .single();
+        // Atomically update customer balance in PostgreSQL (only for non-quotations; apply delta on edit)
+        if (invType !== "quotation" && validCustId) {
+          const prevWasPosting = Boolean(existingSalesRow && existingInvType !== "quotation");
+          const prevDue =
+            prevWasPosting && (existingSalesRow.status === "unpaid" || existingSalesRow.status === "partially_paid")
+              ? Number(existingSalesRow.due_amount) || 0
+              : 0;
+          const nextDue =
+            status === "unpaid" || status === "partially_paid"
+              ? Number(dueAmount) || Number(grandTotal) || 0
+              : 0;
 
-          if (currentCust) {
-            await supabaseAdmin.from("customers").update({
-              current_balance: (Number(currentCust.current_balance) || 0) + (Number(dueAmount) || Number(grandTotal) || 0)
-            }).eq("id", validCustId);
+          if (prevWasPosting && existingSalesRow.customer_id && existingSalesRow.customer_id !== validCustId && prevDue > 0) {
+            const { data: prevCust } = await supabaseAdmin
+              .from("customers")
+              .select("current_balance")
+              .eq("id", existingSalesRow.customer_id)
+              .maybeSingle();
+            if (prevCust) {
+              await supabaseAdmin
+                .from("customers")
+                .update({ current_balance: Math.max(0, (Number(prevCust.current_balance) || 0) - prevDue) })
+                .eq("id", existingSalesRow.customer_id);
+            }
+          }
+
+          const delta = prevWasPosting && existingSalesRow.customer_id === validCustId ? nextDue - prevDue : nextDue;
+          if (delta !== 0) {
+            const { data: currentCust } = await supabaseAdmin
+              .from("customers")
+              .select("current_balance")
+              .eq("id", validCustId)
+              .single();
+
+            if (currentCust) {
+              await supabaseAdmin
+                .from("customers")
+                .update({
+                  current_balance: Math.max(0, (Number(currentCust.current_balance) || 0) + delta),
+                })
+                .eq("id", validCustId);
+            }
           }
         }
 
@@ -3279,13 +3324,21 @@ export async function POST(request: Request) {
         const validId = cleanUUID(rawId, rawId || null);
         if (!validId) return noCacheResponse({ success: false, message: "Valid sales invoice ID is required" }, 400);
 
-        // 1. Restore product warehouse stock before deleting
+        // Check whether record being deleted is a quotation (non-posting)
+        const { data: delInvRow } = await supabaseAdmin
+          .from("sales_invoices")
+          .select("id, notes, customer_id, status, due_amount")
+          .eq("id", validId)
+          .maybeSingle();
+        const isDeletingQuotation = Boolean(delInvRow?.notes && delInvRow.notes.includes("[TYPE:quotation]"));
+
+        // 1. Restore product warehouse stock before deleting (ONLY for actual invoices, NEVER quotations)
         const { data: oldItems } = await supabaseAdmin
           .from("sales_invoice_items")
           .select("product_id, warehouse_id, quantity")
           .eq("sales_invoice_id", validId);
 
-        if (oldItems && oldItems.length > 0) {
+        if (!isDeletingQuotation && oldItems && oldItems.length > 0) {
           for (const it of oldItems) {
             if (it.product_id && it.warehouse_id) {
               const { data: currStock } = await supabaseAdmin
@@ -3304,6 +3357,22 @@ export async function POST(request: Request) {
                   quantity: restoredQty,
                 }], { onConflict: "product_id,warehouse_id" });
             }
+          }
+        }
+
+        if (!isDeletingQuotation && delInvRow?.customer_id && Number(delInvRow.due_amount) > 0) {
+          const { data: currCust } = await supabaseAdmin
+            .from("customers")
+            .select("current_balance")
+            .eq("id", delInvRow.customer_id)
+            .maybeSingle();
+          if (currCust) {
+            await supabaseAdmin
+              .from("customers")
+              .update({
+                current_balance: Math.max(0, (Number(currCust.current_balance) || 0) - Number(delInvRow.due_amount)),
+              })
+              .eq("id", delInvRow.customer_id);
           }
         }
 
@@ -3530,11 +3599,26 @@ export async function POST(request: Request) {
         const validBranchId = cleanUUID(branchId, DEFAULT_BRANCH_ID);
         const validWhId = cleanUUID(warehouseId, DEFAULT_WAREHOUSE_ID);
         const validSuppId = cleanUUID(supplierId, null);
-        const pType = invoiceType || "purchase_invoice";
 
-        const taggedNotes = `[TYPE:${pType}][DISC:${discountType || "percentage"}:${Number(discountValue) || 0}] ${notes || ""}`.trim();
+        // Preserve existing purchase type, number, and prior supplier balance when updating
+        let existingPurchaseRow: any = null;
+        if (validId) {
+          const { data: exPRow } = await supabaseAdmin
+            .from("purchase_invoices")
+            .select("id, invoice_number, notes, supplier_id, status, due_amount, grand_total")
+            .eq("id", validId)
+            .maybeSingle();
+          existingPurchaseRow = exPRow;
+        }
 
-        let finalInvoiceNumber = (invoiceNumber || "").trim();
+        const existingPTypeMatch = /\[TYPE:([^\]]+)\]/.exec(existingPurchaseRow?.notes || "");
+        const existingPType = existingPTypeMatch ? existingPTypeMatch[1] : undefined;
+        const pType = invoiceType || existingPType || "purchase_invoice";
+
+        const cleanRawPNotes = String(notes || "").replace(/\[TYPE:[^\]]*\]/g, "").replace(/\[DISC:[^\]]*\]/g, "").trim();
+        const taggedNotes = `[TYPE:${pType}][DISC:${discountType || "percentage"}:${Number(discountValue) || 0}] ${cleanRawPNotes}`.trim();
+
+        let finalInvoiceNumber = (invoiceNumber || existingPurchaseRow?.invoice_number || "").trim();
         if (!finalInvoiceNumber || /^PINV-\d{6}$/.test(finalInvoiceNumber) || /^PO-\d{6}$/.test(finalInvoiceNumber)) {
           const pfx = pType === "purchase_order" ? "PO" : "PINV";
           finalInvoiceNumber = await getNextSequentialNumber(pfx, "purchase_invoices", "invoice_number", validOrgId);
@@ -3579,7 +3663,7 @@ export async function POST(request: Request) {
             .select("product_id, warehouse_id, quantity")
             .eq("purchase_invoice_id", validId);
 
-          if (previousItems && previousItems.length > 0 && pType !== "purchase_order") {
+          if (previousItems && previousItems.length > 0 && existingPType !== "purchase_order" && pType !== "purchase_order") {
             for (const prevIt of previousItems) {
               if (prevIt.product_id && prevIt.warehouse_id) {
                 const { data: currStock } = await supabaseAdmin
@@ -3689,18 +3773,48 @@ export async function POST(request: Request) {
           }
         }
 
-        // Atomically update supplier balance in PostgreSQL (only for non-purchase-orders)
-        if (pType !== "purchase_order" && validSuppId && (Number(dueAmount) > 0 || status === "unpaid" || status === "partially_paid")) {
-          const { data: currentSupp } = await supabaseAdmin
-            .from("suppliers")
-            .select("current_balance")
-            .eq("id", validSuppId)
-            .single();
+        // Atomically update supplier balance in PostgreSQL (only for non-purchase-orders; apply delta on edit)
+        if (pType !== "purchase_order" && validSuppId) {
+          const prevWasPosting = Boolean(existingPurchaseRow && existingPType !== "purchase_order");
+          const prevDue =
+            prevWasPosting && (existingPurchaseRow.status === "unpaid" || existingPurchaseRow.status === "partially_paid")
+              ? Number(existingPurchaseRow.due_amount) || 0
+              : 0;
+          const nextDue =
+            status === "unpaid" || status === "partially_paid"
+              ? Number(dueAmount) || Number(grandTotal) || 0
+              : 0;
 
-          if (currentSupp) {
-            await supabaseAdmin.from("suppliers").update({
-              current_balance: (Number(currentSupp.current_balance) || 0) + (Number(dueAmount) || Number(grandTotal) || 0)
-            }).eq("id", validSuppId);
+          if (prevWasPosting && existingPurchaseRow.supplier_id && existingPurchaseRow.supplier_id !== validSuppId && prevDue > 0) {
+            const { data: prevSupp } = await supabaseAdmin
+              .from("suppliers")
+              .select("current_balance")
+              .eq("id", existingPurchaseRow.supplier_id)
+              .maybeSingle();
+            if (prevSupp) {
+              await supabaseAdmin
+                .from("suppliers")
+                .update({ current_balance: Math.max(0, (Number(prevSupp.current_balance) || 0) - prevDue) })
+                .eq("id", existingPurchaseRow.supplier_id);
+            }
+          }
+
+          const delta = prevWasPosting && existingPurchaseRow.supplier_id === validSuppId ? nextDue - prevDue : nextDue;
+          if (delta !== 0) {
+            const { data: currentSupp } = await supabaseAdmin
+              .from("suppliers")
+              .select("current_balance")
+              .eq("id", validSuppId)
+              .single();
+
+            if (currentSupp) {
+              await supabaseAdmin
+                .from("suppliers")
+                .update({
+                  current_balance: Math.max(0, (Number(currentSupp.current_balance) || 0) + delta),
+                })
+                .eq("id", validSuppId);
+            }
           }
         }
 
@@ -3718,13 +3832,21 @@ export async function POST(request: Request) {
         const validId = cleanUUID(rawId, rawId || null);
         if (!validId) return noCacheResponse({ success: false, message: "Valid purchase invoice ID is required" }, 400);
 
-        // 1. Revert product warehouse stock before deleting
+        // Check whether record being deleted is a purchase_order (non-posting)
+        const { data: delPRow } = await supabaseAdmin
+          .from("purchase_invoices")
+          .select("id, notes, supplier_id, status, due_amount")
+          .eq("id", validId)
+          .maybeSingle();
+        const isDeletingPO = Boolean(delPRow?.notes && delPRow.notes.includes("[TYPE:purchase_order]"));
+
+        // 1. Revert product warehouse stock before deleting (ONLY for actual purchase invoices, NEVER POs)
         const { data: oldItems } = await supabaseAdmin
           .from("purchase_invoice_items")
           .select("product_id, warehouse_id, quantity")
           .eq("purchase_invoice_id", validId);
 
-        if (oldItems && oldItems.length > 0) {
+        if (!isDeletingPO && oldItems && oldItems.length > 0) {
           for (const it of oldItems) {
             if (it.product_id && it.warehouse_id) {
               const { data: currStock } = await supabaseAdmin
@@ -3743,6 +3865,22 @@ export async function POST(request: Request) {
                   quantity: revertedQty,
                 }], { onConflict: "product_id,warehouse_id" });
             }
+          }
+        }
+
+        if (!isDeletingPO && delPRow?.supplier_id && Number(delPRow.due_amount) > 0) {
+          const { data: currSupp } = await supabaseAdmin
+            .from("suppliers")
+            .select("current_balance")
+            .eq("id", delPRow.supplier_id)
+            .maybeSingle();
+          if (currSupp) {
+            await supabaseAdmin
+              .from("suppliers")
+              .update({
+                current_balance: Math.max(0, (Number(currSupp.current_balance) || 0) - Number(delPRow.due_amount)),
+              })
+              .eq("id", delPRow.supplier_id);
           }
         }
 
