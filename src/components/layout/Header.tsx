@@ -21,6 +21,7 @@ import {
   Key,
   Bell,
   Stack,
+  List,
 } from "@phosphor-icons/react";
 
 const FISCAL_PERIODS = [
@@ -232,12 +233,21 @@ export default function Header({ onOpenSearch }: { onOpenSearch?: () => void }) 
         ref={headerRef}
         className="h-[var(--topbar-height)] bg-[var(--bg-surface)] border-b border-[var(--border)] px-6 flex items-center justify-between gap-3 sticky top-0 z-30 shrink-0"
       >
-        {/* Start Controls: Ctrl+K Search + Company / Branch + Fiscal Period */}
+        {/* Start Controls: Mobile Menu Trigger + Ctrl+K Search + Company / Branch + Fiscal Period */}
         <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
+            onClick={() => window.dispatchEvent(new Event("mk_mobile_sidebar_toggle"))}
+            aria-label={isAr ? "فتح القائمة" : "Open navigation menu"}
+            className="md:hidden h-8.5 w-8.5 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-app)] hover:bg-[var(--bg-subtle)] inline-flex items-center justify-center text-[var(--text-primary)] shrink-0 cursor-pointer transition-colors duration-[150ms]"
+          >
+            <List size={18} weight="regular" />
+          </button>
+
+          <button
+            type="button"
             onClick={onOpenSearch}
-            className="h-8.5 w-56 sm:w-68 px-3 bg-[var(--bg-app)] hover:bg-[var(--bg-subtle)] border border-[var(--border)] hover:border-[var(--border-strong)] rounded-[var(--radius-md)] flex items-center justify-between gap-2 text-[12.5px] text-[var(--text-secondary)] transition-colors duration-[150ms] cursor-pointer"
+            className="h-8.5 w-44 sm:w-68 px-3 bg-[var(--bg-app)] hover:bg-[var(--bg-subtle)] border border-[var(--border)] hover:border-[var(--border-strong)] rounded-[var(--radius-md)] flex items-center justify-between gap-2 text-[12.5px] text-[var(--text-secondary)] transition-colors duration-[150ms] cursor-pointer"
           >
             <span className="flex items-center gap-2 truncate">
               <MagnifyingGlass size={16} weight="regular" className="shrink-0 text-[var(--text-muted)]" />

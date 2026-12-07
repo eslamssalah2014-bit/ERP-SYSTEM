@@ -5,70 +5,221 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useERP } from "@/context/erp-context";
 import { cn, formatDate, formatNumber, getCurrencyLabel } from "@/lib/utils";
-import {
-  DashboardPeriod,
-  daysBetween,
-  formatCompactNumber,
-  formatRelativeDate,
-  getDashboardPeriodBounds,
-  getTimeOfDayGreeting,
-} from "@/lib/format-human";
-import TableSkeleton from "@/components/ui/TableSkeleton";
+import { daysBetween, formatRelativeDate } from "@/lib/format-human";
 import ZatcaInvoiceModal from "@/components/ui/ZatcaInvoiceModal";
 import { Button } from "@/components/ui/primitives/Button";
 import { Badge } from "@/components/ui/primitives/Badge";
 import { Tabs } from "@/components/ui/primitives/Tabs";
-import { Amount, BdiCode } from "@/components/ui/primitives/Numeric";
-import { SlantedDash, TwoDotsMark } from "@/components/ui/primitives/BrandMotifs";
+import { EmptyState } from "@/components/ui/primitives/EmptyState";
+import { Amount, Qty, BdiCode } from "@/components/ui/primitives/Numeric";
+import { PageHeader } from "@/components/ui/primitives/BrandMotifs";
 import {
-  SummaryStrip,
-  SummaryMetric,
-  InsightList,
-  ActionInsightItem,
   DetailDrawer,
   PaymentProgress,
-  AgingBucket,
 } from "@/components/ui/primitives/InsightPrimitives";
 import {
-  CashFlowComparisonChart,
-  CashFlowPoint,
-  TopProductsBarChart,
-  ReceivablesAgingChart,
-  RankedBarItem,
-} from "@/components/ui/charts/ErpCharts";
-import { SalesInvoice } from "@/types/erp";
+  SalesVsPurchases12MChart,
+  MonthlyComparisonPoint,
+  BrandDonutCard,
+  DonutSegmentInput,
+} from "@/components/ui/charts/DashboardCharts";
+import { CostCenter, CostCenterType, JournalLine, Product, SalesInvoice } from "@/types/erp";
 import {
-  WarningCircle,
-  Package,
-  Bank,
-  ShoppingBag,
-  FileText,
-  BookOpen,
-  Printer,
   ArrowUpLeft,
+  CheckCircle,
+  Printer,
+  Package,
 } from "@phosphor-icons/react";
 
-const PERIOD_OPTIONS: Array<{ id: DashboardPeriod; labelAr: string; labelEn: string }> = [
-  { id: "today", labelAr: "اليوم", labelEn: "Today" },
-  { id: "7d", labelAr: "7 أيام", labelEn: "7D" },
-  { id: "30d", labelAr: "30 يوم", labelEn: "30D" },
-  { id: "quarter", labelAr: "الربع", labelEn: "Quarter" },
-  { id: "year", labelAr: "السنة", labelEn: "Year" },
+const MONTHS_AR = [
+  "يناير",
+  "فبراير",
+  "مارس",
+  "أبريل",
+  "مايو",
+  "يونيو",
+  "يوليو",
+  "أغسطس",
+  "سبتمبر",
+  "أكتوبر",
+  "نوفمبر",
+  "ديسمبر",
 ];
+
+const MONTHS_EN = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+
+interface ReorderProductRow {
+  product: Product;
+  currentQty: number;
+  reorderPoint: number;
+}
+
+/**
+ * Calm skeleton matching the exact 3-row Dashboard layout while data loads.
+ */
+function DashboardSkeleton() {
+  return (
+    <div className="space-y-4">
+      {/* Row 1 Header + 4 KPI cards */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="space-y-2">
+          <div className="h-6 w-56 rounded-[var(--radius-sm)] bg-[var(--bg-subtle)]" />
+          <div className="h-4 w-80 rounded-[var(--radius-sm)] bg-[var(--bg-subtle)]" />
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="h-9 w-24 rounded-[var(--radius-md)] bg-[var(--bg-subtle)]" />
+          <div className="h-9 w-36 rounded-[var(--radius-md)] bg-[var(--bg-subtle)]" />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div
+            key={i}
+            className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] p-5 space-y-2.5"
+          >
+            <div className="h-3.5 w-28 rounded bg-[var(--bg-subtle)]" />
+            <div className="h-7 w-36 rounded bg-[var(--bg-subtle)]" />
+            <div className="h-3 w-20 rounded bg-[var(--bg-subtle)]" />
+          </div>
+        ))}
+      </div>
+
+      {/* Row 2: 2/3 big chart + 1/3 stacked donuts */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+        <div className="xl:col-span-8 h-[360px] xl:h-[440px] bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] p-5 flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <div className="h-5 w-64 rounded bg-[var(--bg-subtle)]" />
+            <div className="h-7 w-28 rounded-[var(--radius-md)] bg-[var(--bg-subtle)]" />
+          </div>
+          <div className="flex-1 mt-6 rounded-[var(--radius-sm)] bg-[var(--bg-subtle)] opacity-60" />
+        </div>
+
+        <div className="xl:col-span-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-1 gap-4">
+          {[0, 1].map((i) => (
+            <div
+              key={i}
+              className="h-[212px] bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] p-4 flex flex-col justify-between"
+            >
+              <div className="h-4 w-36 rounded bg-[var(--bg-subtle)]" />
+              <div className="flex items-center gap-4">
+                <div className="w-[112px] h-[112px] rounded-full border-[16px] border-[var(--bg-subtle)] shrink-0" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-3 w-full rounded bg-[var(--bg-subtle)]" />
+                  <div className="h-3 w-4/5 rounded bg-[var(--bg-subtle)]" />
+                  <div className="h-3 w-3/5 rounded bg-[var(--bg-subtle)]" />
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Row 3: 3 equal cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        {[0, 1, 2].map((i) => (
+          <div
+            key={i}
+            className="h-[340px] bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] p-4 space-y-3"
+          >
+            <div className="flex items-center justify-between pb-2 border-b border-[var(--border)]">
+              <div className="h-4 w-32 rounded bg-[var(--bg-subtle)]" />
+              <div className="h-3.5 w-14 rounded bg-[var(--bg-subtle)]" />
+            </div>
+            {Array.from({ length: 5 }).map((__, r) => (
+              <div key={r} className="flex items-center justify-between py-1">
+                <div className="space-y-1.5">
+                  <div className="h-3.5 w-36 rounded bg-[var(--bg-subtle)]" />
+                  <div className="h-2.5 w-20 rounded bg-[var(--bg-subtle)]" />
+                </div>
+                <div className="h-4 w-16 rounded bg-[var(--bg-subtle)]" />
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Compact horizontal stock gauge for the "أصناف حد الطلب" card.
+ */
+function ReorderMiniGauge({
+  current,
+  reorderPoint,
+  isAr,
+}: {
+  current: number;
+  reorderPoint: number;
+  isAr: boolean;
+}) {
+  const safeMin = Math.max(reorderPoint, 1);
+  const ratio = current <= 0 ? 0 : Math.min(1, current / safeMin);
+  const pct = Math.round(ratio * 100);
+  const isCritical = current <= 0;
+
+  const qtyText =
+    current < 0
+      ? isAr
+        ? `عجز ${formatNumber(Math.abs(current))} (الحد ${formatNumber(reorderPoint)})`
+        : `Deficit ${formatNumber(Math.abs(current))} (min ${formatNumber(reorderPoint)})`
+      : isAr
+      ? `${formatNumber(current)} من ${formatNumber(reorderPoint)}`
+      : `${formatNumber(current)} of ${formatNumber(reorderPoint)}`;
+
+  return (
+    <div className="flex flex-col items-end gap-1 shrink-0 min-w-[104px]">
+      <span
+        className={cn(
+          "text-[11.5px] font-medium tabular-nums whitespace-nowrap",
+          isCritical ? "text-[var(--negative)]" : "text-[var(--warning)]"
+        )}
+      >
+        {qtyText}
+      </span>
+      <div className="w-[88px] h-1.5 rounded-full bg-[var(--bg-subtle)] overflow-hidden">
+        <div
+          className={cn(
+            "h-full rounded-full transition-[width] duration-[200ms]",
+            isCritical ? "bg-[var(--negative)]" : "bg-[var(--warning)]"
+          )}
+          style={{ width: `${Math.max(pct, isCritical ? 8 : 6)}%` }}
+        />
+      </div>
+    </div>
+  );
+}
 
 export default function Dashboard() {
   const router = useRouter();
   const {
     locale,
     organization,
-    currentUser,
+    fiscalPeriod,
     salesInvoices,
     purchaseInvoices,
     products,
+    categories,
+    warehouses,
     customers,
     treasuryAccounts,
     checks,
     accounts,
+    costCenters,
     journalEntries,
     getCustomerStatement,
     isLoadingData,
@@ -77,69 +228,56 @@ export default function Dashboard() {
   const isAr = locale === "ar";
   const currLabel = getCurrencyLabel(organization.currency, locale);
 
-  const [period, setPeriod] = useState<DashboardPeriod>("30d");
-  const [secondaryTab, setSecondaryTab] = useState<"products" | "aging">("products");
+  const [activeCheckTab, setActiveCheckTab] = useState<"incoming" | "outgoing">("incoming");
   const [drawerInvoice, setDrawerInvoice] = useState<SalesInvoice | null>(null);
   const [printInvoice, setPrintInvoice] = useState<SalesInvoice | null>(null);
+  const [drawerProduct, setDrawerProduct] = useState<ReorderProductRow | null>(null);
 
-  const bounds = useMemo(() => getDashboardPeriodBounds(period), [period]);
+  const activeYear = String(fiscalPeriod || new Date().getFullYear());
+  const yearEndIso = `${activeYear}-12-31`;
 
-  // Period-filtered invoices & previous-period baselines for rule-based deltas
-  const periodMetrics = useMemo(() => {
-    const inRange = (d: string | undefined, from: string, to: string) =>
-      Boolean(d && d >= from && d <= to);
+  // Filter period-driven datasets by selected fiscal year in Header
+  const periodSalesInvoices = useMemo(
+    () => salesInvoices.filter((inv) => !activeYear || (inv.date || "").startsWith(activeYear)),
+    [salesInvoices, activeYear]
+  );
 
-    const curSalesList = salesInvoices.filter((inv) => inRange(inv.date, bounds.from, bounds.to));
-    const prevSalesList = salesInvoices.filter((inv) =>
-      inRange(inv.date, bounds.prevFrom, bounds.prevTo)
-    );
-    const curPurchList = purchaseInvoices.filter((inv) =>
-      inRange(inv.date, bounds.from, bounds.to)
-    );
-    const prevPurchList = purchaseInvoices.filter((inv) =>
-      inRange(inv.date, bounds.prevFrom, bounds.prevTo)
-    );
+  const periodPurchaseInvoices = useMemo(
+    () => purchaseInvoices.filter((inv) => !activeYear || (inv.date || "").startsWith(activeYear)),
+    [purchaseInvoices, activeYear]
+  );
 
-    const sales = curSalesList.reduce((s, i) => s + (Number(i.grandTotal) || 0), 0);
-    const prevSales = prevSalesList.reduce((s, i) => s + (Number(i.grandTotal) || 0), 0);
-    const purchases = curPurchList.reduce((s, i) => s + (Number(i.grandTotal) || 0), 0);
-    const prevPurchases = prevPurchList.reduce((s, i) => s + (Number(i.grandTotal) || 0), 0);
-    const paidInPeriod = curSalesList.reduce((s, i) => s + (Number(i.paidAmount) || 0), 0);
+  const periodJournalEntries = useMemo(
+    () => journalEntries.filter((je) => !activeYear || (je.date || "").startsWith(activeYear)),
+    [journalEntries, activeYear]
+  );
 
-    const netFlow = sales - purchases;
-    const prevNetFlow = prevSales - prevPurchases;
+  const upToYearJournalEntries = useMemo(
+    () => journalEntries.filter((je) => !je.date || je.date <= yearEndIso),
+    [journalEntries, yearEndIso]
+  );
 
-    const pctChange = (cur: number, prev: number): number | null => {
-      if (prev === 0) return cur > 0 ? 100 : null;
-      return ((cur - prev) / Math.abs(prev)) * 100;
-    };
+  // =========================================================================
+  // ROW 1 — 4 KPI Metrics (exact content & order, driven by fiscalPeriod)
+  // =========================================================================
+  const totalSales = useMemo(
+    () => periodSalesInvoices.reduce((sum, inv) => sum + (Number(inv.grandTotal) || 0), 0),
+    [periodSalesInvoices]
+  );
 
-    // Fallback to all-time sales if selected short window has zero invoices so sparklines stay informative
-    const allSales = salesInvoices.reduce((s, i) => s + (Number(i.grandTotal) || 0), 0);
-    const collectionRate = sales > 0 ? Math.round((paidInPeriod / sales) * 100) : null;
+  const totalPurchases = useMemo(
+    () => periodPurchaseInvoices.reduce((sum, inv) => sum + (Number(inv.grandTotal) || 0), 0),
+    [periodPurchaseInvoices]
+  );
 
-    return {
-      curSalesList,
-      sales,
-      prevSales,
-      salesDelta: pctChange(sales, prevSales),
-      purchases,
-      netFlow,
-      netDelta: pctChange(netFlow, prevNetFlow),
-      collectionRate,
-      allSales,
-    };
-  }, [salesInvoices, purchaseInvoices, bounds]);
-
-  // Ledger cash balance
   const totalTreasuryBalance = useMemo(() => {
     const cashAccs = accounts.filter((a) => a.code.startsWith("1101"));
-    if (cashAccs.length > 0 && journalEntries.length > 0) {
+    if (cashAccs.length > 0 && upToYearJournalEntries.length > 0) {
       let netCash = 0;
       cashAccs.forEach((acc) => {
         let dr = 0;
         let cr = 0;
-        journalEntries.forEach((entry) => {
+        upToYearJournalEntries.forEach((entry) => {
           entry.lines?.forEach((l) => {
             if (l.accountId === acc.id || l.accountCode === acc.code) {
               dr += Number(l.debit) || 0;
@@ -154,15 +292,16 @@ export default function Dashboard() {
       if (netCash !== 0) return netCash;
     }
     return treasuryAccounts.reduce((sum, t) => sum + (Number(t.balance) || 0), 0);
-  }, [accounts, journalEntries, treasuryAccounts]);
+  }, [accounts, upToYearJournalEntries, treasuryAccounts]);
 
-  // Receivables balance
   const totalReceivables = useMemo(() => {
-    const arAcc = accounts.find((a) => a.code === "1102001") || accounts.find((a) => a.code === "1102");
-    if (arAcc && journalEntries.length > 0) {
+    const arAcc =
+      accounts.find((a) => a.code === "1102001") ||
+      accounts.find((a) => a.code === "1102");
+    if (arAcc && upToYearJournalEntries.length > 0) {
       let dr = 0;
       let cr = 0;
-      journalEntries.forEach((entry) => {
+      upToYearJournalEntries.forEach((entry) => {
         entry.lines?.forEach((l) => {
           if (l.accountId === arAcc.id || l.accountCode === arAcc.code) {
             dr += Number(l.debit) || 0;
@@ -174,722 +313,691 @@ export default function Dashboard() {
       if (netAR !== 0) return netAR;
     }
     return customers.reduce((sum, c) => {
-      const stmt = getCustomerStatement(c.id);
+      const stmt = getCustomerStatement(c.id, undefined, yearEndIso);
       return sum + (stmt ? stmt.closingBalance : Number(c.currentBalance) || 0);
     }, 0);
-  }, [accounts, journalEntries, customers, getCustomerStatement]);
+  }, [accounts, upToYearJournalEntries, customers, getCustomerStatement, yearEndIso]);
 
-  // 30-day sparkline series (10 three-day buckets)
-  const sparklines = useMemo(() => {
-    const today = new Date();
-    const buckets = Array.from({ length: 10 }, (_, idx) => {
-      const end = new Date(today.getTime() - (9 - idx) * 3 * 86_400_000);
-      const start = new Date(end.getTime() - 3 * 86_400_000);
-      return { start: start.toISOString().slice(0, 10), end: end.toISOString().slice(0, 10) };
+  // =========================================================================
+  // ROW 2 — 12-Month Sales vs Purchases + 2 Tonal Donuts
+  // =========================================================================
+  const monthly12Data = useMemo<MonthlyComparisonPoint[]>(() => {
+    const salesByMonth = new Array<number>(12).fill(0);
+    const purchByMonth = new Array<number>(12).fill(0);
+
+    periodSalesInvoices.forEach((inv) => {
+      if (!inv.date) return;
+      const m = Number(inv.date.slice(5, 7)) - 1;
+      if (m >= 0 && m < 12) {
+        salesByMonth[m] += Number(inv.grandTotal) || 0;
+      }
     });
 
-    const salesPts = buckets.map((b) =>
-      salesInvoices
-        .filter((i) => i.date >= b.start && i.date <= b.end)
-        .reduce((s, i) => s + (Number(i.grandTotal) || 0), 0)
-    );
-    const netPts = buckets.map((b, idx) => {
-      const p = purchaseInvoices
-        .filter((i) => i.date >= b.start && i.date <= b.end)
-        .reduce((s, i) => s + (Number(i.grandTotal) || 0), 0);
-      return salesPts[idx] - p;
-    });
-    const duePts = buckets.map((b) =>
-      salesInvoices
-        .filter((i) => i.date >= b.start && i.date <= b.end)
-        .reduce((s, i) => s + (Number(i.dueAmount) || 0), 0)
-    );
-    let runningCash = Math.max(0, totalTreasuryBalance * 0.85);
-    const cashPts = netPts.map((n) => {
-      runningCash += n * 0.25;
-      return Math.max(0, runningCash);
+    periodPurchaseInvoices.forEach((inv) => {
+      if (!inv.date) return;
+      const m = Number(inv.date.slice(5, 7)) - 1;
+      if (m >= 0 && m < 12) {
+        purchByMonth[m] += Number(inv.grandTotal) || 0;
+      }
     });
 
-    return { salesPts, netPts, duePts, cashPts };
-  }, [salesInvoices, purchaseInvoices, totalTreasuryBalance]);
+    return Array.from({ length: 12 }, (_, idx) => ({
+      monthKey: `${activeYear}-${String(idx + 1).padStart(2, "0")}`,
+      label: isAr ? MONTHS_AR[idx] : MONTHS_EN[idx],
+      sales: salesByMonth[idx],
+      purchases: purchByMonth[idx],
+    }));
+  }, [periodSalesInvoices, periodPurchaseInvoices, activeYear, isAr]);
 
-  // Rule-generated "يحتاج انتباهك" prioritized action list
-  const attentionItems = useMemo<ActionInsightItem[]>(() => {
-    const out: ActionInsightItem[] = [];
-    const todayIso = new Date().toISOString().slice(0, 10);
+  // Donut 1: Sales by Product Category (filtered by fiscalPeriod)
+  const salesByCategoryData = useMemo<DonutSegmentInput[]>(() => {
+    const productMap = new Map<string, Product>();
+    products.forEach((p) => productMap.set(p.id, p));
 
-    // 1. Overdue invoices
-    const overdue = salesInvoices.filter(
-      (inv) =>
-        inv.status !== "paid" &&
-        (Number(inv.dueAmount) || 0) > 0 &&
-        Boolean(inv.dueDate && inv.dueDate < todayIso)
+    const categoryMap = new Map<string, { id: string; name: string }>();
+    categories.forEach((c) =>
+      categoryMap.set(c.id, { id: c.id, name: isAr ? c.nameAr : c.nameEn })
     );
-    if (overdue.length > 0) {
-      const totalOverdue = overdue.reduce((s, i) => s + (Number(i.dueAmount) || 0), 0);
-      const oldestDays = Math.max(...overdue.map((i) => daysBetween(i.dueDate || i.date)));
-      out.push({
-        id: "overdue-invoices",
-        severity: "critical",
-        icon: WarningCircle,
-        content: isAr ? (
-          <>
-            <strong className="font-semibold"><BdiCode>{formatNumber(overdue.length)}</BdiCode></strong>{" "}
-            فواتير متأخرة بقيمة{" "}
-            <strong className="font-semibold">
-              <BdiCode>{formatNumber(totalOverdue, 0)}</BdiCode> {currLabel}
-            </strong>
-            {oldestDays > 0 && (
-              <span className="text-[var(--text-secondary)]"> — أقدمها من <BdiCode>{oldestDays}</BdiCode> يوم</span>
-            )}
-          </>
-        ) : (
-          <>
-            <strong className="font-semibold">{overdue.length}</strong> overdue invoices totaling{" "}
-            <strong className="font-semibold">{formatNumber(totalOverdue, 0)} {currLabel}</strong>
-          </>
-        ),
-        actionLabel: isAr ? "عرض الفواتير" : "Review",
-        actionHref: "/sales",
-      });
-    }
 
-    // 2. Negative stock items (ONE consolidated alert — never 20 red badges!)
-    const negProducts = products.filter(
-      (p) => Object.values(p.warehouseStock || {}).reduce((a, b) => a + b, 0) < 0
-    );
-    if (negProducts.length > 0) {
-      out.push({
-        id: "negative-stock",
-        severity: "critical",
-        icon: Package,
-        content: isAr ? (
-          <>
-            <strong className="font-semibold"><BdiCode>{formatNumber(negProducts.length)}</BdiCode></strong>{" "}
-            صنف رصيده سالب في المستودعات — يحتاج مراجعة جرد
-          </>
-        ) : (
-          <>
-            <strong className="font-semibold">{negProducts.length}</strong> items have negative stock — needs audit
-          </>
-        ),
-        actionLabel: isAr ? "مراجعة المخزون" : "Review Stock",
-        actionHref: "/inventory",
-      });
-    }
+    const totals = new Map<string, { id: string; name: string; value: number }>();
 
-    // 3. Checks due within 7 days
-    const in7DaysIso = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
-    const dueSoonChecks = checks.filter(
-      (c) =>
-        (c.status === "pending" || c.status === "in_treasury") &&
-        Boolean(c.dueDate && c.dueDate <= in7DaysIso)
-    );
-    if (dueSoonChecks.length > 0) {
-      const checksSum = dueSoonChecks.reduce((s, c) => s + (Number(c.amount) || 0), 0);
-      out.push({
-        id: "checks-due-7d",
-        severity: "warning",
-        icon: Bank,
-        content: isAr ? (
-          <>
-            <strong className="font-semibold"><BdiCode>{formatNumber(dueSoonChecks.length)}</BdiCode></strong>{" "}
-            شيكات تستحق خلال 7 أيام بقيمة{" "}
-            <strong className="font-semibold">
-              <BdiCode>{formatNumber(checksSum, 0)}</BdiCode> {currLabel}
-            </strong>
-          </>
-        ) : (
-          <>
-            <strong className="font-semibold">{dueSoonChecks.length}</strong> checks due within 7 days (
-            <strong className="font-semibold">{formatNumber(checksSum, 0)} {currLabel}</strong>)
-          </>
-        ),
-        actionLabel: isAr ? "عرض الشيكات" : "View Checks",
-        actionHref: "/checks",
-      });
-    }
-
-    // 4. Low stock at reorder point (positive or zero, <= minStockLevel)
-    const lowStock = products.filter((p) => {
-      const q = Object.values(p.warehouseStock || {}).reduce((a, b) => a + b, 0);
-      return q >= 0 && q <= p.minStockLevel;
-    });
-    if (lowStock.length > 0) {
-      out.push({
-        id: "low-stock-reorder",
-        severity: "warning",
-        icon: ShoppingBag,
-        content: isAr ? (
-          <>
-            <strong className="font-semibold"><BdiCode>{formatNumber(lowStock.length)}</BdiCode></strong>{" "}
-            أصناف وصلت لحد إعادة الطلب
-          </>
-        ) : (
-          <>
-            <strong className="font-semibold">{lowStock.length}</strong> items reached reorder point
-          </>
-        ),
-        actionLabel: isAr ? "إنشاء أمر شراء" : "Purchase Order",
-        actionHref: "/purchases/orders",
-      });
-    }
-
-    return out;
-  }, [salesInvoices, products, checks, isAr, currLabel]);
-
-  // Top selling products (horizontal ranked bars)
-  const topProducts = useMemo<RankedBarItem[]>(() => {
-    const source = periodMetrics.curSalesList.length > 0 ? periodMetrics.curSalesList : salesInvoices;
-    const map = new Map<string, { id: string; label: string; value: number; qty: number }>();
-
-    source.forEach((inv) => {
+    periodSalesInvoices.forEach((inv) => {
       (inv.items || []).forEach((it) => {
-        const key = it.productId || it.productName;
-        if (!key) return;
-        const prev = map.get(key) || {
-          id: key,
-          label: it.productName || "—",
-          value: 0,
-          qty: 0,
-        };
-        prev.value += Number(it.total) || Number(it.unitPrice) * Number(it.quantity) || 0;
-        prev.qty += Number(it.quantity) || 0;
-        map.set(key, prev);
+        const lineVal =
+          Number(it.total) || Number(it.unitPrice) * Number(it.quantity) || 0;
+        if (lineVal <= 0) return;
+        const prod = productMap.get(it.productId);
+        const catId = prod?.categoryId || "__uncategorized__";
+        const catObj = categoryMap.get(catId);
+        const catName =
+          catObj?.name || (isAr ? "غير مصنف" : "Uncategorized");
+
+        const existing = totals.get(catId) || { id: catId, name: catName, value: 0 };
+        existing.value += lineVal;
+        totals.set(catId, existing);
       });
     });
 
-    return [...map.values()]
-      .sort((a, b) => b.value - a.value)
-      .slice(0, 6)
-      .map((x) => ({
-        id: x.id,
-        label: x.label,
-        sublabel: `${formatNumber(x.qty)} ${isAr ? "وحدة" : "units"}`,
-        value: x.value,
-      }));
-  }, [periodMetrics.curSalesList, salesInvoices, isAr]);
+    return [...totals.values()].map((entry) => ({
+      id: entry.id,
+      name: entry.name,
+      value: entry.value,
+      href: "/sales/reports",
+    }));
+  }, [periodSalesInvoices, products, categories, isAr]);
 
-  // Receivables aging buckets (0-30 / 31-60 / 61-90 / 90+)
-  const agingBuckets = useMemo<AgingBucket[]>(() => {
-    const buckets: AgingBucket[] = [
-      { id: "0-30", label: isAr ? "0–30 يوم" : "0–30 days", amount: 0, count: 0 },
-      { id: "31-60", label: isAr ? "31–60 يوم" : "31–60 days", amount: 0, count: 0 },
-      { id: "61-90", label: isAr ? "61–90 يوم" : "61–90 days", amount: 0, count: 0 },
-      { id: "90+", label: isAr ? "أكثر من 90 يوم" : "90+ days", amount: 0, count: 0 },
-    ];
+  // Donut 2: Main Cost Centers only (rolling up child centers to their root ancestor)
+  const mainCostCentersData = useMemo<DonutSegmentInput[]>(() => {
+    if (costCenters.length === 0 || periodJournalEntries.length === 0) return [];
 
-    salesInvoices
-      .filter((inv) => inv.status !== "paid" && (Number(inv.dueAmount) || 0) > 0)
-      .forEach((inv) => {
-        const age = Math.max(0, daysBetween(inv.date));
-        const due = Number(inv.dueAmount) || 0;
-        const idx = age <= 30 ? 0 : age <= 60 ? 1 : age <= 90 ? 2 : 3;
-        buckets[idx].amount += due;
-        buckets[idx].count += 1;
-      });
+    const ccById = new Map<string, CostCenter>();
+    costCenters.forEach((cc) => ccById.set(cc.id, cc));
 
-    return buckets;
-  }, [salesInvoices, isAr]);
-
-  // Rule-generated "ملخص الفترة" (2-3 crisp sentences)
-  const periodSummarySentences = useMemo<React.ReactNode[]>(() => {
-    const sentences: React.ReactNode[] = [];
-
-    if (periodMetrics.salesDelta !== null && periodMetrics.sales > 0) {
-      const absDelta = Math.abs(Math.round(periodMetrics.salesDelta));
-      const up = periodMetrics.salesDelta >= 0;
-      sentences.push(
-        isAr ? (
-          <span key="s1">
-            المبيعات{" "}
-            <strong className={up ? "text-[var(--positive)] font-semibold" : "text-[var(--negative)] font-semibold"}>
-              {up ? `أعلى ${absDelta}%` : `أقل ${absDelta}%`}
-            </strong>{" "}
-            عن الفترة السابقة بإجمالي{" "}
-            <strong className="font-semibold">
-              <BdiCode>{formatCompactNumber(periodMetrics.sales, locale)}</BdiCode> {currLabel}
-            </strong>
-            .
-          </span>
-        ) : (
-          <span key="s1">
-            Sales are{" "}
-            <strong className={up ? "text-[var(--positive)] font-semibold" : "text-[var(--negative)] font-semibold"}>
-              {up ? `up ${absDelta}%` : `down ${absDelta}%`}
-            </strong>{" "}
-            vs previous period ({formatCompactNumber(periodMetrics.sales, locale)} {currLabel}).
-          </span>
-        )
-      );
-    } else if (periodMetrics.allSales > 0) {
-      sentences.push(
-        isAr ? (
-          <span key="s1">
-            إجمالي المبيعات المسجلة بالنظام{" "}
-            <strong className="font-semibold">
-              <BdiCode>{formatCompactNumber(periodMetrics.allSales, locale)}</BdiCode> {currLabel}
-            </strong>{" "}
-            عبر <BdiCode>{formatNumber(salesInvoices.length)}</BdiCode> فاتورة.
-          </span>
-        ) : (
-          <span key="s1">
-            Total recorded sales:{" "}
-            <strong className="font-semibold">
-              {formatCompactNumber(periodMetrics.allSales, locale)} {currLabel}
-            </strong>{" "}
-            across {salesInvoices.length} invoices.
-          </span>
-        )
-      );
-    }
-
-    if (topProducts[0]) {
-      sentences.push(
-        isAr ? (
-          <span key="s2">
-            أكثر صنف مبيعاً:{" "}
-            <strong className="font-semibold text-[var(--text-primary)]">{topProducts[0].label}</strong>{" "}
-            بقيمة{" "}
-            <strong className="font-semibold">
-              <BdiCode>{formatCompactNumber(topProducts[0].value, locale)}</BdiCode> {currLabel}
-            </strong>
-            .
-          </span>
-        ) : (
-          <span key="s2">
-            Top selling item: <strong className="font-semibold">{topProducts[0].label}</strong> (
-            {formatCompactNumber(topProducts[0].value, locale)} {currLabel}).
-          </span>
-        )
-      );
-    }
-
-    if (periodMetrics.collectionRate !== null) {
-      sentences.push(
-        isAr ? (
-          <span key="s3">
-            نسبة التحصيل خلال الفترة{" "}
-            <strong className="font-semibold">
-              <BdiCode>{periodMetrics.collectionRate}%</BdiCode>
-            </strong>{" "}
-            من إجمالي الفواتير الصادرة.
-          </span>
-        ) : (
-          <span key="s3">
-            Collection rate in period:{" "}
-            <strong className="font-semibold">{periodMetrics.collectionRate}%</strong> of billed invoices.
-          </span>
-        )
-      );
-    }
-
-    return sentences.slice(0, 3);
-  }, [periodMetrics, topProducts, salesInvoices.length, isAr, locale, currLabel]);
-
-  // 6-Month Cash Flow / Sales vs Purchases Chart Data
-  const cashFlowChartData = useMemo<CashFlowPoint[]>(() => {
-    const monthNamesAr = [
-      "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
-      "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر",
-    ];
-    const monthNamesEn = [
-      "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-      "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-    ];
-    const nowMonth = new Date().getMonth();
-    const out: CashFlowPoint[] = [];
-    for (let i = 5; i >= 0; i--) {
-      const mIdx = (nowMonth - i + 12) % 12;
-      const s = salesInvoices
-        .filter((inv) => new Date(inv.date).getMonth() === mIdx)
-        .reduce((acc, inv) => acc + (Number(inv.grandTotal) || 0), 0);
-      const p = purchaseInvoices
-        .filter((inv) => new Date(inv.date).getMonth() === mIdx)
-        .reduce((acc, inv) => acc + (Number(inv.grandTotal) || 0), 0);
-      out.push({
-        label: isAr ? monthNamesAr[mIdx] : monthNamesEn[mIdx],
-        sales: s,
-        purchases: p,
-        net: s - p,
-      });
-    }
-    return out;
-  }, [salesInvoices, purchaseInvoices, isAr]);
-
-  // Chronological Recent Activity Timeline (NOT a raw table!)
-  const activityTimeline = useMemo(() => {
-    type TimelineItem = {
-      id: string;
-      date: string;
-      icon: React.ElementType;
-      tone: "brand" | "positive" | "warning" | "neutral";
-      sentence: React.ReactNode;
-      invoice?: SalesInvoice;
-      href?: string;
+    const findMainAncestor = (ccId: string): CostCenter | null => {
+      let cur = ccById.get(ccId);
+      const visited = new Set<string>();
+      while (cur && cur.parentId && !visited.has(cur.id)) {
+        visited.add(cur.id);
+        const parent = ccById.get(cur.parentId);
+        if (!parent) break;
+        cur = parent;
+      }
+      return cur || null;
     };
 
-    const items: TimelineItem[] = [];
+    const isLiquidityOffset = (code?: string, name?: string) => {
+      const c = code || "";
+      const n = (name || "").toLowerCase();
+      return (
+        c.startsWith("1101") ||
+        c.startsWith("1102") ||
+        n.includes("خزينة") ||
+        n.includes("بنك") ||
+        n.includes("نقدية") ||
+        n.includes("cash") ||
+        n.includes("bank")
+      );
+    };
 
-    salesInvoices.slice(0, 8).forEach((inv) => {
-      items.push({
-        id: `sale-${inv.id}`,
-        date: inv.date || "",
-        icon: FileText,
-        tone: inv.status === "paid" ? "positive" : "brand",
-        invoice: inv,
-        sentence: isAr ? (
-          <>
-            إصدار فاتورة{" "}
-            <strong className="font-semibold text-[var(--brand)]">
-              <BdiCode>{inv.invoiceNumber}</BdiCode>
-            </strong>{" "}
-            للعميل <strong className="font-medium">{inv.customerName}</strong> بمبلغ{" "}
-            <strong className="font-semibold">
-              <BdiCode>{formatNumber(inv.grandTotal, 0)}</BdiCode> {currLabel}
-            </strong>
-          </>
-        ) : (
-          <>
-            Issued invoice <strong className="font-semibold text-[var(--brand)]">{inv.invoiceNumber}</strong>{" "}
-            to <strong>{inv.customerName}</strong> ({formatNumber(inv.grandTotal, 0)} {currLabel})
-          </>
-        ),
+    const totals = new Map<string, { id: string; name: string; value: number }>();
+
+    periodJournalEntries.forEach((entry) => {
+      const tagged = (entry.lines || []).filter((l) => Boolean(l.costCenterId));
+      if (tagged.length === 0) return;
+
+      const byCc = new Map<string, JournalLine[]>();
+      tagged.forEach((l) => {
+        const list = byCc.get(l.costCenterId!) || [];
+        list.push(l);
+        byCc.set(l.costCenterId!, list);
+      });
+
+      byCc.forEach((ccLines, ccId) => {
+        const mainCc = findMainAncestor(ccId);
+        if (!mainCc) return;
+        const ccType = (mainCc.costCenterType || mainCc.type || "expense") as CostCenterType;
+
+        let validLines = ccLines;
+        if (ccLines.length > 1) {
+          const nonCash = ccLines.filter(
+            (l) => !isLiquidityOffset(l.accountCode, l.accountName)
+          );
+          if (nonCash.length > 0 && nonCash.length < ccLines.length) {
+            validLines = nonCash;
+          } else if (ccType === "revenue") {
+            const crOnly = ccLines.filter((l) => (Number(l.credit) || 0) > 0);
+            if (crOnly.length > 0) validLines = crOnly;
+          } else {
+            const drOnly = ccLines.filter((l) => (Number(l.debit) || 0) > 0);
+            if (drOnly.length > 0) validLines = drOnly;
+          }
+        }
+
+        let amount = 0;
+        validLines.forEach((l) => {
+          amount += (Number(l.debit) || 0) + (Number(l.credit) || 0);
+        });
+        if (amount <= 0) return;
+
+        const existing = totals.get(mainCc.id) || {
+          id: mainCc.id,
+          name: isAr ? mainCc.nameAr : mainCc.nameEn,
+          value: 0,
+        };
+        existing.value += amount;
+        totals.set(mainCc.id, existing);
       });
     });
 
-    purchaseInvoices.slice(0, 4).forEach((pinv) => {
-      items.push({
-        id: `pur-${pinv.id}`,
-        date: pinv.date || "",
-        icon: ShoppingBag,
-        tone: "neutral",
-        href: "/purchases",
-        sentence: isAr ? (
-          <>
-            تسجيل فاتورة مشتريات{" "}
-            <strong className="font-semibold">
-              <BdiCode>{pinv.invoiceNumber}</BdiCode>
-            </strong>{" "}
-            من <strong className="font-medium">{pinv.supplierName}</strong> بمبلغ{" "}
-            <strong className="font-semibold">
-              <BdiCode>{formatNumber(pinv.grandTotal, 0)}</BdiCode> {currLabel}
-            </strong>
-          </>
-        ) : (
-          <>
-            Recorded purchase bill <strong>{pinv.invoiceNumber}</strong> from{" "}
-            <strong>{pinv.supplierName}</strong>
-          </>
-        ),
-      });
-    });
+    return [...totals.values()].map((entry) => ({
+      id: entry.id,
+      name: entry.name,
+      value: entry.value,
+      href: "/cost-centers/report",
+    }));
+  }, [costCenters, periodJournalEntries, isAr]);
 
-    journalEntries.slice(0, 4).forEach((je) => {
-      items.push({
-        id: `je-${je.id}`,
-        date: je.date || "",
-        icon: BookOpen,
-        tone: "neutral",
-        href: "/accounting/journal",
-        sentence: isAr ? (
-          <>
-            ترحيل قيد يومية{" "}
-            <strong className="font-semibold">
-              <BdiCode>{je.entryNumber}</BdiCode>
-            </strong>{" "}
-            — {je.description || "قيد آلي"}
-          </>
-        ) : (
-          <>
-            Posted journal entry <strong>{je.entryNumber}</strong> — {je.description}
-          </>
-        ),
-      });
-    });
+  // =========================================================================
+  // ROW 3 — Cheques (start) | Reorder Items (middle) | Recent 5 Invoices (end)
+  // =========================================================================
+  const periodChecks = useMemo(
+    () =>
+      checks.filter(
+        (c) =>
+          !activeYear ||
+          !c.dueDate ||
+          c.dueDate.startsWith(activeYear) ||
+          (c.issueDate || "").startsWith(activeYear)
+      ),
+    [checks, activeYear]
+  );
 
-    return items
-      .sort((a, b) => (b.date || "").localeCompare(a.date || ""))
-      .slice(0, 8);
-  }, [salesInvoices, purchaseInvoices, journalEntries, isAr, currLabel]);
+  const pendingReceivableChecks = useMemo(() => {
+    const today = new Date().toISOString().split("T")[0];
+    return periodChecks.filter(
+      (c) =>
+        c.type === "incoming" &&
+        (c.status === "in_treasury" || c.status === "pending") &&
+        (!c.dueDate || c.dueDate <= today || c.dueDate.startsWith(activeYear))
+    );
+  }, [periodChecks, activeYear]);
+
+  const pendingPayableChecks = useMemo(
+    () =>
+      periodChecks.filter(
+        (c) =>
+          c.type === "outgoing" &&
+          (c.status === "pending" || c.status === "in_treasury")
+      ),
+    [periodChecks]
+  );
+
+  const displayedChecks =
+    activeCheckTab === "incoming" ? pendingReceivableChecks : pendingPayableChecks;
+
+  const allReorderItems = useMemo<ReorderProductRow[]>(
+    () =>
+      products
+        .map((product) => {
+          const currentQty = Object.values(product.warehouseStock || {}).reduce(
+            (sum, q) => sum + (Number(q) || 0),
+            0
+          );
+          return {
+            product,
+            currentQty,
+            reorderPoint: Number(product.minStockLevel) || 0,
+          };
+        })
+        .filter((row) => row.currentQty <= row.reorderPoint)
+        .sort((a, b) => a.currentQty - b.currentQty),
+    [products]
+  );
+
+  const top5ReorderItems = useMemo(
+    () => allReorderItems.slice(0, 5),
+    [allReorderItems]
+  );
+
+  const latest5Invoices = useMemo(
+    () =>
+      [...periodSalesInvoices]
+        .sort((a, b) => (b.date || "").localeCompare(a.date || ""))
+        .slice(0, 5),
+    [periodSalesInvoices]
+  );
 
   if (isLoadingData) {
-    return <TableSkeleton rows={6} columns={5} summaryCards={4} isAr={isAr} />;
+    return <DashboardSkeleton />;
   }
-
-  const kpiMetrics: SummaryMetric[] = [
-    {
-      id: "sales",
-      label: isAr ? "المبيعات" : "Sales",
-      value: periodMetrics.sales,
-      unitSuffix: currLabel,
-      deltaPercent: periodMetrics.salesDelta,
-      sparkline: sparklines.salesPts,
-      caption: isAr
-        ? `${formatNumber(periodMetrics.curSalesList.length)} فاتورة`
-        : `${periodMetrics.curSalesList.length} invoices`,
-      href: "/sales",
-    },
-    {
-      id: "net",
-      label: isAr ? "صافي التدفق التجاري" : "Net Trade Flow",
-      value: periodMetrics.netFlow,
-      unitSuffix: currLabel,
-      deltaPercent: periodMetrics.netDelta,
-      sparkline: sparklines.netPts,
-      caption: isAr ? "المبيعات − المشتريات" : "Sales − Purchases",
-      href: "/reports",
-    },
-    {
-      id: "cash",
-      label: isAr ? "النقدية المتاحة" : "Cash & Banks",
-      value: totalTreasuryBalance,
-      unitSuffix: currLabel,
-      sparkline: sparklines.cashPts,
-      caption: isAr ? "الرصيد الدفتري الآن" : "Current ledger cash",
-      href: "/treasury",
-    },
-    {
-      id: "receivables",
-      label: isAr ? "مستحقات العملاء" : "Receivables",
-      value: totalReceivables,
-      unitSuffix: currLabel,
-      deltaInvert: true,
-      sparkline: sparklines.duePts,
-      caption: isAr ? `${formatNumber(customers.length)} عميل` : `${customers.length} customers`,
-      href: "/sales",
-    },
-  ];
-
-  const greeting = getTimeOfDayGreeting(locale);
-  const firstName = (currentUser?.name || "").split(" ")[0];
 
   return (
     <div className="space-y-4">
-      {/* a) Greeting Line + Period Switcher Segmented Control + ONE Primary Action */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-1.5 min-w-0">
-          <h1 className="text-[22px] font-semibold text-[var(--text-primary)] leading-tight tracking-tight">
-            {greeting}
-            {firstName ? (isAr ? `، ${firstName}` : `, ${firstName}`) : ""}
-          </h1>
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <SlantedDash width={24} />
-            <p className="text-[13px] text-[var(--text-secondary)]">
-              {isAr ? "مركز القرار — ملخص الأداء وما يحتاج انتباهك الآن" : "Decision Center — insights & priorities"}
-            </p>
+      {/* ===================================================================
+          ROW 1 — Page Header + 4 KPI Cards (kept unchanged in content & order)
+         =================================================================== */}
+      <PageHeader
+        title={isAr ? "لوحة العمل والرقابة المالية" : "Financial Overview"}
+        subtitle={
+          isAr
+            ? "ملخص الأرصدة النقدية والمبيعات والمشتريات والمستحقات وحركة المخزون"
+            : "Summary of cash balances, sales, purchases, receivables, and stock levels"
+        }
+        actions={
+          <>
+            <Link href="/pos">
+              <Button variant="secondary">{isAr ? "نقطة البيع" : "POS"}</Button>
+            </Link>
+            <Link href="/sales">
+              <Button variant="primary">
+                {isAr ? "فاتورة مبيعات جديدة" : "New Invoice"}
+              </Button>
+            </Link>
+          </>
+        }
+      />
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] px-5 py-4">
+          <div className="text-[12px] text-[var(--text-secondary)]">
+            {isAr ? `إجمالي المبيعات (${currLabel})` : `Total Sales (${currLabel})`}
+          </div>
+          <div className="text-[22px] font-semibold text-[var(--text-primary)] mt-1">
+            <Amount value={totalSales} />
+          </div>
+          <div className="text-[12px] text-[var(--text-muted)] mt-0.5">
+            <BdiCode>{formatNumber(periodSalesInvoices.length)}</BdiCode>{" "}
+            {isAr ? "فاتورة صادرة" : "invoices"}
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          {/* Period Switcher Segmented Control */}
-          <div
-            role="group"
-            aria-label={isAr ? "تحديد الفترة" : "Select period"}
-            className="inline-flex items-center p-0.5 bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)]"
-          >
-            {PERIOD_OPTIONS.map((opt) => {
-              const active = period === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setPeriod(opt.id)}
-                  className={cn(
-                    "px-3 py-1.5 rounded-[6px] text-[12px] font-medium cursor-pointer transition-colors duration-[150ms]",
-                    active
-                      ? "bg-[var(--brand-subtle)] text-[var(--brand)] font-semibold"
-                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                  )}
-                >
-                  {isAr ? opt.labelAr : opt.labelEn}
-                </button>
-              );
-            })}
+        <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] px-5 py-4">
+          <div className="text-[12px] text-[var(--text-secondary)]">
+            {isAr ? `إجمالي المشتريات (${currLabel})` : `Total Purchases (${currLabel})`}
           </div>
+          <div className="text-[22px] font-semibold text-[var(--text-primary)] mt-1">
+            <Amount value={totalPurchases} />
+          </div>
+          <div className="text-[12px] text-[var(--text-muted)] mt-0.5">
+            <BdiCode>{formatNumber(periodPurchaseInvoices.length)}</BdiCode>{" "}
+            {isAr ? "فاتورة شراء" : "bills"}
+          </div>
+        </div>
 
-          <Link href="/pos">
-            <Button variant="secondary">{isAr ? "نقطة البيع" : "POS"}</Button>
-          </Link>
-          <Link href="/sales">
-            <Button variant="primary">
-              {isAr ? "فاتورة مبيعات جديدة" : "New Invoice"}
-            </Button>
-          </Link>
+        <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] px-5 py-4">
+          <div className="text-[12px] text-[var(--text-secondary)]">
+            {isAr ? `النقدية بالخزائن والبنوك (${currLabel})` : `Cash & Banks (${currLabel})`}
+          </div>
+          <div className="text-[22px] font-semibold text-[var(--text-primary)] mt-1">
+            <Amount value={totalTreasuryBalance} />
+          </div>
+          <div className="text-[12px] text-[var(--text-muted)] mt-0.5">
+            {isAr ? "الرصيد الدفتري الحالي" : "Current ledger liquidity"}
+          </div>
+        </div>
+
+        <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] px-5 py-4">
+          <div className="text-[12px] text-[var(--text-secondary)]">
+            {isAr ? `المستحقات لدى العملاء (${currLabel})` : `Accounts Receivable (${currLabel})`}
+          </div>
+          <div className="text-[22px] font-semibold text-[var(--text-primary)] mt-1">
+            <Amount value={totalReceivables} />
+          </div>
+          <div className="text-[12px] text-[var(--text-muted)] mt-0.5">
+            <BdiCode>{formatNumber(customers.length)}</BdiCode>{" "}
+            {isAr ? "عميل مسجل" : "customers"}
+          </div>
         </div>
       </div>
 
-      {/* b) KPI Row (4 max) with Compact Numbers, Delta %, 30-day Sparkline & Drill-Down */}
-      <SummaryStrip metrics={kpiMetrics} locale={locale} />
-
-      {/* c) & d) Needs Attention Panel + Rule-Generated Period Summary */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        <div className="lg:col-span-8">
-          <InsightList
-            title={isAr ? "يحتاج انتباهك" : "Needs Your Attention"}
-            items={attentionItems}
-            isAr={isAr}
-          />
-        </div>
-
-        {/* d) "ملخص الفترة" — 2-3 Rule-Based Auto-Generated Insight Sentences */}
-        <div className="lg:col-span-4 bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] p-4 space-y-3">
-          <div className="flex items-center gap-2">
-            <TwoDotsMark size={5} tone="brand" />
-            <h2 className="text-[14px] font-semibold text-[var(--text-primary)]">
-              {isAr ? "ملخص الفترة" : "Period Summary"}
-            </h2>
-          </div>
-
-          {periodSummarySentences.length === 0 ? (
-            <p className="text-[13px] text-[var(--text-secondary)] leading-relaxed">
-              {isAr
-                ? "ابدأ بتسجيل الفواتير وحركات المخزون لتظهر لك مؤشرات الأداء تلقائياً."
-                : "Record invoices and stock movements to see period insights here."}
-            </p>
-          ) : (
-            <ul className="space-y-2.5 text-[13px] text-[var(--text-secondary)] leading-relaxed">
-              {periodSummarySentences.map((sentence, idx) => (
-                <li key={idx} className="flex items-start gap-2">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--brand)] shrink-0 mt-2" />
-                  <span>{sentence}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </div>
-
-      {/* e) ONE Main Chart (Cash Flow) + ONE Secondary Chart (Top Products / Aging) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-8 bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] p-5 space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
-              {isAr ? "التدفق النقدي والمبيعات (آخر 6 أشهر)" : "Cash Flow & Sales (6 Months)"}
-            </h2>
-            <span className="text-[12px] text-[var(--text-muted)]">{currLabel}</span>
-          </div>
-          <CashFlowComparisonChart
-            data={cashFlowChartData}
+      {/* ===================================================================
+          ROW 2 — Charts (Desktop: 2/3 start + 1/3 end stacked; Tablet: full + 2 side-by-side)
+         =================================================================== */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+        <div className="xl:col-span-8">
+          <SalesVsPurchases12MChart
+            title={
+              isAr
+                ? "المبيعات مقابل المشتريات — آخر 12 شهر"
+                : "Sales vs Purchases — 12 Months"
+            }
+            subtitle={
+              isAr
+                ? `السنة المالية ${activeYear} · القيم بـ (${currLabel})`
+                : `FY ${activeYear} · Values in ${currLabel}`
+            }
+            data={monthly12Data}
             currencyLabel={currLabel}
             locale={locale}
           />
         </div>
 
-        <div className="lg:col-span-4 bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] p-5 flex flex-col justify-between gap-4">
-          <div className="space-y-4">
-            <div className="border-b border-[var(--border)] -mx-5 px-5">
-              <Tabs<"products" | "aging">
-                value={secondaryTab}
-                onChange={setSecondaryTab}
-                className="border-b-0"
-                options={[
-                  { value: "products", label: isAr ? "أكثر الأصناف مبيعاً" : "Top Products" },
-                  { value: "aging", label: isAr ? "أعمار الذمم" : "Receivables Aging" },
-                ]}
-              />
-            </div>
+        <div className="xl:col-span-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-1 gap-4">
+          <BrandDonutCard
+            title={isAr ? "المبيعات حسب التصنيف" : "Sales by Category"}
+            items={salesByCategoryData}
+            currencyLabel={currLabel}
+            locale={locale}
+            headerLinkLabel={isAr ? "التقرير" : "Report"}
+            headerLinkHref="/sales/reports"
+            onSelectSegment={() => router.push("/sales/reports")}
+          />
 
-            {secondaryTab === "products" ? (
-              <TopProductsBarChart
-                items={topProducts}
-                currencyLabel={currLabel}
-                locale={locale}
-                onSelect={() => router.push("/inventory")}
+          <BrandDonutCard
+            title={isAr ? "مراكز التكلفة الرئيسية" : "Main Cost Centers"}
+            items={mainCostCentersData}
+            currencyLabel={currLabel}
+            locale={locale}
+            headerLinkLabel={isAr ? "التقرير" : "Report"}
+            headerLinkHref="/cost-centers/report"
+            onSelectSegment={() => router.push("/cost-centers/report")}
+          />
+        </div>
+      </div>
+
+      {/* ===================================================================
+          ROW 3 — Three equal cards (~340px)
+          Desktop (>=1280): [1-start] Cheques | [2-middle] Reorder | [3-end] Invoices
+          Tablet (768-1279): 2 cols (Cheques + Reorder) + 1 (Invoices)
+          Mobile (<768): Reorder -> Invoices -> Cheques
+         =================================================================== */}
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        {/* [1 — start] أوراق القبض والدفع */}
+        <section className="order-3 md:order-1 xl:order-1 bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] flex flex-col overflow-hidden min-h-[340px] xl:h-[340px]">
+          <div className="px-4 pt-3.5 border-b border-[var(--border)] space-y-2 shrink-0">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
+                {isAr ? "أوراق القبض والدفع" : "Receivable & Payable Cheques"}
+              </h2>
+              <Link
+                href="/checks"
+                className="text-[12px] font-medium text-[var(--brand)] hover:underline inline-flex items-center gap-0.5 shrink-0"
+              >
+                <span>{isAr ? "السجل" : "Register"}</span>
+                <ArrowUpLeft size={13} weight="regular" className="icon-directional" />
+              </Link>
+            </div>
+            <Tabs<"incoming" | "outgoing">
+              value={activeCheckTab}
+              onChange={setActiveCheckTab}
+              className="border-b-0"
+              options={[
+                {
+                  value: "incoming",
+                  label: isAr ? "أوراق قبض" : "Receivable",
+                  count: pendingReceivableChecks.length,
+                },
+                {
+                  value: "outgoing",
+                  label: isAr ? "أوراق دفع" : "Payable",
+                  count: pendingPayableChecks.length,
+                },
+              ]}
+            />
+          </div>
+
+          <div className="divide-y divide-[var(--border)] flex-1 overflow-y-auto custom-scrollbar">
+            {displayedChecks.length === 0 ? (
+              <EmptyState
+                message={isAr ? "لا توجد شيكات مستحقة حالياً" : "No pending cheques"}
               />
             ) : (
-              <ReceivablesAgingChart
-                buckets={agingBuckets}
-                currencyLabel={currLabel}
-                onSelectBucket={() => router.push("/sales")}
-              />
+              displayedChecks.slice(0, 5).map((chk) => (
+                <Link
+                  key={chk.id}
+                  href={activeCheckTab === "incoming" ? "/checks/receivable" : "/checks/payable"}
+                  className="px-4 py-2.5 flex items-center justify-between gap-2 hover:bg-[var(--bg-subtle)] transition-colors duration-[120ms]"
+                >
+                  <div className="min-w-0">
+                    <div className="text-[13px] font-medium text-[var(--text-primary)] truncate">
+                      {chk.partyName || chk.bankName}
+                    </div>
+                    <BdiCode className="text-[11px] text-[var(--text-muted)]">
+                      {chk.checkNumber} · {formatDate(chk.dueDate, locale)}
+                    </BdiCode>
+                  </div>
+                  <Amount
+                    value={activeCheckTab === "outgoing" ? -Math.abs(chk.amount) : chk.amount}
+                    className="font-semibold text-[13px] shrink-0"
+                  />
+                </Link>
+              ))
+            )}
+          </div>
+        </section>
+
+        {/* [2 — middle] أصناف حد الطلب */}
+        <section className="order-1 md:order-2 xl:order-2 bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] flex flex-col overflow-hidden min-h-[340px] xl:h-[340px]">
+          <div className="px-4 py-3.5 border-b border-[var(--border)] flex items-center justify-between gap-2 shrink-0">
+            <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
+              {isAr ? "أصناف حد الطلب" : "Reorder Point Items"}
+            </h2>
+            {allReorderItems.length > 0 && (
+              <BdiCode className="text-[12px] font-medium text-[var(--text-muted)]">
+                {formatNumber(allReorderItems.length)}
+              </BdiCode>
             )}
           </div>
 
-          <div className="pt-3 border-t border-[var(--border)] flex justify-end">
+          <div className="divide-y divide-[var(--border)] flex-1 overflow-y-auto custom-scrollbar">
+            {top5ReorderItems.length === 0 ? (
+              <div className="h-full min-h-[220px] flex flex-col items-center justify-center gap-2 px-4 text-center">
+                <CheckCircle
+                  size={28}
+                  weight="duotone"
+                  className="text-[var(--positive)]"
+                />
+                <p className="text-[13.5px] font-medium text-[var(--text-primary)]">
+                  {isAr ? "كل الأصناف فوق حد الطلب" : "All items above reorder point"}
+                </p>
+              </div>
+            ) : (
+              top5ReorderItems.map((row) => (
+                <button
+                  key={row.product.id}
+                  type="button"
+                  onClick={() => setDrawerProduct(row)}
+                  className="w-full text-start px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-[var(--bg-subtle)] transition-colors duration-[120ms] cursor-pointer"
+                >
+                  <div className="min-w-0">
+                    <div className="text-[13px] font-medium text-[var(--text-primary)] truncate">
+                      {isAr ? row.product.nameAr : row.product.nameEn}
+                    </div>
+                    <BdiCode className="text-[11px] text-[var(--text-muted)] block truncate">
+                      {row.product.sku}
+                    </BdiCode>
+                  </div>
+                  <ReorderMiniGauge
+                    current={row.currentQty}
+                    reorderPoint={row.reorderPoint}
+                    isAr={isAr}
+                  />
+                </button>
+              ))
+            )}
+          </div>
+
+          {allReorderItems.length > 5 && (
+            <div className="px-4 py-2.5 border-t border-[var(--border)] bg-[var(--bg-app)]/50 shrink-0">
+              <Link
+                href="/inventory?view=low"
+                className="text-[12px] font-medium text-[var(--brand)] hover:underline inline-flex items-center gap-1"
+              >
+                <span>
+                  {isAr
+                    ? `عرض كل الأصناف (${formatNumber(allReorderItems.length)})`
+                    : `View all items (${allReorderItems.length})`}
+                </span>
+                <ArrowUpLeft size={13} weight="regular" className="icon-directional" />
+              </Link>
+            </div>
+          )}
+        </section>
+
+        {/* [3 — end] فواتير البيع الأخيرة */}
+        <section className="order-2 md:order-3 md:col-span-2 xl:col-span-1 xl:order-3 bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] flex flex-col overflow-hidden min-h-[340px] xl:h-[340px]">
+          <div className="px-4 py-3.5 border-b border-[var(--border)] flex items-center justify-between gap-2 shrink-0">
+            <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
+              {isAr ? "فواتير البيع الأخيرة" : "Recent Sales Invoices"}
+            </h2>
             <Link
-              href={secondaryTab === "products" ? "/reports" : "/sales"}
-              className="text-[12px] font-medium text-[var(--brand)] hover:underline inline-flex items-center gap-1"
+              href="/sales"
+              className="text-[12px] font-medium text-[var(--brand)] hover:underline inline-flex items-center gap-0.5 shrink-0"
             >
-              <span>{isAr ? "فتح التقرير الكامل" : "Open full report"}</span>
+              <span>{isAr ? "عرض الكل" : "View all"}</span>
               <ArrowUpLeft size={13} weight="regular" className="icon-directional" />
             </Link>
           </div>
-        </div>
-      </div>
 
-      {/* f) Recent Activity as a Clean Chronological Timeline (NOT a Table) */}
-      <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-[var(--border)] flex items-center justify-between gap-2">
-          <h2 className="text-[14px] font-semibold text-[var(--text-primary)]">
-            {isAr ? "أحدث الحركات في الشركة" : "Recent Activity"}
-          </h2>
-          <Link
-            href="/sales"
-            className="text-[12px] font-medium text-[var(--brand)] hover:underline inline-flex items-center gap-1"
-          >
-            <span>{isAr ? "سجل الفواتير" : "All invoices"}</span>
-            <ArrowUpLeft size={13} weight="regular" className="icon-directional" />
-          </Link>
-        </div>
+          <div className="divide-y divide-[var(--border)] flex-1 overflow-y-auto custom-scrollbar">
+            {latest5Invoices.length === 0 ? (
+              <EmptyState
+                message={isAr ? "لا توجد فواتير لهذه الفترة" : "No invoices for this period"}
+              />
+            ) : (
+              latest5Invoices.map((inv) => {
+                const statusTone =
+                  inv.status === "paid"
+                    ? "success"
+                    : inv.status === "partially_paid"
+                    ? "warning"
+                    : "danger";
+                const statusLabel =
+                  inv.status === "paid"
+                    ? isAr
+                      ? "مسددة"
+                      : "Paid"
+                    : inv.status === "partially_paid"
+                    ? isAr
+                      ? "جزئي"
+                      : "Partial"
+                    : isAr
+                    ? "غير مسددة"
+                    : "Unpaid";
 
-        {activityTimeline.length === 0 ? (
-          <div className="py-10 text-center flex flex-col items-center gap-2 text-[13px] text-[var(--text-secondary)]">
-            <TwoDotsMark size={6} tone="muted" />
-            <span>{isAr ? "لا توجد حركات مسجلة بعد" : "No activity recorded yet"}</span>
-          </div>
-        ) : (
-          <div className="divide-y divide-[var(--border)]">
-            {activityTimeline.map((item) => {
-              const Icon = item.icon;
-              const iconTone =
-                item.tone === "positive"
-                  ? "text-[var(--positive)]"
-                  : item.tone === "brand"
-                  ? "text-[var(--brand)]"
-                  : "text-[var(--text-secondary)]";
-
-              const content = (
-                <div className="px-5 py-3 flex items-center justify-between gap-4 hover:bg-[var(--bg-subtle)]/60 transition-colors duration-[120ms]">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <Icon size={16} weight="duotone" className={cn("shrink-0", iconTone)} />
-                    <p className="text-[13px] text-[var(--text-primary)] truncate">
-                      {item.sentence}
-                    </p>
-                  </div>
-                  <span
-                    title={formatDate(item.date, locale)}
-                    className="text-[12px] text-[var(--text-muted)] whitespace-nowrap shrink-0"
-                  >
-                    {formatRelativeDate(item.date, locale)}
-                  </span>
-                </div>
-              );
-
-              if (item.invoice) {
                 return (
                   <button
-                    key={item.id}
+                    key={inv.id}
                     type="button"
-                    onClick={() => setDrawerInvoice(item.invoice!)}
-                    className="w-full text-start cursor-pointer"
+                    onClick={() => setDrawerInvoice(inv)}
+                    className="w-full text-start px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-[var(--bg-subtle)] transition-colors duration-[120ms] cursor-pointer"
                   >
-                    {content}
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <BdiCode className="text-[12px] font-semibold text-[var(--brand)] shrink-0">
+                          {inv.invoiceNumber}
+                        </BdiCode>
+                        <span className="text-[13px] font-medium text-[var(--text-primary)] truncate">
+                          {inv.customerName}
+                        </span>
+                      </div>
+                      <span
+                        title={formatDate(inv.date, locale)}
+                        className="text-[11px] text-[var(--text-muted)] block mt-0.5"
+                      >
+                        {formatRelativeDate(inv.date, locale)}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-col items-end gap-1 shrink-0">
+                      <Amount value={inv.grandTotal} className="text-[13px] font-semibold" />
+                      <Badge tone={statusTone} dot>
+                        {statusLabel}
+                      </Badge>
+                    </div>
                   </button>
                 );
-              }
-
-              return (
-                <Link key={item.id} href={item.href || "/"} className="block">
-                  {content}
-                </Link>
-              );
-            })}
+              })
+            )}
           </div>
-        )}
+        </section>
       </div>
 
-      {/* Progressive-Disclosure Invoice Detail Drawer (on timeline click) */}
+      {/* ===================================================================
+          DETAIL DRAWER — Reorder Product Quick Inspection
+         =================================================================== */}
+      <DetailDrawer
+        isOpen={Boolean(drawerProduct)}
+        onClose={() => setDrawerProduct(null)}
+        title={
+          drawerProduct
+            ? isAr
+              ? drawerProduct.product.nameAr
+              : drawerProduct.product.nameEn
+            : ""
+        }
+        code={drawerProduct?.product.sku}
+        status={
+          drawerProduct && (
+            <Badge tone={drawerProduct.currentQty <= 0 ? "danger" : "warning"} dot>
+              {drawerProduct.currentQty <= 0
+                ? isAr
+                  ? "نفاد / عجز مخزون"
+                  : "Out of stock"
+                : isAr
+                ? "تحت حد الطلب"
+                : "Below reorder point"}
+            </Badge>
+          )
+        }
+        actions={
+          drawerProduct && (
+            <div className="flex items-center justify-between gap-2">
+              <Button variant="secondary" onClick={() => setDrawerProduct(null)}>
+                {isAr ? "إغلاق" : "Close"}
+              </Button>
+              <div className="flex items-center gap-2">
+                <Link href={`/inventory/kardex?productId=${drawerProduct.product.id}`}>
+                  <Button variant="secondary">
+                    <Package size={15} weight="regular" />
+                    <span>{isAr ? "كارت الصنف" : "Stock Card"}</span>
+                  </Button>
+                </Link>
+                <Link
+                  href={`/inventory?q=${encodeURIComponent(drawerProduct.product.sku)}`}
+                >
+                  <Button variant="primary">
+                    {isAr ? "فتح في المخزون" : "Open in Inventory"}
+                  </Button>
+                </Link>
+              </div>
+            </div>
+          )
+        }
+      >
+        {drawerProduct && (
+          <div className="space-y-4">
+            <div className="p-4 rounded-[var(--radius-md)] bg-[var(--bg-app)] border border-[var(--border)] grid grid-cols-2 gap-3 text-[13px]">
+              <div>
+                <span className="text-[11.5px] text-[var(--text-secondary)] block">
+                  {isAr ? "الرصيد الحالي" : "Current Stock"}
+                </span>
+                <Qty
+                  value={drawerProduct.currentQty}
+                  className="text-[18px] font-semibold mt-0.5 block"
+                />
+              </div>
+              <div>
+                <span className="text-[11.5px] text-[var(--text-secondary)] block">
+                  {isAr ? "حد إعادة الطلب" : "Reorder Point"}
+                </span>
+                <BdiCode className="text-[18px] font-semibold text-[var(--text-primary)] mt-0.5 block">
+                  {formatNumber(drawerProduct.reorderPoint)}
+                </BdiCode>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <h3 className="text-[13px] font-semibold text-[var(--text-primary)]">
+                {isAr ? "توزيع الأرصدة بالمستودعات" : "Warehouse Breakdown"}
+              </h3>
+              <div className="border border-[var(--border)] rounded-[var(--radius-md)] divide-y divide-[var(--border)]">
+                {warehouses.map((wh) => {
+                  const qty = Number(drawerProduct.product.warehouseStock?.[wh.id]) || 0;
+                  return (
+                    <div
+                      key={wh.id}
+                      className="px-3.5 py-2.5 flex items-center justify-between text-[13px]"
+                    >
+                      <span className="text-[var(--text-primary)]">
+                        {isAr ? wh.nameAr : wh.nameEn}{" "}
+                        <BdiCode className="text-[11px] text-[var(--text-muted)]">
+                          ({wh.code})
+                        </BdiCode>
+                      </span>
+                      <Qty value={qty} className="font-semibold" />
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+      </DetailDrawer>
+
+      {/* ===================================================================
+          DETAIL DRAWER — Recent Sales Invoice Quick Preview
+         =================================================================== */}
       <DetailDrawer
         isOpen={Boolean(drawerInvoice)}
         onClose={() => setDrawerInvoice(null)}
@@ -909,10 +1017,16 @@ export default function Dashboard() {
                 dot
               >
                 {drawerInvoice.status === "paid"
-                  ? isAr ? "مسددة" : "Paid"
+                  ? isAr
+                    ? "مسددة"
+                    : "Paid"
                   : drawerInvoice.status === "partially_paid"
-                  ? isAr ? "سداد جزئي" : "Partial"
-                  : isAr ? "غير مسددة" : "Unpaid"}
+                  ? isAr
+                    ? "سداد جزئي"
+                    : "Partial"
+                  : isAr
+                  ? "غير مسددة"
+                  : "Unpaid"}
               </Badge>
               <span className="text-[12px] text-[var(--text-muted)]">
                 {formatDate(drawerInvoice.date, locale)}

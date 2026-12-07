@@ -40,6 +40,14 @@ html.light {
   --warning:             #A8650A;
   --warning-subtle:      #FBF2E3;
 
+  /* --- Tonal Brand Chart Scale (Donuts & Series) --- */
+  --chart-1:             #5B12F5;
+  --chart-2:             #8A5BFF;
+  --chart-3:             #B9A0FF;
+  --chart-4:             #0B1530;
+  --chart-5:             #556079;
+  --chart-6:             #CDD2DD;
+
   /* --- Focus, Popover Shadow & Geometric Radii --- */
   --focus-ring:          0 0 0 3px rgba(91, 18, 245, 0.22);
   --shadow-pop:          0 6px 20px rgba(11, 21, 48, 0.08);
@@ -103,6 +111,14 @@ html.dark {
   --negative-subtle:     #32181B;
   --warning:             #E5A84B;
   --warning-subtle:      #2F2414;
+
+  /* --- Tonal Brand Chart Scale (Dark Mode) --- */
+  --chart-1:             #8A5BFF;
+  --chart-2:             #A683FF;
+  --chart-3:             #C9B5FF;
+  --chart-4:             #E9ECF3;
+  --chart-5:             #8E99B5;
+  --chart-6:             #3B4970;
 
   --focus-ring:          0 0 0 3px rgba(138, 91, 255, 0.28);
   --shadow-pop:          0 10px 28px rgba(4, 8, 20, 0.55);
