@@ -19,7 +19,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     pathname === "/signup" ||
     pathname?.startsWith("/signup/");
   const isMarketingPage =
-    pathname === "/welcome" || pathname?.startsWith("/welcome/");
+    pathname === "/welcome" ||
+    pathname?.startsWith("/welcome/") ||
+    pathname === "/demo" ||
+    pathname?.startsWith("/demo/") ||
+    pathname === "/pricing" ||
+    pathname?.startsWith("/pricing/") ||
+    pathname === "/solutions" ||
+    pathname?.startsWith("/solutions/");
   const isStandalonePage = isAuthPage || isMarketingPage;
 
   useEffect(() => {
