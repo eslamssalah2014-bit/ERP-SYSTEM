@@ -10,6 +10,8 @@ import { ExcelToLedgerSection } from "@/components/marketing/ExcelToLedgerSectio
 import { InteractiveJournalDemo } from "@/components/marketing/InteractiveJournalDemo";
 import { ModulesBentoSection } from "@/components/marketing/ModulesBentoSection";
 import { SecurityIsolationSection } from "@/components/marketing/SecurityIsolationSection";
+import { MarketingFooter } from "@/components/marketing/MarketingFooter";
+import { MarketingWhatsAppFloat } from "@/components/marketing/MarketingWhatsAppFloat";
 import { Button } from "@/components/ui/primitives/Button";
 import { cn } from "@/lib/utils";
 import {
@@ -251,6 +253,12 @@ export default function InteractiveDemoPage() {
             <SecurityIsolationSection />
           )}
         </main>
+
+        <MarketingFooter />
+        <MarketingWhatsAppFloat
+          elevated={showStickyBar && !stickyDismissed}
+          customMessage="أهلاً، جرّبت معاينة مخالصة وعايز أستفسر عن تطبيقه على نشاطي"
+        />
 
         {/* Sticky Bottom CTA Bar (appears smoothly on scroll) */}
         {showStickyBar && !stickyDismissed && (

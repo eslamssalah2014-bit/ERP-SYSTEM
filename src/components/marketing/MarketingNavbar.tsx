@@ -28,37 +28,37 @@ const MEGA_MODULES = [
   {
     title: "المبيعات والكاشير",
     desc: "بيع سريع بالباركود وفواتير جاهزة في ثانية",
-    href: "#benefit-sales",
+    href: "/welcome#benefit-sales",
     icon: Storefront,
   },
   {
     title: "المخزون والمستودعات",
     desc: "جرد لحظي وتنبيهات قبل ما الصنف يخلص",
-    href: "#benefit-stock",
+    href: "/welcome#benefit-stock",
     icon: Package,
   },
   {
     title: "الخزنة والبنوك والشيكات",
     desc: "كل جنيه داخل وطالع ومواعيد شيكاتك قدامك",
-    href: "#benefit-money",
+    href: "/welcome#benefit-money",
     icon: Wallet,
   },
   {
     title: "الضرايب والتقارير",
     desc: "مكسبك وضريبتك وقوائمك المالية جاهزة يوم بيوم",
-    href: "#benefit-reports",
+    href: "/welcome#benefit-reports",
     icon: ChartLineUp,
   },
   {
     title: "العملاء والموردين",
     desc: "كشف حساب فوري يوضحلك ليك كام وعليك كام",
-    href: "#benefit-money",
+    href: "/welcome#benefit-money",
     icon: UsersThree,
   },
   {
     title: "الأصول ومراكز التكلفة",
     desc: "تابع مصاريف وإهلاك كل فرع أو مشروع لوحده",
-    href: "#benefit-reports",
+    href: "/welcome#benefit-reports",
     icon: Buildings,
   },
 ];
@@ -217,19 +217,19 @@ export function MarketingNavbar() {
                 )}
               </div>
 
-              <a
-                href="#industries"
+              <Link
+                href="/welcome#industries"
                 className="mk-nav-link hover:text-[var(--text-primary)] transition-colors"
               >
                 الحلول حسب النشاط
-              </a>
+              </Link>
 
-              <a
-                href="#pricing"
+              <Link
+                href="/pricing"
                 className="mk-nav-link hover:text-[var(--text-primary)] transition-colors"
               >
                 الأسعار
-              </a>
+              </Link>
 
               <Link
                 href="/demo"
@@ -372,21 +372,21 @@ export function MarketingNavbar() {
               )}
             </div>
 
-            <a
-              href="#industries"
+            <Link
+              href="/welcome#industries"
               onClick={() => setMobileOpen(false)}
               className="block py-3 text-[17px] font-semibold text-[var(--text-primary)] border-b border-[var(--border)]"
             >
               الحلول حسب النشاط
-            </a>
+            </Link>
 
-            <a
-              href="#pricing"
+            <Link
+              href="/pricing"
               onClick={() => setMobileOpen(false)}
               className="block py-3 text-[17px] font-semibold text-[var(--text-primary)] border-b border-[var(--border)]"
             >
               الأسعار
-            </a>
+            </Link>
 
             <Link
               href="/demo"

@@ -5,6 +5,9 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { MarketingNavbar } from "@/components/marketing/MarketingNavbar";
 import { getIndustryIcon } from "@/components/marketing/MarketingIndustriesSection";
+import { MarketingFinalCta } from "@/components/marketing/MarketingFinalCta";
+import { MarketingFooter } from "@/components/marketing/MarketingFooter";
+import { MarketingWhatsAppFloat } from "@/components/marketing/MarketingWhatsAppFloat";
 import {
   getIndustryBySlug,
   INDUSTRY_SOLUTIONS,
@@ -166,7 +169,14 @@ export default function SolutionDetailPage() {
             </div>
           </div>
         </section>
+
+        <MarketingFinalCta />
       </main>
+
+      <MarketingFooter />
+      <MarketingWhatsAppFloat
+        customMessage={`أهلاً، مهتم باستخدام مخالصة لنشاط: ${solution.name}`}
+      />
     </div>
   );
 }

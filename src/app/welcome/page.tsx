@@ -9,13 +9,19 @@ import { MarketingProductHub } from "@/components/marketing/MarketingProductHub"
 import { MarketingIndustriesSection } from "@/components/marketing/MarketingIndustriesSection";
 import { MarketingStepsSection } from "@/components/marketing/MarketingStepsSection";
 import { MarketingDemoTeaser } from "@/components/marketing/MarketingDemoTeaser";
+import { MarketingSupportAndTrust } from "@/components/marketing/MarketingSupportAndTrust";
+import { MarketingPricingTeaser } from "@/components/marketing/MarketingPricingTeaser";
+import { MarketingFaqSection } from "@/components/marketing/MarketingFaqSection";
+import { MarketingFinalCta } from "@/components/marketing/MarketingFinalCta";
+import { MarketingFooter } from "@/components/marketing/MarketingFooter";
+import { MarketingWhatsAppFloat } from "@/components/marketing/MarketingWhatsAppFloat";
 import "@/styles/welcome-motion.css";
 
 /**
  * Mokhalasa Marketing Homepage (/welcome)
  * Phase 1: Sticky Navbar, Full-Width Photo Hero, and "اعرف مكان كل جنيه" Zig-Zag Benefits.
  * Phase 2: Product Hub, "مظبوط على نشاطك" Industries Navy Band, "تبدأ في 3 خطوات", and Demo Teaser Band.
- * Phase 3: Support/Testimonials, Pricing Teaser, FAQ, Final CTA, Footer & Floating WhatsApp (pending approval).
+ * Phase 3: Real Egyptian Support (+ flag-gated Testimonials), Pricing Teaser, FAQ, Final Photo CTA, Footer & Floating WhatsApp.
  */
 export default function MokhalasaWebsitePage() {
   return (
@@ -45,7 +51,25 @@ export default function MokhalasaWebsitePage() {
 
           {/* 7. "جرّب قبل ما تسجّل" — Soft Violet Demo Teaser Band */}
           <MarketingDemoTeaser />
+
+          {/* 8. Real Egyptian Support (+ Flag-Gated Testimonials) */}
+          <MarketingSupportAndTrust />
+
+          {/* 9. Pricing Teaser — 3 Compact Cards + Monthly/Yearly Toggle + /pricing link */}
+          <MarketingPricingTeaser compact />
+
+          {/* 10. "أسئلة أصحاب الشغل قبل ما يبدأوا" — FAQ Accordion */}
+          <MarketingFaqSection />
+
+          {/* 11. Final Photo CTA Band with Flat Navy Overlay */}
+          <MarketingFinalCta />
         </main>
+
+        {/* 12. 4-Column Marketing Footer */}
+        <MarketingFooter />
+
+        {/* Floating WhatsApp / Help Button */}
+        <MarketingWhatsAppFloat />
       </div>
     </MotionConfig>
   );
