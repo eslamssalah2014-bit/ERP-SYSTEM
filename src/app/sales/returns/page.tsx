@@ -77,9 +77,28 @@ export default function SalesReturnsPage() {
     setIsAddModalOpen(true);
   };
 
-  // When original invoice is selected, populate customer, warehouse, and items
+  const remainingReturnableByProduct = useMemo(() => {
+    if (!originalInvoiceId) return null;
+    const inv = salesInvoices.find((i) => i.id === originalInvoiceId);
+    if (!inv) return null;
+    const alreadyReturned: Record<string, number> = {};
+    for (const ret of salesReturns) {
+      if (ret.originalInvoiceId !== originalInvoiceId || (ret.status as string) === "cancelled") continue;
+      for (const it of ret.items || []) {
+        alreadyReturned[it.productId] = (alreadyReturned[it.productId] || 0) + Number(it.quantity || 0);
+      }
+    }
+    const map: Record<string, number> = {};
+    for (const it of inv.items || []) {
+      map[it.productId] = Math.max(0, Number(it.quantity || 0) - (alreadyReturned[it.productId] || 0));
+    }
+    return map;
+  }, [originalInvoiceId, salesInvoices, salesReturns]);
+
+  // When original invoice is selected, populate customer, warehouse, and remaining returnable items
   const handleSelectOriginalInvoice = (invId: string) => {
     setOriginalInvoiceId(invId);
+    setFormError(null);
     if (!invId) return;
 
     const inv = salesInvoices.find(i => i.id === invId);
@@ -87,18 +106,43 @@ export default function SalesReturnsPage() {
       if (inv.customerId) setCustomerId(inv.customerId);
       if (inv.warehouseId) setWarehouseId(inv.warehouseId);
 
+      const alreadyReturned: Record<string, number> = {};
+      for (const ret of salesReturns) {
+        if (ret.originalInvoiceId !== invId || (ret.status as string) === "cancelled") continue;
+        for (const it of ret.items || []) {
+          alreadyReturned[it.productId] = (alreadyReturned[it.productId] || 0) + Number(it.quantity || 0);
+        }
+      }
+
       if (inv.items && inv.items.length > 0) {
-        setItems(inv.items.map(it => ({
-          productId: it.productId,
-          productName: it.productName,
-          warehouseId: it.warehouseId || inv.warehouseId,
-          quantity: it.quantity,
-          unitPrice: it.unitPrice,
-          costPrice: it.costPrice,
-          taxRate: it.taxRate,
-          taxAmount: it.taxAmount,
-          total: it.total,
-        })));
+        const nextItems = inv.items
+          .map((it) => {
+            const remQty = Math.max(0, Number(it.quantity || 0) - (alreadyReturned[it.productId] || 0));
+            if (remQty <= 0) return null;
+            const lineSubtotal = Number(it.unitPrice || 0) * remQty;
+            const lineTax = (lineSubtotal * Number(it.taxRate || 0)) / 100;
+            return {
+              productId: it.productId,
+              productName: it.productName,
+              warehouseId: it.warehouseId || inv.warehouseId,
+              quantity: remQty,
+              unitPrice: it.unitPrice,
+              costPrice: it.costPrice,
+              taxRate: it.taxRate,
+              taxAmount: lineTax,
+              total: lineSubtotal + lineTax,
+            };
+          })
+          .filter((x): x is Omit<SalesReturnItem, "id"> => Boolean(x));
+
+        setItems(nextItems);
+        if (nextItems.length === 0) {
+          setFormError(
+            isAr
+              ? "تم إرجاع كامل كميات هذه الفاتورة مسبقاً ولا توجد كميات متبقية للمرتجع."
+              : "All quantities on this invoice have already been returned."
+          );
+        }
       }
     }
   };
@@ -137,7 +181,14 @@ export default function SalesReturnsPage() {
           current.costPrice = prod.costPrice;
         }
       } else if (field === "quantity") {
-        current.quantity = Math.max(1, parseInt(value) || 1);
+        let nextQty = Math.max(1, parseInt(value) || 1);
+        if (remainingReturnableByProduct && current.productId in remainingReturnableByProduct) {
+          const maxQty = remainingReturnableByProduct[current.productId] ?? 0;
+          if (maxQty > 0 && nextQty > maxQty) {
+            nextQty = maxQty;
+          }
+        }
+        current.quantity = nextQty;
       } else if (field === "unitPrice") {
         current.unitPrice = Math.max(0, parseFloat(value) || 0);
       } else if (field === "taxRate") {
@@ -176,6 +227,25 @@ export default function SalesReturnsPage() {
       return;
     }
 
+    if (remainingReturnableByProduct) {
+      const requestedByProduct: Record<string, number> = {};
+      for (const it of items) {
+        requestedByProduct[it.productId] = (requestedByProduct[it.productId] || 0) + Number(it.quantity || 0);
+      }
+      for (const [prodId, reqQty] of Object.entries(requestedByProduct)) {
+        const maxQty = remainingReturnableByProduct[prodId] ?? 0;
+        if (reqQty > maxQty) {
+          const prodName = items.find((i) => i.productId === prodId)?.productName || prodId;
+          setFormError(
+            isAr
+              ? `الكمية المرتجعة للصنف (${prodName}) تتجاوز الكمية المتبقية بالفاتورة (${maxQty}).`
+              : `Return quantity for (${prodName}) exceeds remaining invoice quantity (${maxQty}).`
+          );
+          return;
+        }
+      }
+    }
+
     setIsSubmitting(true);
 
     try {
@@ -205,10 +275,6 @@ export default function SalesReturnsPage() {
 
       setIsAddModalOpen(false);
       setSelectedReturn(created);
-      showToast(
-        isAr ? `تم تسجيل مرتجع المبيعات (${returnNumber}) وإرجاع المخزون بنجاح` : `Sales return (${returnNumber}) registered`,
-        "success"
-      );
     } catch (err: any) {
       console.error("Failed to create sales return:", err);
       const errMsg = err?.message || (isAr ? "فشل تسجيل المرتجع" : "Failed to record return");

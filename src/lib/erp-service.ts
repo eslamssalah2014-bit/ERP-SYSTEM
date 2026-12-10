@@ -3,7 +3,7 @@ import {
   Warehouse, CostCenter, CheckRecord, JournalEntry, Account, TreasuryAccount,
   StockMovement, AuditLog, ProductChangeLog, PeriodClosing, ProductCategory,
   ProductUnit, Organization, Branch, User, CashReceipt, CashPayment,
-  CustomerCategory, SalesReturn, PurchaseReturn, FixedAsset, DepreciationSetting, PosShift
+  CustomerCategory, SalesReturn, PurchaseReturn, FixedAsset, DepreciationSetting, PosShift, StockAdjustment
 } from "@/types/erp";
 
 export interface HydratedERPData {
@@ -30,6 +30,7 @@ export interface HydratedERPData {
   auditLogs?: AuditLog[];
   fixedAssets?: FixedAsset[];
   depreciationSettings?: DepreciationSetting[];
+  stockAdjustments?: StockAdjustment[];
   productChangeLogs?: ProductChangeLog[];
   periodClosings?: PeriodClosing[];
   organization?: Organization;
@@ -342,6 +343,19 @@ export async function updateStockMovementDB(id: string, sm: Partial<StockMovemen
 }
 export async function deleteStockMovementDB(id: string) {
   return mutateERP("delete_stock_movement", { id });
+}
+
+export async function persistStockAdjustmentDB(adj: {
+  organizationId?: string;
+  branchId?: string;
+  date: string;
+  warehouseId: string;
+  reason: string;
+  notes?: string;
+  items: Array<{ productId: string; countedQuantity: number; unitCost?: number }>;
+  createdBy?: string;
+}) {
+  return mutateERP<StockAdjustment>("create_stock_adjustment", adj);
 }
 
 // Product Change Logs

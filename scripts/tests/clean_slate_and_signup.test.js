@@ -179,8 +179,8 @@ function makeReq(url, method = "GET", headers = {}, body = null) {
     assert.ok(/[\u0600-\u06FF]/.test(unknownTenantJson.error), "Error message must be in Arabic");
     console.log("  PASS: Missing & unknown tenants rejected with 4xx Arabic errors");
 
-    // 4. Sign up a brand-new company -> latest schema 00011 -> post all 5 documents immediately
-    console.log("--- [4] Brand-new signup -> schema 00011 -> 5 immediate postings ---");
+    // 4. Sign up a brand-new company -> latest schema 00012 -> post all 5 documents immediately
+    console.log("--- [4] Brand-new signup -> schema 00012 -> 5 immediate postings ---");
     const slug = `fresh-test-${Date.now()}`;
     const signupRes = await signupRoute.POST(
       makeReq("http://localhost:3000/api/saas/signup", "POST", {}, {
@@ -205,7 +205,7 @@ function makeReq(url, method = "GET", headers = {}, body = null) {
     const dbReg = CentralControlPlane.getState().databaseRegistry.find(
       (d) => d.companyId === newCompanyId
     );
-    assert.strictEqual(dbReg.schemaVersion, "00011", "New company must start at latest schema 00011");
+    assert.strictEqual(dbReg.schemaVersion, "00012", "New company must start at latest schema 00012");
 
     // Extract session token from Set-Cookie
     const setCookieHeader = signupRes.headers.get("set-cookie") || "";
@@ -390,7 +390,7 @@ function makeReq(url, method = "GET", headers = {}, body = null) {
     const regRow = stateBeforeMig.databaseRegistry.find((d) => d.companyId === newCompanyId);
     regRow.schemaVersion = "00010";
     stateBeforeMig.tenantMigrationHistory = stateBeforeMig.tenantMigrationHistory.filter(
-      (h) => !(h.companyId === newCompanyId && h.migrationVersion === "00011")
+      (h) => !(h.companyId === newCompanyId && (h.migrationVersion === "00011" || h.migrationVersion === "00012"))
     );
     CentralControlPlane.saveState(stateBeforeMig);
 
@@ -400,7 +400,7 @@ function makeReq(url, method = "GET", headers = {}, body = null) {
     assert.strictEqual(migSummary.migrated.length, 1, "Auto-migration runner must upgrade behind tenant");
     assert.strictEqual(
       CentralControlPlane.getState().databaseRegistry.find((d) => d.companyId === newCompanyId).schemaVersion,
-      "00011"
+      "00012"
     );
 
     // Boot runner (onlySchemaPerTenant: true) must skip dedicated_supabase tenants completely
@@ -420,11 +420,11 @@ function makeReq(url, method = "GET", headers = {}, body = null) {
     // Simulate a failing schema_per_tenant migration (missing Central DB creds in unit test)
     const stateBeforeFail = CentralControlPlane.getState();
     const regFail = stateBeforeFail.databaseRegistry.find((d) => d.companyId === newCompanyId);
-    regFail.schemaVersion = "00010";
+    regFail.schemaVersion = "00011";
     regFail.connectionMode = "schema_per_tenant";
     regFail.lastMigrationStatus = "idle";
     stateBeforeFail.tenantMigrationHistory = stateBeforeFail.tenantMigrationHistory.filter(
-      (h) => !(h.companyId === newCompanyId && h.migrationVersion === "00011")
+      (h) => !(h.companyId === newCompanyId && h.migrationVersion === "00012")
     );
     CentralControlPlane.saveState(stateBeforeFail);
 

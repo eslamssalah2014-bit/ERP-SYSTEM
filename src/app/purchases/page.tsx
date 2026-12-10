@@ -333,7 +333,6 @@ export default function PurchasesPage() {
 
         setIsAddModalOpen(false);
         setEditingInvoice(null);
-        showToast(isAr ? `تم تحديث فاتورة المشتريات ${editingInvoice.invoiceNumber} بنجاح` : "Purchase invoice updated successfully", "success");
       } else {
         // CREATE MODE
         const currentYear = new Date().getFullYear();
@@ -375,7 +374,6 @@ export default function PurchasesPage() {
 
         setIsAddModalOpen(false);
         setSelectedInvoice(created);
-        showToast(isAr ? `تم تسجيل فاتورة المشتريات (${invoiceNumber}) وتوريد المخزن بنجاح` : "Purchase invoice registered successfully", "success");
       }
     } catch (err: any) {
       console.error("Failed to save purchase invoice:", err);

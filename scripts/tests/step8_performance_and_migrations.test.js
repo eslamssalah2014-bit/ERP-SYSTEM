@@ -318,14 +318,14 @@ function makeReq(url, method = "GET", body = null, headers = {}) {
     assert(targetComp.pendingMigrationsCount >= 2, `Expected >=2 pending (00010, 00011), got ${targetComp.pendingMigrationsCount}`);
     console.log(`  PASS: Control plane flags tenant behind latest migration (pending=${targetComp.pendingMigrationsCount})`);
 
-    // Run pending migrations up to 00011
+    // Run pending migrations up to 00012 (latest)
     const migRes = await TenantMigrationService.runTenantMigrations({
       companyId: testCompanyId,
       executionMode: "production",
       actorEmail: "admin@sanaderp.com",
     });
-    assert.strictEqual(migRes.currentSchemaVersion, "00011");
-    console.log("  PASS: TenantMigrationService upgraded behind tenant v00009 -> v00011");
+    assert.strictEqual(migRes.currentSchemaVersion, "00012");
+    console.log("  PASS: TenantMigrationService upgraded behind tenant v00009 -> v00012");
 
     console.log("ALL STEP 8 TESTS PASSED");
   } finally {

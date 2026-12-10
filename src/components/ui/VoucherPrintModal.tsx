@@ -25,6 +25,7 @@ export interface VoucherPrintData {
   accountName?: string;
   costCenterName?: string;
   notes?: string;
+  linkedInvoices?: Array<{ invoiceNumber: string; amount: number }>;
   // Check specific
   checkNumber?: string;
   draweeBank?: string;
@@ -256,11 +257,35 @@ export default function VoucherPrintModal({ voucher, isOpen, onClose }: VoucherP
           </div>
         )}
 
+        {/* Linked Invoices (UI 1 — replaces raw [ALLOC:...] tag) */}
+        {voucher.linkedInvoices && voucher.linkedInvoices.length > 0 && (
+          <div className="bg-[var(--bg-subtle)] p-3 rounded-lg border border-[var(--border)] text-xs space-y-1.5">
+            <span className="text-[var(--text-secondary)] block font-semibold">
+              {isAr ? "الفواتير المسددة بهذا السند:" : "Allocated Invoices:"}
+            </span>
+            <div className="flex flex-wrap gap-2">
+              {voucher.linkedInvoices.map((li, idx) => (
+                <span
+                  key={idx}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border)] font-mono text-[11px] text-[var(--text-primary)]"
+                >
+                  <span className="font-semibold">{li.invoiceNumber}</span>
+                  <span className="text-[var(--text-secondary)]">
+                    ({formatCurrency(li.amount, (voucher.currency || organization.currency) as any, locale)})
+                  </span>
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Notes */}
-        {voucher.notes && (
+        {voucher.notes && voucher.notes.replace(/\[ALLOC:\[[^\]]*\]\]/g, "").trim() && (
           <div className="bg-[var(--bg-subtle)] p-3 rounded-lg border border-[var(--border)] text-xs">
             <span className="text-[var(--text-secondary)] block font-semibold">{isAr ? "البيان / ملاحظات:" : "Statement / Notes:"}</span>
-            <p className="text-[var(--text-primary)] mt-1 leading-relaxed">{voucher.notes}</p>
+            <p className="text-[var(--text-primary)] mt-1 leading-relaxed">
+              {voucher.notes.replace(/\[ALLOC:\[[^\]]*\]\]/g, "").trim()}
+            </p>
           </div>
         )}
 

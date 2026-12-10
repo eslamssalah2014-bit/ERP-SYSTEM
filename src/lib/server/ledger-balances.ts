@@ -1,4 +1,4 @@
-import { roundMoney, addMoney, subMoney } from "@/lib/money";
+import { roundMoney, addMoney, subMoney, extractTaggedJson } from "@/lib/money";
 
 if (typeof window !== "undefined") {
   throw new Error("SECURITY_VIOLATION: ledger-balances.ts is strictly server-only.");
@@ -29,15 +29,8 @@ function parsePosPaySplitsFromNotes(rawNotes: string | null | undefined): Array<
   amount: number;
   treasuryAccountId?: string;
 }> {
-  if (!rawNotes) return [];
-  const m = /\[POSPAY:(\{[^\]]*\})\]/.exec(rawNotes);
-  if (!m) return [];
-  try {
-    const parsed = JSON.parse(m[1]);
-    return Array.isArray(parsed?.paymentSplits) ? parsed.paymentSplits : [];
-  } catch {
-    return [];
-  }
+  const parsed = extractTaggedJson<any>(rawNotes, "POSPAY");
+  return Array.isArray(parsed?.paymentSplits) ? parsed.paymentSplits : [];
 }
 
 function isDebitNormalAccount(acc: any): boolean {
@@ -212,8 +205,8 @@ export function computeAllBalancesFromLedger(dataset: {
     const refType = String(je.reference_type || "");
     const refId = je.reference_id ? String(je.reference_id) : "";
 
-    // 2. Customer AR sub-ledger attribution
-    if (isArControlLine(code, acc) || subTag?.kind === "cust") {
+    // 2. Customer AR sub-ledger attribution (never count equity/revenue counterpart lines)
+    if (isArControlLine(code, acc) || (subTag?.kind === "cust" && refType !== "opening_balance")) {
       const netDrCr = subMoney(debit, credit);
       totalLedgerAR = addMoney(totalLedgerAR, netDrCr);
 
@@ -222,6 +215,7 @@ export function computeAllBalancesFromLedger(dataset: {
         if (refType === "sales_invoice") custId = salesById.get(refId)?.customer_id || null;
         else if (refType === "sales_return") custId = sretById.get(refId)?.customer_id || null;
         else if (refType === "cash_receipt") custId = rcpById.get(refId)?.customer_id || null;
+        else if (refType === "opening_balance" && custId === null && customers.some((c) => c.id === refId)) custId = refId;
         else if (
           refType === "receivable_check" ||
           refType === "check_bounced" ||
@@ -248,8 +242,8 @@ export function computeAllBalancesFromLedger(dataset: {
       }
     }
 
-    // 3. Supplier AP sub-ledger attribution
-    if (isApControlLine(code, acc) || subTag?.kind === "supp") {
+    // 3. Supplier AP sub-ledger attribution (never count equity/expense counterpart lines)
+    if (isApControlLine(code, acc) || (subTag?.kind === "supp" && refType !== "opening_balance")) {
       const netCrDr = subMoney(credit, debit);
       totalLedgerAP = addMoney(totalLedgerAP, netCrDr);
 
@@ -258,6 +252,7 @@ export function computeAllBalancesFromLedger(dataset: {
         if (refType === "purchase_invoice") suppId = purchById.get(refId)?.supplier_id || null;
         else if (refType === "purchase_return") suppId = pretById.get(refId)?.supplier_id || null;
         else if (refType === "cash_payment") suppId = payById.get(refId)?.supplier_id || null;
+        else if (refType === "opening_balance" && suppliers.some((s) => s.id === refId)) suppId = refId;
         else if (
           refType === "payable_check" ||
           refType === "check_bounced" ||

@@ -502,12 +502,6 @@ export default function SalesInvoicesPage() {
         setIsFormOpen(false);
         setFormDirty(false);
         setEditingInvoice(null);
-        showToast(
-          isAr
-            ? `تم تحديث الفاتورة ${editingInvoice.invoiceNumber}`
-            : `Updated invoice ${editingInvoice.invoiceNumber}`,
-          "success"
-        );
       } else {
         const currentYear = new Date().getFullYear();
         const yearPrefix = `INV-${currentYear}-`;
@@ -551,10 +545,6 @@ export default function SalesInvoicesPage() {
         setIsFormOpen(false);
         setFormDirty(false);
         setSelectedInvoice(created);
-        showToast(
-          isAr ? `تم إصدار الفاتورة ${invoiceNumber}` : `Issued invoice ${invoiceNumber}`,
-          "success"
-        );
       }
     } catch (err: any) {
       const msg =

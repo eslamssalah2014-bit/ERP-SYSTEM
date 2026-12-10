@@ -205,6 +205,16 @@ export default function CashReceiptsPage() {
     const acc = accounts.find(a => a.id === rcp.creditAccountId);
     const cc = costCenters.find(c => c.id === rcp.costCenterId);
 
+    const linkedInvoices = (rcp.invoiceAllocations || [])
+      .filter((a) => Number(a.amount) > 0)
+      .map((a) => {
+        const matchedInv = salesInvoices.find((inv) => inv.id === a.invoiceId);
+        return {
+          invoiceNumber: (a as any).invoiceNumber || matchedInv?.invoiceNumber || a.invoiceId.slice(0, 8),
+          amount: Number(a.amount) || 0,
+        };
+      });
+
     setPrintData({
       voucherType: "cash_receipt",
       voucherNumber: rcp.receiptNumber,
@@ -215,7 +225,8 @@ export default function CashReceiptsPage() {
       treasuryOrBankName: isAr ? tr?.nameAr : tr?.nameEn,
       accountName: isAr ? acc?.nameAr : acc?.nameEn,
       costCenterName: isAr ? cc?.nameAr : cc?.nameEn,
-      notes: rcp.notes
+      notes: (rcp.notes || "").replace(/\[ALLOC:\[[^\]]*\]\]/g, "").trim(),
+      linkedInvoices,
     });
     setIsPrintModalOpen(true);
   };
@@ -224,8 +235,21 @@ export default function CashReceiptsPage() {
     e.preventDefault();
     setFormError(null);
 
+    const invoiceAllocations = Object.entries(allocations)
+      .filter(([, amt]) => Number(amt) > 0)
+      .map(([invoiceId, amt]) => ({ invoiceId, amount: Math.round(Number(amt) * 100) / 100 }));
+    const allocTotal = Math.round(invoiceAllocations.reduce((s, a) => s + a.amount, 0) * 100) / 100;
+
     if (formData.amount <= 0) {
       setFormError(isAr ? "يرجى إدخال مبلغ صحيح أكبر من الصفر" : "Please enter a valid amount greater than 0");
+      return;
+    }
+    if (allocTotal > Math.round(Number(formData.amount) * 100) / 100 + 0.005) {
+      setFormError(
+        isAr
+          ? `مجموع التوزيعات على الفواتير (${allocTotal.toFixed(2)}) يتجاوز قيمة السند (${Number(formData.amount).toFixed(2)}).`
+          : `Allocations total (${allocTotal.toFixed(2)}) exceeds voucher amount (${Number(formData.amount).toFixed(2)}).`
+      );
       return;
     }
     if (!formData.treasuryAccountId) {
@@ -234,9 +258,6 @@ export default function CashReceiptsPage() {
     }
 
     setIsSubmitting(true);
-    const invoiceAllocations = Object.entries(allocations)
-      .filter(([, amt]) => Number(amt) > 0)
-      .map(([invoiceId, amt]) => ({ invoiceId, amount: Number(amt) }));
     try {
       if (editingReceipt) {
         await updateCashReceipt(editingReceipt.id, {
@@ -707,8 +728,15 @@ export default function CashReceiptsPage() {
                             type="checkbox"
                             checked={allocVal > 0}
                             onChange={(e) => {
-                              const nextAmt = e.target.checked ? Math.min(Number(inv.dueAmount) || 0, Math.max(0, formData.amount || Number(inv.dueAmount) || 0)) : 0;
-                              setAllocations((prev) => ({ ...prev, [inv.id]: nextAmt }));
+                              const nextAmt = e.target.checked ? Math.round((Number(inv.dueAmount) || 0) * 100) / 100 : 0;
+                              setAllocations((prev) => {
+                                const updated = { ...prev, [inv.id]: nextAmt };
+                                const nextSum = Math.round(
+                                  Object.values(updated).reduce((s, v) => s + (Number(v) || 0), 0) * 100
+                                ) / 100;
+                                setFormData((fd) => ({ ...fd, amount: nextSum > 0 ? nextSum : fd.amount }));
+                                return updated;
+                              });
                             }}
                             className="accent-[var(--brand)]"
                           />
@@ -724,7 +752,20 @@ export default function CashReceiptsPage() {
                             min="0"
                             max={inv.dueAmount}
                             value={allocVal}
-                            onChange={(e) => setAllocations((prev) => ({ ...prev, [inv.id]: Math.min(Number(inv.dueAmount), parseFloat(e.target.value) || 0) }))}
+                            onChange={(e) => {
+                              const capped = Math.max(
+                                0,
+                                Math.min(Number(inv.dueAmount) || 0, parseFloat(e.target.value) || 0)
+                              );
+                              setAllocations((prev) => {
+                                const updated = { ...prev, [inv.id]: Math.round(capped * 100) / 100 };
+                                const nextSum = Math.round(
+                                  Object.values(updated).reduce((s, v) => s + (Number(v) || 0), 0) * 100
+                                ) / 100;
+                                setFormData((fd) => ({ ...fd, amount: nextSum > 0 ? nextSum : fd.amount }));
+                                return updated;
+                              });
+                            }}
                             className="w-24 bg-[var(--bg-subtle)] border border-[var(--border-strong)] rounded px-2 py-1 text-xs font-mono text-end"
                           />
                         )}

@@ -42,7 +42,7 @@ export default function PosTerminal() {
   const isAr = locale === "ar";
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCustomerId, setSelectedCustomerId] = useState<string>(customers[0]?.id || "");
+  const [selectedCustomerId, setSelectedCustomerId] = useState<string>("walk_in_cash");
   const [cart, setCart] = useState<CartItem[]>([]);
   const [discountPercent, setDiscountPercent] = useState<number>(0);
   const [paymentMethod, setPaymentMethod] = useState<PosPaymentMethod>("cash");
@@ -132,13 +132,16 @@ export default function PosTerminal() {
     setIsSubmitting(true);
     try {
       const defaultWarehouseId = warehouses[0]?.id || "";
-      const fallbackCustomer = customers.find(c => c.code === "CUST-POS-CASH" || c.id === "00000000-0000-0000-0000-000000000099") || customers[0] || {
-        id: "00000000-0000-0000-0000-000000000099",
+      const posWalkIn = customers.find(c => c.code === "CUST-POS" || c.code === "CUST-POS-CASH");
+      const fallbackCustomer = posWalkIn || {
+        id: "",
         nameAr: isAr ? "عميل نقدي عام (نقاط البيع)" : "Walk-in Cash Customer",
         nameEn: "Walk-in Cash Customer",
         taxNumber: "",
       };
-      const customer = customers.find(c => c.id === selectedCustomerId) || fallbackCustomer;
+      const customer = selectedCustomerId && selectedCustomerId !== "walk_in_cash"
+        ? (customers.find(c => c.id === selectedCustomerId) || fallbackCustomer)
+        : fallbackCustomer;
       const invoiceNumber = "";
 
       const defaultRate = organization.defaultVatRate ?? 14;
@@ -203,6 +206,7 @@ export default function PosTerminal() {
       const created = await createSalesInvoice({
         organizationId: organization.id,
         branchId: activeBranchId,
+        posShiftId: activeShift?.id,
         invoiceNumber,
         source: "pos",
         date: new Date().toISOString().split("T")[0],

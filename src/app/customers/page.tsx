@@ -159,7 +159,6 @@ export default function CustomersPage() {
       });
 
       setIsAddModalOpen(false);
-      showToast(isAr ? `تمت إضافة العميل (${trimmedNameAr}) بنجاح` : "Customer added successfully", "success");
     } catch (err: any) {
       console.error("Failed to add customer:", err);
       const errMsg = err?.message || (isAr ? "فشل حفظ العميل" : "Failed to add customer");
@@ -227,7 +226,6 @@ export default function CustomersPage() {
         code: editCode.trim(),
         categoryId: editCategoryId || undefined,
         categoryName: selectedCat?.nameAr || undefined,
-        currentBalance: Number(editOpeningBalance) || 0,
         openingBalance: Number(editOpeningBalance) || 0,
         mobile: editMobile.trim(),
         email: editEmail.trim(),
@@ -239,7 +237,6 @@ export default function CustomersPage() {
       });
 
       setEditCustomer(null);
-      showToast(isAr ? "تم تحديث بيانات العميل بنجاح" : "Customer updated", "success");
     } catch (err: any) {
       console.error("Failed to update customer:", err);
       const errMsg = err?.message || (isAr ? "فشل تعديل بيانات العميل" : "Failed to update customer");
@@ -256,7 +253,6 @@ export default function CustomersPage() {
     try {
       await deleteCustomer(deleteTargetId);
       setDeleteTargetId(null);
-      showToast(isAr ? "تم حذف العميل بنجاح" : "Customer deleted", "success");
     } catch (err: any) {
       console.error("Failed to delete customer:", err);
       showToast(err?.message || (isAr ? "فشل حذف العميل" : "Failed to delete customer"), "error");

@@ -8,16 +8,34 @@ import {
 } from "@/types/erp";
 import { roundMoney, addMoney, subMoney, mulMoney } from "@/lib/money";
 
-// Helper: Resolve account by primary codes with backward compatibility
+// Helper: Check if account has no child accounts (postable leaf)
+function isLeafAcc(acc: Account, accounts: Account[]): boolean {
+  const code = String(acc.code || "").trim();
+  return !accounts.some(
+    (sub) =>
+      sub.id !== acc.id &&
+      (sub.parentId === acc.id ||
+        (!sub.parentId && code && String(sub.code || "").trim().startsWith(code) && String(sub.code || "").trim() !== code))
+  );
+}
+
+// Helper: Resolve postable leaf account by primary codes with backward compatibility
 function findAccount(accounts: Account[], candidateCodes: string[], fallbackType?: string): Account {
+  const leafAccounts = accounts.filter((a) => isLeafAcc(a, accounts));
   for (const c of candidateCodes) {
-    const found = accounts.find(a => a.code === c);
+    const foundLeaf = leafAccounts.find((a) => a.code === c);
+    if (foundLeaf) return foundLeaf;
+  }
+  for (const c of candidateCodes) {
+    const found = accounts.find((a) => a.code === c);
     if (found) return found;
   }
   if (fallbackType) {
-    const byType = accounts.find(a => a.type === fallbackType && a.level >= 3);
+    const byTypeLeaf = leafAccounts.find((a) => a.type === fallbackType);
+    if (byTypeLeaf) return byTypeLeaf;
+    const byType = accounts.find((a) => a.type === fallbackType && a.level >= 3);
     if (byType) return byType;
-    const byTypeAny = accounts.find(a => a.type === fallbackType);
+    const byTypeAny = accounts.find((a) => a.type === fallbackType);
     if (byTypeAny) return byTypeAny;
   }
   return accounts[0] || {
@@ -464,8 +482,8 @@ export function generateOpeningStockJournal(
   const totalValue = Math.round(totalOpeningQty * costPrice * 100) / 100;
   if (totalValue <= 0) return null;
 
-  const invAccount = findAccount(accounts, ["1103001", "1103", "1130"], "assets");
-  const equityAccount = findAccount(accounts, ["3102001", "3102", "3101002", "3101001", "3101", "3000"], "equity");
+  const invAccount = findAccount(accounts, ["1103001", "1130"], "assets");
+  const equityAccount = findAccount(accounts, ["3101001", "3102001", "3101002"], "equity");
 
   const lines: JournalLine[] = [
     {
@@ -1689,37 +1707,44 @@ export function computeGeneralLedgerSummary(
     let periodCr = 0;
 
     (entries || []).forEach(entry => {
-      const isOpening = entry.referenceType === "opening_entry" || entry.entryNumber?.startsWith("OPENING-") || entry.entryNumber?.startsWith("JV-OPENING-");
+      if (!entry || entry.status === "draft" || String(entry.status) === "cancelled") return;
+      const isOpening =
+        entry.referenceType === "opening_entry" ||
+        entry.referenceType === "opening_balance" ||
+        entry.entryNumber?.startsWith("OPENING-") ||
+        entry.entryNumber?.startsWith("JV-OPENING-") ||
+        entry.entryNumber?.startsWith("JV-OB-");
       const isBeforePeriod = dateFrom ? entry.date < dateFrom : false;
       const isInPeriod = (!dateFrom || entry.date >= dateFrom) && (!dateTo || entry.date <= dateTo);
 
       entry.lines?.forEach(line => {
         if (line.accountId === acc.id || line.accountCode === acc.code) {
-          const dr = Number(line.debit) || 0;
-          const cr = Number(line.credit) || 0;
+          const dr = roundMoney(line.debit);
+          const cr = roundMoney(line.credit);
 
           if (isOpening || isBeforePeriod) {
-            openDr += dr;
-            openCr += cr;
+            openDr = addMoney(openDr, dr);
+            openCr = addMoney(openCr, cr);
           } else if (isInPeriod) {
-            periodDr += dr;
-            periodCr += cr;
+            periodDr = addMoney(periodDr, dr);
+            periodCr = addMoney(periodCr, cr);
           }
         }
       });
     });
 
     // Compute net opening
-    const netOpen = openDr - openCr;
+    const netOpen = subMoney(openDr, openCr);
     const openingDebit = netOpen > 0 ? netOpen : 0;
     const openingCredit = netOpen < 0 ? Math.abs(netOpen) : 0;
 
     // Ending balance = Opening Net + Period (Dr - Cr)
-    const totalNet = netOpen + (periodDr - periodCr);
+    const totalNet = addMoney(netOpen, subMoney(periodDr, periodCr));
     let endingDebit = 0;
     let endingCredit = 0;
 
-    if (acc.nature === "debit") {
+    const debitNormal = acc.nature ? acc.nature === "debit" : (acc.type === "assets" || acc.type === "expense");
+    if (debitNormal) {
       endingDebit = totalNet >= 0 ? totalNet : 0;
       endingCredit = totalNet < 0 ? Math.abs(totalNet) : 0;
     } else {
@@ -1727,14 +1752,14 @@ export function computeGeneralLedgerSummary(
       endingDebit = totalNet > 0 ? totalNet : 0;
     }
 
-    const isLeaf = !orderedAccounts.some(sub => sub.parentId === acc.id);
+    const isLeaf = isLeafAcc(acc, orderedAccounts);
     if (isLeaf) {
-      totOpenDr += openingDebit;
-      totOpenCr += openingCredit;
-      totPerDr += periodDr;
-      totPerCr += periodCr;
-      totEndDr += endingDebit;
-      totEndCr += endingCredit;
+      totOpenDr = addMoney(totOpenDr, openingDebit);
+      totOpenCr = addMoney(totOpenCr, openingCredit);
+      totPerDr = addMoney(totPerDr, periodDr);
+      totPerCr = addMoney(totPerCr, periodCr);
+      totEndDr = addMoney(totEndDr, endingDebit);
+      totEndCr = addMoney(totEndCr, endingCredit);
     }
 
     return {
@@ -1985,8 +2010,10 @@ function aggregatePostedLedgerByAccount(
     if (!e || e.status === "draft" || String(e.status) === "cancelled") continue;
     const isOpening =
       e.referenceType === "opening_entry" ||
+      e.referenceType === "opening_balance" ||
       e.entryNumber?.startsWith("OPENING-") ||
-      e.entryNumber?.startsWith("JV-OPENING-");
+      e.entryNumber?.startsWith("JV-OPENING-") ||
+      e.entryNumber?.startsWith("JV-OB-");
     if (options?.excludeOpening && isOpening) continue;
     if (options?.dateFrom && e.date && e.date < options.dateFrom) continue;
     if (options?.dateTo && e.date && e.date > options.dateTo) continue;
@@ -2013,7 +2040,7 @@ export function computeIncomeStatement(
   products: Product[] = [],
   purchaseInvoices: PurchaseInvoice[] = [],
   stockMovements: StockMovement[] = [],
-  options?: { dateFrom?: string; dateTo?: string }
+  options?: { dateFrom?: string; dateTo?: string; purchaseReturns?: PurchaseReturn[] }
 ) {
   const periodTotals = aggregatePostedLedgerByAccount(accounts, entries, {
     dateFrom: options?.dateFrom,
@@ -2075,12 +2102,54 @@ export function computeIncomeStatement(
   });
   openingInventoryValue = Math.round(Math.max(0, openingInventoryValue) * 100) / 100;
 
-  // Period Purchases
-  const purchasesValue = Math.round(
+  // Period Purchases (excluding purchase orders) minus Purchase Returns (N8)
+  const grossPurchasesValue = roundMoney(
     (purchaseInvoices || [])
-      .filter(pinv => (!options?.dateFrom || pinv.date >= options.dateFrom) && (!options?.dateTo || pinv.date <= options.dateTo))
-      .reduce((sum, pinv) => sum + (Number(pinv.subtotal) || 0), 0) * 100
-  ) / 100;
+      .filter(
+        (pinv) =>
+          pinv.invoiceType !== "purchase_order" &&
+          (!options?.dateFrom || pinv.date >= options.dateFrom) &&
+          (!options?.dateTo || pinv.date <= options.dateTo)
+      )
+      .reduce((sum, pinv) => addMoney(sum, roundMoney(Number(pinv.subtotal) - (Number(pinv.discountTotal) || 0))), 0)
+  );
+
+  // Sum purchase returns either from explicit purchaseReturns array or from journal_entries referenceType === 'purchase_return' on 1103*
+  let purchaseReturnsValue = 0;
+  if (Array.isArray(options?.purchaseReturns)) {
+    purchaseReturnsValue = roundMoney(
+      options!.purchaseReturns!
+        .filter((r) => (!options?.dateFrom || r.date >= options.dateFrom) && (!options?.dateTo || r.date <= options.dateTo))
+        .reduce((sum, r) => addMoney(sum, roundMoney(r.subtotal)), 0)
+    );
+  } else {
+    (entries || []).forEach((e) => {
+      if (!e || e.status === "draft" || String(e.status) === "cancelled") return;
+      if (e.referenceType !== "purchase_return") return;
+      if (options?.dateFrom && e.date < options.dateFrom) return;
+      if (options?.dateTo && e.date > options.dateTo) return;
+      (e.lines || []).forEach((l) => {
+        if (String(l.accountCode || "").startsWith("1103")) {
+          purchaseReturnsValue = addMoney(purchaseReturnsValue, subMoney(roundMoney(l.credit), roundMoney(l.debit)));
+        }
+      });
+    });
+  }
+  const purchasesValue = Math.max(0, subMoney(grossPurchasesValue, purchaseReturnsValue));
+
+  // Net Inventory Adjustments affecting Inventory GL 1103* (gains positive, shrinkage/losses negative)
+  let inventoryAdjustmentNet = 0;
+  (entries || []).forEach((e) => {
+    if (!e || e.status === "draft" || String(e.status) === "cancelled") return;
+    if (e.referenceType !== "adjustment") return;
+    if (options?.dateFrom && e.date < options.dateFrom) return;
+    if (options?.dateTo && e.date > options.dateTo) return;
+    (e.lines || []).forEach((l) => {
+      if (String(l.accountCode || "").startsWith("1103")) {
+        inventoryAdjustmentNet = addMoney(inventoryAdjustmentNet, subMoney(roundMoney(l.debit), roundMoney(l.credit)));
+      }
+    });
+  });
 
   // Actual GL Inventory 1103xxx cumulative balance
   let glInventoryBalance = 0;
@@ -2090,22 +2159,22 @@ export function computeIncomeStatement(
       const t = cumulativeTotals.get(a.id);
       if (t) glInventoryBalance += t.debit - t.credit;
     });
-  glInventoryBalance = Math.round(glInventoryBalance * 100) / 100;
+  glInventoryBalance = roundMoney(glInventoryBalance);
 
   // Ending Inventory: MUST come from actual item-level stock value when products are supplied (never a plug)
   const hasProducts = Array.isArray(products) && products.length > 0;
   const actualItemInventoryValue = hasProducts
-    ? Math.round(
+    ? roundMoney(
       products.reduce((sum, prod) => {
         const qty = Object.values(prod.warehouseStock || {}).reduce((s, q) => s + (Number(q) || 0), 0);
         return sum + qty * (Number(prod.costPrice) || 0);
-      }, 0) * 100
-    ) / 100
+      }, 0)
+    )
     : glInventoryBalance;
 
   const closingInventoryValue = actualItemInventoryValue;
-  const inventoryGlDifference = Math.round((actualItemInventoryValue - glInventoryBalance) * 100) / 100;
-  const periodicCOGS = Math.round((openingInventoryValue + purchasesValue - closingInventoryValue) * 100) / 100;
+  const inventoryGlDifference = subMoney(actualItemInventoryValue, glInventoryBalance);
+  const periodicCOGS = roundMoney(openingInventoryValue + purchasesValue + inventoryAdjustmentNet - closingInventoryValue);
 
   return {
     revenues,
@@ -2117,7 +2186,10 @@ export function computeIncomeStatement(
     totalExpenses,
     netIncome,
     openingInventoryValue,
+    grossPurchasesValue,
+    purchaseReturnsValue,
     purchasesValue,
+    inventoryAdjustmentNet,
     closingInventoryValue,
     glInventoryBalance,
     inventoryGlDifference,
@@ -2272,8 +2344,10 @@ export function computeBalanceSheet(
     if (options?.asOfDate && e.date && e.date > options.asOfDate) return;
     const isOpening =
       e.referenceType === "opening_entry" ||
+      e.referenceType === "opening_balance" ||
       e.entryNumber?.startsWith("OPENING-") ||
-      e.entryNumber?.startsWith("JV-OPENING-");
+      e.entryNumber?.startsWith("JV-OPENING-") ||
+      e.entryNumber?.startsWith("JV-OB-");
     if (!isOpening) return;
     const byId = new Map(accounts.map(a => [a.id, a]));
     const byCode = new Map(accounts.map(a => [a.code, a]));

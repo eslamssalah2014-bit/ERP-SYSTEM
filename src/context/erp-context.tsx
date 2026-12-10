@@ -7,7 +7,7 @@ import {
   SalesInvoice, PurchaseInvoice, StockMovement, JournalEntry, Notification,
   AuditLog, Language, Direction, Theme, CheckStatus, Warehouse, CashReceipt, CashPayment,
   ProductChangeLog, PeriodClosing, UserRole, CustomerCategory, SalesReturn,
-  PurchaseReturn, PartnerStatement, StatementTransaction, FixedAsset, DepreciationSetting, PosShift
+  PurchaseReturn, PartnerStatement, StatementTransaction, FixedAsset, DepreciationSetting, PosShift, StockAdjustment
 } from "@/types/erp";
 import {
   initialOrganization, initialBranches, initialUsers, initialCategories,
@@ -94,6 +94,7 @@ import {
   persistStockMovementDB,
   updateStockMovementDB,
   deleteStockMovementDB,
+  persistStockAdjustmentDB,
   persistProductChangeLogDB,
   persistPeriodClosingDB,
   updateOrganizationDB,
@@ -159,6 +160,7 @@ interface ERPContextType {
   units: ProductUnit[];
   warehouses: Warehouse[];
   stockMovements: StockMovement[];
+  stockAdjustments: StockAdjustment[];
   productChangeLogs: ProductChangeLog[];
   periodClosings: PeriodClosing[];
   addProduct: (p: Omit<Product, "id">) => Promise<Product>;
@@ -176,6 +178,13 @@ interface ERPContextType {
   addStockMovement: (m: Omit<StockMovement, "id">) => Promise<void>;
   updateStockMovement: (id: string, sm: Partial<StockMovement>) => Promise<void>;
   deleteStockMovement: (id: string) => Promise<void>;
+  createStockAdjustment: (adj: {
+    date: string;
+    warehouseId: string;
+    reason: string;
+    notes?: string;
+    items: Array<{ productId: string; countedQuantity: number; unitCost?: number }>;
+  }) => Promise<StockAdjustment>;
   addProductChangeLog: (log: Omit<ProductChangeLog, "id" | "createdAt">) => Promise<void>;
   createPeriodClosing: (closing: Omit<PeriodClosing, "id" | "createdAt">) => Promise<PeriodClosing>;
   hasPermission: (requiredRolesOrPermission: UserRole | UserRole[] | string) => boolean;
@@ -472,6 +481,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [costCenters, setCostCenters] = useState<CostCenter[]>([]);
   const [stockMovements, setStockMovements] = useState<StockMovement[]>([]);
+  const [stockAdjustments, setStockAdjustments] = useState<StockAdjustment[]>([]);
   const [journalEntries, setJournalEntries] = useState<JournalEntry[]>([]);
   const [posShifts, setPosShifts] = useState<PosShift[]>([]);
   const [notifications, setNotifications] = useState<Notification[]>([]);
@@ -631,6 +641,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
         setChecks(liveData.checks || []);
         setJournalEntries(liveData.journalEntries || []);
         setStockMovements(liveData.stockMovements || []);
+        setStockAdjustments(liveData.stockAdjustments || []);
         setAuditLogs(liveData.auditLogs || []);
         setFixedAssets(liveData.fixedAssets || []);
         setDepreciationSettings(liveData.depreciationSettings || []);
@@ -1099,6 +1110,38 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
     showToast(locale === "ar" ? "تم حذف حركة المخزون بنجاح" : "Stock movement deleted", "success");
   };
 
+  const createStockAdjustment = async (adj: {
+    date: string;
+    warehouseId: string;
+    reason: string;
+    notes?: string;
+    items: Array<{ productId: string; countedQuantity: number; unitCost?: number }>;
+  }): Promise<StockAdjustment> => {
+    const res = await persistStockAdjustmentDB({
+      organizationId: organization.id,
+      branchId: activeBranchId,
+      date: adj.date,
+      warehouseId: adj.warehouseId,
+      reason: adj.reason,
+      notes: adj.notes,
+      items: adj.items,
+      createdBy: currentUser.name,
+    });
+    if (!res.success || !res.data) {
+      throw new Error(res.error || "فشل حفظ مستند تسوية المخزون");
+    }
+    const savedAdj = res.data;
+    setStockAdjustments((prev) => [savedAdj, ...prev]);
+    await loadDatabaseData();
+    showToast(
+      locale === "ar"
+        ? `تم ترحيل مستند تسوية المخزون (${savedAdj.adjustmentNumber}) بنجاح`
+        : `Stock adjustment (${savedAdj.adjustmentNumber}) posted`,
+      "success"
+    );
+    return savedAdj;
+  };
+
   // Period Closings CRUD
   const createPeriodClosing = async (closing: Omit<PeriodClosing, "id" | "createdAt">): Promise<PeriodClosing> => {
     const journalDraft = generatePeriodClosingJournal(
@@ -1166,6 +1209,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
     });
 
     showToast(locale === "ar" ? `تمت إضافة العميل "${savedCust.nameAr}" بنجاح` : `Customer created successfully`, "success");
+    void loadDatabaseData();
     return savedCust;
   };
 
@@ -1188,6 +1232,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
     });
 
     showToast(locale === "ar" ? "تم تحديث بيانات العميل بنجاح" : "Customer updated successfully", "success");
+    void loadDatabaseData();
   };
 
   const deleteCustomer = async (id: string) => {
@@ -1229,6 +1274,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
     });
 
     showToast(locale === "ar" ? `تمت إضافة المورد "${savedSupp.nameAr}" بنجاح` : `Supplier created successfully`, "success");
+    void loadDatabaseData();
     return savedSupp;
   };
 
@@ -1251,6 +1297,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
     });
 
     showToast(locale === "ar" ? "تم تحديث بيانات المورد بنجاح" : "Supplier updated successfully", "success");
+    void loadDatabaseData();
   };
 
   const deleteSupplier = async (id: string) => {
@@ -1929,6 +1976,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
     });
 
     showToast(locale === "ar" ? `تم تسجيل مرتجع المبيعات (${savedReturn.returnNumber}) وإرجاع المخزون بنجاح` : `Sales return (${savedReturn.returnNumber}) registered`, "success");
+    await loadDatabaseData();
     return savedReturn;
   };
 
@@ -1941,6 +1989,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
     setStockMovements(prev => prev.filter(sm => sm.referenceId !== id));
     setJournalEntries(prev => prev.filter(je => je.referenceId !== id));
     showToast(locale === "ar" ? "تم حذف مرتجع المبيعات بنجاح" : "Sales return deleted", "success");
+    await loadDatabaseData();
   };
 
   // Purchase Returns CRUD
@@ -2020,6 +2069,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
     });
 
     showToast(locale === "ar" ? `تم تسجيل مرتجع المشتريات (${savedReturn.returnNumber}) بنجاح` : `Purchase return (${savedReturn.returnNumber}) registered`, "success");
+    await loadDatabaseData();
     return savedReturn;
   };
 
@@ -2032,6 +2082,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
     setStockMovements(prev => prev.filter(sm => sm.referenceId !== id));
     setJournalEntries(prev => prev.filter(je => je.referenceId !== id));
     showToast(locale === "ar" ? "تم حذف مرتجع المشتريات بنجاح" : "Purchase return deleted", "success");
+    await loadDatabaseData();
   };
 
   // ==========================================
@@ -2391,6 +2442,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
       }));
     }
     showToast(locale === "ar" ? `تم تسجيل سند القبض (${saved.receiptNumber}) بنجاح` : "Cash receipt created", "success");
+    await loadDatabaseData();
     return saved;
   };
 
@@ -2452,6 +2504,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
       details: `تعديل سند قبض ${saved.receiptNumber} بمبلغ ${saved.amount}`,
     });
     showToast(locale === "ar" ? `تم تعديل سند القبض (${saved.receiptNumber}) وتحديث القيد بنجاح` : "Cash receipt updated", "success");
+    await loadDatabaseData();
     return saved;
   };
 
@@ -2472,6 +2525,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
       }));
     }
     showToast(locale === "ar" ? "تم حذف سند القبض بنجاح" : "Receipt deleted", "success");
+    await loadDatabaseData();
   };
 
   const createCashPayment = async (pay: Omit<CashPayment, "id">): Promise<CashPayment> => {
@@ -2498,6 +2552,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
       }));
     }
     showToast(locale === "ar" ? `تم تسجيل سند الصرف (${saved.paymentNumber}) بنجاح` : "Cash payment created", "success");
+    await loadDatabaseData();
     return saved;
   };
 
@@ -2559,6 +2614,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
       details: `تعديل سند صرف ${saved.paymentNumber} بمبلغ ${saved.amount}`,
     });
     showToast(locale === "ar" ? `تم تعديل سند الصرف (${saved.paymentNumber}) وتحديث القيد بنجاح` : "Cash payment updated", "success");
+    await loadDatabaseData();
     return saved;
   };
 
@@ -2579,6 +2635,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
       }));
     }
     showToast(locale === "ar" ? "تم حذف سند الصرف بنجاح" : "Payment deleted", "success");
+    await loadDatabaseData();
   };
 
   const openPosShift = async (params?: { treasuryAccountId?: string; openingBalance?: number; notes?: string }): Promise<PosShift> => {
@@ -3309,14 +3366,14 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
         currentUser, setCurrentUser, platformRole, isPlatformAdmin, organization, setOrganization, updateOrganization,
         branches, activeBranchId, setActiveBranchId, users,
         userPermissions, addUser, updateUser, deleteUser, resetUserPassword, saveUserPermissions,
-        products, categories, customerCategories, units, warehouses, stockMovements,
+        products, categories, customerCategories, units, warehouses, stockMovements, stockAdjustments,
         productChangeLogs, periodClosings,
         addProduct, updateProduct, deleteProduct,
         addCategory, updateCategory, deleteCategory,
         addCustomerCategory, updateCustomerCategory, deleteCustomerCategory,
         addUnit, updateUnit, deleteUnit,
         addWarehouse, updateWarehouse, deleteWarehouse, addStockMovement,
-        updateStockMovement, deleteStockMovement, addProductChangeLog, createPeriodClosing, hasPermission,
+        updateStockMovement, deleteStockMovement, createStockAdjustment, addProductChangeLog, createPeriodClosing, hasPermission,
         customers, suppliers, addCustomer, updateCustomer, deleteCustomer,
         addSupplier, updateSupplier, deleteSupplier,
         salesInvoices, salesReturns, purchaseInvoices, purchaseReturns,

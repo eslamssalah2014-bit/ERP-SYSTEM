@@ -173,8 +173,9 @@ async function run() {
   const custId = snap.tables.customers[0]?.id;
   const suppId = snap.tables.suppliers[0]?.id;
   const accounts = snap.tables.accounts || [];
+  const isLeaf = (acc) => acc && !accounts.some((c) => c.id !== acc.id && (c.parent_id === acc.id || (acc.code && String(c.code || "").startsWith(String(acc.code)))));
   const cashAcc = accounts.find((a) => a.code === "1101001") || accounts[0];
-  const expAcc = accounts.find((a) => a.code === "5202001") || accounts.find((a) => a.type === "expense") || accounts.find((a) => String(a.code).startsWith("5")) || accounts[1];
+  const expAcc = accounts.find((a) => a.code === "5202001") || accounts.find((a) => a.type === "expense" && isLeaf(a)) || accounts.find((a) => a.code === "5201") || accounts[1];
 
   const token = TenantSecretVault.signSessionToken({
     userId: SUPER_ADMIN_USER_ID,

@@ -69,3 +69,87 @@ export function calcLineAmounts(params: {
     total: fromMinorUnits(totalMinor),
   };
 }
+
+/**
+ * Finds `[TAG:<json>]` with nested braces/brackets (e.g. `[POSPAY:{"paymentSplits":[...]}]`
+ * or `[ALLOC:[...]]`), returning parsed JSON and exact [start, end) span.
+ */
+function findTaggedJsonSpan(
+  rawText: string | null | undefined,
+  tagName: string,
+  fromIndex = 0
+): { start: number; end: number; jsonStr: string } | null {
+  if (!rawText) return null;
+  const prefix = `[${tagName}:`;
+  const start = rawText.indexOf(prefix, fromIndex);
+  if (start < 0) return null;
+
+  let i = start + prefix.length;
+  while (i < rawText.length && /\s/.test(rawText[i])) i += 1;
+  const firstChar = rawText[i];
+  if (firstChar !== "{" && firstChar !== "[") return null;
+
+  const jsonStart = i;
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+
+  for (; i < rawText.length; i += 1) {
+    const ch = rawText[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      continue;
+    }
+    if (ch === "{" || ch === "[") depth += 1;
+    else if (ch === "}" || ch === "]") {
+      depth -= 1;
+      if (depth === 0) {
+        const jsonEnd = i + 1;
+        let closeIdx = jsonEnd;
+        while (closeIdx < rawText.length && /\s/.test(rawText[closeIdx])) closeIdx += 1;
+        if (rawText[closeIdx] === "]") {
+          return {
+            start,
+            end: closeIdx + 1,
+            jsonStr: rawText.slice(jsonStart, jsonEnd),
+          };
+        }
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
+export function extractTaggedJson<T = any>(
+  rawText: string | null | undefined,
+  tagName: string
+): T | null {
+  const span = findTaggedJsonSpan(rawText, tagName, 0);
+  if (!span) return null;
+  try {
+    return JSON.parse(span.jsonStr) as T;
+  } catch {
+    return null;
+  }
+}
+
+export function stripTaggedJson(
+  rawText: string | null | undefined,
+  tagName: string
+): string {
+  if (!rawText) return "";
+  let out = rawText;
+  while (true) {
+    const span = findTaggedJsonSpan(out, tagName, 0);
+    if (!span) break;
+    out = out.slice(0, span.start) + out.slice(span.end);
+  }
+  return out;
+}

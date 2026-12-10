@@ -268,7 +268,9 @@ export interface SalesInvoice {
   taxTotal: number;
   grandTotal: number;
   paidAmount: number;
+  returnedAmount?: number;
   dueAmount: number;
+  posShiftId?: string;
   qrCodePayload?: string;
   notes?: string;
   source?: 'web' | 'pos';
@@ -350,6 +352,7 @@ export interface PurchaseInvoice {
   taxTotal: number;
   grandTotal: number;
   paidAmount: number;
+  returnedAmount?: number;
   dueAmount: number;
   notes?: string;
   createdBy: string;
@@ -432,6 +435,7 @@ export interface TreasuryAccount {
 
 export interface InvoiceAllocation {
   invoiceId: string;
+  invoiceNumber?: string;
   amount: number;
 }
 
@@ -815,4 +819,32 @@ export interface AssetDepreciationReportRow {
   accumulatedDepreciation: number;
   closingAssetValue: number;
 }
+
+export interface StockAdjustmentItem {
+  id?: string;
+  productId: string;
+  productName: string;
+  sku?: string;
+  systemQuantity: number;
+  countedQuantity: number;
+  differenceQuantity: number;
+  unitCost: number;
+  totalCost: number;
+}
+
+export interface StockAdjustment {
+  id: string;
+  organizationId: string;
+  branchId?: string;
+  adjustmentNumber: string;
+  date: string;
+  warehouseId: string;
+  reason: string;
+  status: 'posted' | 'draft' | 'cancelled';
+  notes?: string;
+  items: StockAdjustmentItem[];
+  createdBy?: string;
+  createdAt?: string;
+}
+
 

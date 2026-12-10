@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useERP } from "@/context/erp-context";
 import { cn, formatDate, formatNumber, getCurrencyLabel } from "@/lib/utils";
@@ -85,6 +86,12 @@ export default function InventoryPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [menuPosition, setMenuPosition] = useState<{
+    top: number;
+    left: number;
+    openUp: boolean;
+    product: EnrichedProduct;
+  } | null>(null);
   const menuContainerRef = useRef<HTMLDivElement>(null);
 
   // Sync view & query from URL on mount
@@ -110,14 +117,24 @@ export default function InventoryPage() {
   };
 
   useEffect(() => {
-    if (!openMenuId) return;
+    if (!openMenuId) {
+      setMenuPosition(null);
+      return;
+    }
     const onDocClick = (e: MouseEvent) => {
       if (menuContainerRef.current && !menuContainerRef.current.contains(e.target as Node)) {
         setOpenMenuId(null);
       }
     };
+    const onKeyOrScroll = () => setOpenMenuId(null);
     document.addEventListener("mousedown", onDocClick);
-    return () => document.removeEventListener("mousedown", onDocClick);
+    window.addEventListener("scroll", onKeyOrScroll, true);
+    window.addEventListener("resize", onKeyOrScroll);
+    return () => {
+      document.removeEventListener("mousedown", onDocClick);
+      window.removeEventListener("scroll", onKeyOrScroll, true);
+      window.removeEventListener("resize", onKeyOrScroll);
+    };
   }, [openMenuId]);
 
   // Drawers & Confirm state
@@ -293,6 +310,11 @@ export default function InventoryPage() {
     reader.readAsDataURL(file);
   };
 
+  const editingProductHasMovements = useMemo(
+    () => Boolean(editingProduct && stockMovements.some((m) => m.productId === editingProduct.id)),
+    [editingProduct, stockMovements]
+  );
+
   const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
@@ -315,7 +337,7 @@ export default function InventoryPage() {
           taxRate,
           minStockLevel,
           imageUrl: imageUrl || undefined,
-          warehouseStock: warehouseStockForm,
+          ...(editingProductHasMovements ? {} : { warehouseStock: warehouseStockForm }),
         });
       } else {
         await addProduct({
@@ -512,49 +534,28 @@ export default function InventoryPage() {
                 aria-label={isAr ? "المزيد" : "More actions"}
                 onClick={(e) => {
                   e.stopPropagation();
-                  setOpenMenuId(isOpen ? null : p.id);
+                  if (isOpen) {
+                    setOpenMenuId(null);
+                    setMenuPosition(null);
+                    return;
+                  }
+                  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                  const menuWidth = 176;
+                  const menuHeight = canManageInventory ? 124 : 44;
+                  const openUp = rect.bottom + menuHeight + 12 > window.innerHeight;
+                  const rawLeft = isAr ? rect.left : rect.right - menuWidth;
+                  const left = Math.max(8, Math.min(window.innerWidth - menuWidth - 8, rawLeft));
+                  setMenuPosition({
+                    top: openUp ? rect.top - 4 : rect.bottom + 4,
+                    left,
+                    openUp,
+                    product: p,
+                  });
+                  setOpenMenuId(p.id);
                 }}
               >
                 <DotsThree size={18} weight="bold" />
               </Button>
-
-              {isOpen && (
-                <div
-                  ref={menuContainerRef}
-                  className="absolute end-0 top-full mt-1 w-44 bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-md)] shadow-[var(--shadow-pop)] py-1 z-40 text-start"
-                >
-                  <Link
-                    href={`/inventory/kardex?productId=${p.id}`}
-                    className="w-full px-3 py-1.5 flex items-center gap-2 text-[12.5px] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] transition-colors"
-                  >
-                    <FileXls size={15} weight="regular" className="text-[var(--text-secondary)]" />
-                    <span>{isAr ? "كارت الصنف (Kardex)" : "Stock Kardex"}</span>
-                  </Link>
-                  {canManageInventory && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => openEditDrawer(p)}
-                        className="w-full px-3 py-1.5 flex items-center gap-2 text-[12.5px] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] cursor-pointer transition-colors"
-                      >
-                        <PencilSimple size={15} weight="regular" className="text-[var(--text-secondary)]" />
-                        <span>{isAr ? "تعديل الصنف" : "Edit Product"}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setOpenMenuId(null);
-                          setDeleteTarget(p);
-                        }}
-                        className="w-full px-3 py-1.5 flex items-center gap-2 text-[12.5px] text-[var(--negative)] hover:bg-[var(--negative-subtle)] cursor-pointer border-t border-[var(--border)] transition-colors"
-                      >
-                        <Trash size={15} weight="regular" />
-                        <span>{isAr ? "حذف" : "Delete"}</span>
-                      </button>
-                    </>
-                  )}
-                </div>
-              )}
             </div>
           );
         },
@@ -1186,9 +1187,26 @@ export default function InventoryPage() {
           {/* Warehouse Stock Allocation */}
           {warehouses.length > 0 && (
             <div className="pt-4 border-t border-[var(--border)] space-y-2.5">
-              <div className="text-[12.5px] font-semibold text-[var(--text-primary)]">
-                {isAr ? "أرصدة المستودعات" : "Warehouse Quantities"}
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[12.5px] font-semibold text-[var(--text-primary)]">
+                  {isAr ? "أرصدة المستودعات" : "Warehouse Quantities"}
+                </div>
+                {editingProductHasMovements && (
+                  <Link
+                    href="/inventory/adjustments"
+                    className="text-[12px] font-semibold text-[var(--brand)] hover:underline"
+                  >
+                    {isAr ? "تسوية المخزون ←" : "Stock Adjustment →"}
+                  </Link>
+                )}
               </div>
+              {editingProductHasMovements && (
+                <div className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-subtle)] px-3 py-2 text-[12px] text-[var(--text-secondary)]">
+                  {isAr
+                    ? "هذا الصنف لديه حركات مخزنية مسجلة؛ لا يمكن تعديل الكمية مباشرة من هنا. لتصحيح الرصيد استخدم شاشة تسوية المخزون."
+                    : "This product already has stock movements. Quantity is read-only here; use Stock Adjustments to change inventory."}
+                </div>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {warehouses.map((w) => (
                   <div key={w.id}>
@@ -1196,8 +1214,11 @@ export default function InventoryPage() {
                     <Input
                       type="number"
                       numeric
+                      readOnly={editingProductHasMovements}
+                      disabled={editingProductHasMovements}
                       value={warehouseStockForm[w.id] ?? 0}
                       onChange={(e) => {
+                        if (editingProductHasMovements) return;
                         setWarehouseStockForm((prev) => ({
                           ...prev,
                           [w.id]: parseFloat(e.target.value) || 0,
@@ -1236,6 +1257,57 @@ export default function InventoryPage() {
         confirmLabel={isAr ? "حذف نهائي" : "Delete"}
         cancelLabel={isAr ? "إلغاء" : "Cancel"}
       />
+
+      {typeof document !== "undefined" &&
+        openMenuId &&
+        menuPosition &&
+        createPortal(
+          <div
+            ref={menuContainerRef}
+            style={{
+              position: "fixed",
+              top: menuPosition.top,
+              left: menuPosition.left,
+              transform: menuPosition.openUp ? "translateY(-100%)" : undefined,
+            }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-44 bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-[var(--radius-md)] shadow-[var(--shadow-pop)] py-1 z-[70] text-start"
+          >
+            <Link
+              href={`/inventory/kardex?productId=${menuPosition.product.id}`}
+              onClick={() => setOpenMenuId(null)}
+              className="w-full px-3 py-1.5 flex items-center gap-2 text-[12.5px] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] transition-colors"
+            >
+              <FileXls size={15} weight="regular" className="text-[var(--text-secondary)]" />
+              <span>{isAr ? "كارت الصنف (Kardex)" : "Stock Kardex"}</span>
+            </Link>
+            {canManageInventory && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => openEditDrawer(menuPosition.product)}
+                  className="w-full px-3 py-1.5 flex items-center gap-2 text-[12.5px] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] cursor-pointer transition-colors"
+                >
+                  <PencilSimple size={15} weight="regular" className="text-[var(--text-secondary)]" />
+                  <span>{isAr ? "تعديل الصنف" : "Edit Product"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = menuPosition.product;
+                    setOpenMenuId(null);
+                    setDeleteTarget(target);
+                  }}
+                  className="w-full px-3 py-1.5 flex items-center gap-2 text-[12.5px] text-[var(--negative)] hover:bg-[var(--negative-subtle)] cursor-pointer border-t border-[var(--border)] transition-colors"
+                >
+                  <Trash size={15} weight="regular" />
+                  <span>{isAr ? "حذف" : "Delete"}</span>
+                </button>
+              </>
+            )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

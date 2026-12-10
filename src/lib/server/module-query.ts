@@ -1,4 +1,6 @@
+import { stripTaggedJson } from "@/lib/money";
 import { fetchAllBalancesFromLedger } from "@/lib/server/ledger-balances";
+import { fetchVoucherAllocationsMap, stripAllocTagFromNotes } from "@/lib/server/posting-validators";
 
 export interface ModuleQueryParams {
   page?: number;
@@ -80,12 +82,13 @@ function parsePosPayMeta(notes?: string) {
 
 function cleanInvoiceNotes(notes?: string) {
   if (!notes) return "";
-  return String(notes)
+  return stripTaggedJson(String(notes), "POSPAY")
     .replace(/\[TYPE:[^\]]+\]/g, "")
     .replace(/\[DISC:[^\]]+\]/g, "")
     .replace(/\[POS_PM:[^\]]+\]/g, "")
     .replace(/\[POS_TR:[^\]]+\]/g, "")
     .replace(/\[POS_SPLITS:[^\]]+\]/g, "")
+    .replace(/\[SHIFT:[^\]]+\]/g, "")
     .trim();
 }
 
@@ -383,7 +386,7 @@ export async function queryERPModule(
           taxNumber: s.tax_number || "",
           bankName: s.bank_name || "",
           bankIban: s.bank_iban || "",
-          openingBalance: Number(s.opening_balance ?? s.current_balance) || 0,
+          openingBalance: Number(s.opening_balance) || 0,
           currentBalance: ledger.supplierBalances[s.id] ?? (Number(s.current_balance) || 0),
           status: s.status || "active",
         })),
@@ -401,6 +404,7 @@ export async function queryERPModule(
       const { data: rows, count, error } = await query.range(from, to);
       if (error) throw error;
       const list = rows || [];
+      const allocsMap = await fetchVoucherAllocationsMap(supabase, "cash_receipt", list);
       const total = typeof count === "number" ? count : list.length;
       return {
         module: moduleName,
@@ -410,7 +414,7 @@ export async function queryERPModule(
           amount: Number(r.amount) || 0, currency: r.currency || "EGP",
           receivedFrom: r.received_from, customerId: r.customer_id || undefined,
           creditAccountId: r.credit_account_id, costCenterId: r.cost_center_id || undefined,
-          notes: r.notes || "", invoiceAllocations: parseAllocations(r.notes),
+          notes: stripAllocTagFromNotes(r.notes) || "", invoiceAllocations: allocsMap[r.id] || parseAllocations(r.notes) || [],
           createdBy: r.created_by || "", createdAt: r.created_at,
         })),
         pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
@@ -427,6 +431,7 @@ export async function queryERPModule(
       const { data: rows, count, error } = await query.range(from, to);
       if (error) throw error;
       const list = rows || [];
+      const allocsMap = await fetchVoucherAllocationsMap(supabase, "cash_payment", list);
       const total = typeof count === "number" ? count : list.length;
       return {
         module: moduleName,
@@ -436,7 +441,7 @@ export async function queryERPModule(
           amount: Number(p.amount) || 0, currency: p.currency || "EGP",
           paidTo: p.paid_to, supplierId: p.supplier_id || undefined,
           debitAccountId: p.debit_account_id, costCenterId: p.cost_center_id || undefined,
-          notes: p.notes || "", invoiceAllocations: parseAllocations(p.notes),
+          notes: stripAllocTagFromNotes(p.notes) || "", invoiceAllocations: allocsMap[p.id] || parseAllocations(p.notes) || [],
           createdBy: p.created_by || "", createdAt: p.created_at,
         })),
         pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
@@ -602,7 +607,8 @@ function mapSalesRow(inv: any, items: any[]) {
     subtotal: Number(inv.subtotal) || 0, discountType: inv.discount_type || "percentage",
     discountValue: Number(inv.discount_value) || 0, discountTotal: Number(inv.discount_total) || 0,
     taxTotal: Number(inv.tax_total) || 0, grandTotal: Number(inv.grand_total) || 0,
-    paidAmount: Number(inv.paid_amount) || 0, dueAmount: Number(inv.due_amount) || 0,
+    paidAmount: Number(inv.paid_amount) || 0, returnedAmount: Number(inv.returned_amount) || 0,
+    dueAmount: Number(inv.due_amount) || 0, posShiftId: inv.pos_shift_id || undefined,
     notes: cleanInvoiceNotes(rawNotes), createdBy: inv.created_by || "", createdAt: inv.created_at,
   };
 }
@@ -620,7 +626,8 @@ function mapPurchaseRow(inv: any, items: any[]) {
     items, subtotal: Number(inv.subtotal) || 0, discountType: inv.discount_type || "percentage",
     discountValue: Number(inv.discount_value) || 0, discountTotal: Number(inv.discount_total) || 0,
     taxTotal: Number(inv.tax_total) || 0, grandTotal: Number(inv.grand_total) || 0,
-    paidAmount: Number(inv.paid_amount) || 0, dueAmount: Number(inv.due_amount) || 0,
+    paidAmount: Number(inv.paid_amount) || 0, returnedAmount: Number(inv.returned_amount) || 0,
+    dueAmount: Number(inv.due_amount) || 0,
     notes: cleanInvoiceNotes(rawNotes), createdBy: inv.created_by || "", createdAt: inv.created_at,
   };
 }

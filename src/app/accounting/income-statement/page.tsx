@@ -18,7 +18,7 @@ import {
 } from "@phosphor-icons/react";
 
 export default function IncomeStatementPage() {
-  const { accounts, journalEntries, products, purchaseInvoices, stockMovements, organization, locale, isLoadingData } = useERP();
+  const { accounts, journalEntries, products, purchaseInvoices, purchaseReturns, stockMovements, organization, locale, isLoadingData } = useERP();
   const isAr = locale === "ar";
 
   if (isLoadingData) {
@@ -27,9 +27,9 @@ export default function IncomeStatementPage() {
 
   const {
     revenues, cogs, expenses, totalRevenue, totalCOGS, grossProfit,
-    totalExpenses, netIncome, openingInventoryValue, purchasesValue,
-    closingInventoryValue, glInventoryBalance, inventoryGlDifference, periodicCOGS
-  } = computeIncomeStatement(accounts, journalEntries, products, purchaseInvoices, stockMovements);
+    totalExpenses, netIncome, openingInventoryValue, grossPurchasesValue, purchaseReturnsValue, purchasesValue,
+    inventoryAdjustmentNet, closingInventoryValue, glInventoryBalance, inventoryGlDifference, periodicCOGS
+  } = computeIncomeStatement(accounts, journalEntries, products, purchaseInvoices, stockMovements, { purchaseReturns });
 
   const handleExportExcel = () => {
     exportTableToExcel("income-statement-table", {
@@ -133,7 +133,7 @@ export default function IncomeStatementPage() {
           <span>{isAr ? "تحليل تكلفة البضاعة المباعة الدوري (Periodic Inventory COGS Model)" : "Periodic Inventory Valuation Breakdown"}</span>
         </h3>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
           <div className="bg-[var(--bg-subtle)] p-3.5 rounded-[var(--radius-md)] border border-[var(--border)]">
             <span className="text-[var(--text-secondary)] block text-[11px] font-medium">
               {isAr ? "مخزون أول المدة (من القيد الافتتاحي):" : "Opening Stock (from Opening Entry):"}
@@ -147,9 +147,26 @@ export default function IncomeStatementPage() {
           </div>
 
           <div className="bg-[var(--bg-subtle)] p-3.5 rounded-[var(--radius-md)] border border-[var(--border)]">
-            <span className="text-[var(--text-secondary)] block text-[11px] font-medium">{isAr ? "(+) صافي المشتريات:" : "(+) Purchases:"}</span>
+            <span className="text-[var(--text-secondary)] block text-[11px] font-medium">{isAr ? "(+) صافي المشتريات:" : "(+) Net Purchases:"}</span>
             <span className="text-sm font-black font-mono text-[var(--brand)] mt-1 block">
               +{formatCurrency(purchasesValue, organization.currency, locale)}
+            </span>
+            {purchaseReturnsValue > 0 && (
+              <span className="text-[10px] text-[var(--text-secondary)] block mt-0.5">
+                {isAr
+                  ? `(${formatCurrency(grossPurchasesValue, organization.currency, locale)} - مرتجع ${formatCurrency(purchaseReturnsValue, organization.currency, locale)})`
+                  : `(${formatCurrency(grossPurchasesValue, organization.currency, locale)} - returns ${formatCurrency(purchaseReturnsValue, organization.currency, locale)})`}
+              </span>
+            )}
+          </div>
+
+          <div className="bg-[var(--bg-subtle)] p-3.5 rounded-[var(--radius-md)] border border-[var(--border)]">
+            <span className="text-[var(--text-secondary)] block text-[11px] font-medium">{isAr ? "(±) تسويات المخزون:" : "(±) Stock Adjustments:"}</span>
+            <span className={`text-sm font-black font-mono mt-1 block ${inventoryAdjustmentNet >= 0 ? "text-[var(--positive)]" : "text-[var(--negative)]"}`}>
+              {inventoryAdjustmentNet >= 0 ? "+" : ""}{formatCurrency(inventoryAdjustmentNet, organization.currency, locale)}
+            </span>
+            <span className="text-[10px] text-[var(--text-secondary)] block mt-0.5">
+              {isAr ? "فروق وأرباح/عجز الجرد" : "Inventory gains / shrinkage"}
             </span>
           </div>
 
@@ -171,6 +188,9 @@ export default function IncomeStatementPage() {
             <span className="text-[var(--positive)] block text-[11px] font-bold">{isAr ? "(=) تكلفة المبيعات المحتسبة:" : "(=) Resulting Periodic COGS:"}</span>
             <span className="text-sm font-black font-mono text-[var(--positive)] mt-1 block">
               {formatCurrency(periodicCOGS, organization.currency, locale)}
+            </span>
+            <span className="text-[10px] text-[var(--text-secondary)] block mt-0.5">
+              {isAr ? `حساب 5101001: ${formatCurrency(totalCOGS, organization.currency, locale)}` : `GL COGS: ${formatCurrency(totalCOGS, organization.currency, locale)}`}
             </span>
           </div>
         </div>

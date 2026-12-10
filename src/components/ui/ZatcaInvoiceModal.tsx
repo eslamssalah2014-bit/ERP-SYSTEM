@@ -26,6 +26,7 @@ interface ZatcaInvoiceModalProps {
 export default function ZatcaInvoiceModal({ invoice, isOpen, onClose }: ZatcaInvoiceModalProps) {
   const {
     organization,
+    branches,
     products,
     customers,
     locale,
@@ -33,6 +34,11 @@ export default function ZatcaInvoiceModal({ invoice, isOpen, onClose }: ZatcaInv
     printArabicIndicDigits,
     setPrintArabicIndicDigits,
   } = useERP();
+  const companyPhone = (
+    branches.find((b) => b.isHeadquarters)?.phone ||
+    branches.find((b) => b.phone)?.phone ||
+    ""
+  ).trim();
 
   const [qrUrl, setQrUrl] = useState<string>("");
   const [showEmailPanel, setShowEmailPanel] = useState(false);
@@ -151,9 +157,6 @@ export default function ZatcaInvoiceModal({ invoice, isOpen, onClose }: ZatcaInv
               />
               <span>استخدام الأرقام العربية الهندية (٠-٩) في المستند المطبوع فقط</span>
             </label>
-            <BdiCode className="text-[var(--text-secondary)]">
-              {printArabicIndicDigits ? "٠١٢٣٤٥٦٧٨٩" : "0123456789"}
-            </BdiCode>
           </div>
         )}
 
@@ -170,6 +173,12 @@ export default function ZatcaInvoiceModal({ invoice, isOpen, onClose }: ZatcaInv
                   {fmtCode(organization.taxNumber || "—")}
                 </BdiCode>
               </div>
+              {companyPhone && (
+                <div className="text-[12px] text-[var(--text-secondary)]">
+                  {isAr ? "الهاتف: " : "Phone: "}
+                  <BdiCode>{fmtCode(companyPhone)}</BdiCode>
+                </div>
+              )}
               <div className="text-[12px] text-[var(--text-secondary)]">{organization.address}</div>
             </div>
             {qrUrl && (

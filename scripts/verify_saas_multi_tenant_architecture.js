@@ -107,11 +107,19 @@ async function runVerificationSuite() {
   console.log("--- [TEST F] Encrypted Secret Vault & Registry Security ---");
   const initialState = CentralControlPlane.getState();
   const rawRegistryJson = JSON.stringify(initialState.databaseRegistry);
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
-  assertCondition(
-    !rawRegistryJson.includes(serviceKey),
-    "tenant_database_registry contains ZERO plaintext service_role keys"
-  );
+  const serviceKey = (
+    process.env.CENTRAL_SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    ""
+  ).trim();
+  if (!serviceKey) {
+    console.log("  SKIPPED (key not set): tenant_database_registry contains ZERO plaintext service_role keys");
+  } else {
+    assertCondition(
+      !rawRegistryJson.includes(serviceKey),
+      "tenant_database_registry contains ZERO plaintext service_role keys"
+    );
+  }
   // Provision Company A for isolated dual-tenant security & isolation checks (clean slate has 0 pre-seeded companies)
   const provARes = await TenantProvisioningService.provisionNewCompany({
     companyName: "شركة ألف للتجارة",

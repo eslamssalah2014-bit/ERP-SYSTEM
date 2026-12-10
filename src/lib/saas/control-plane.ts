@@ -166,6 +166,13 @@ function buildDefaultMigrationRegistry(): MigrationRegistryItem[] {
       sqlFilename: '00011_business_rules_and_sequences.sql',
       isDestructive: false,
     },
+    {
+      versionNumber: '00012',
+      migrationName: 'Audit Fixes, Voucher Allocations & Stock Adjustments',
+      description: 'Adds voucher_allocations table, party opening balances, POS shift invoice link, invoice returned_amount, and stock_adjustments tables.',
+      sqlFilename: '00012_audit_fixes_and_allocations.sql',
+      isDestructive: false,
+    },
   ];
 
   return definitions.map((def, idx) => {
@@ -298,7 +305,7 @@ function createInitialControlPlaneState(): CentralControlPlaneState {
         versionNumber: '2.5.0',
         releaseTitle: 'Sanad ERP – Enterprise Multi-Tenant SaaS Architecture',
         releaseNotes: 'Central Authentication, Schema-per-Tenant Engine, Encrypted Secret Vault, Super Admin Portal, and Automated Migrations.',
-        requiredSchemaVersion: '00011',
+        requiredSchemaVersion: '00012',
         minCompatibleSchemaVersion: '00011',
         releaseStatus: 'current',
         releasedAt: now,

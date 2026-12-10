@@ -152,7 +152,6 @@ export default function SuppliersPage() {
       });
 
       setIsAddModalOpen(false);
-      showToast(isAr ? `تمت إضافة المورد (${trimmedNameAr}) بنجاح` : "Supplier added successfully", "success");
     } catch (err: any) {
       console.error("Failed to add supplier:", err);
       const errMsg = err?.message || (isAr ? "فشل حفظ المورد" : "Failed to add supplier");
@@ -204,7 +203,6 @@ export default function SuppliersPage() {
         nameEn: editNameEn.trim() || trimmedNameAr,
         code: editCode.trim(),
         openingBalance: Number(editOpeningBalance) || 0,
-        currentBalance: Number(editOpeningBalance) || 0,
         mobile: editMobile.trim(),
         email: editEmail.trim(),
         address: editAddress.trim(),
@@ -214,7 +212,6 @@ export default function SuppliersPage() {
       });
 
       setEditSupplier(null);
-      showToast(isAr ? "تم تحديث بيانات المورد بنجاح" : "Supplier updated", "success");
     } catch (err: any) {
       console.error("Failed to update supplier:", err);
       const errMsg = err?.message || (isAr ? "فشل تعديل بيانات المورد" : "Failed to update supplier");
@@ -231,7 +228,6 @@ export default function SuppliersPage() {
     try {
       await deleteSupplier(deleteTargetId);
       setDeleteTargetId(null);
-      showToast(isAr ? "تم حذف المورد بنجاح" : "Supplier deleted", "success");
     } catch (err: any) {
       console.error("Failed to delete supplier:", err);
       showToast(err?.message || (isAr ? "فشل حذف المورد" : "Failed to delete supplier"), "error");

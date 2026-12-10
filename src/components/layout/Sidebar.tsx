@@ -205,6 +205,7 @@ export default function Sidebar() {
             children: [
               { titleAr: "المنتجات والأصناف", titleEn: "Products & Stock", href: "/inventory" },
               { titleAr: "دليل المستودعات", titleEn: "Warehouses List", href: "/inventory/warehouses" },
+              { titleAr: "تسوية المخزون", titleEn: "Stock Adjustments", href: "/inventory/adjustments" },
               { titleAr: "كارت الصنف", titleEn: "Stock Kardex", href: "/inventory/kardex" },
             ],
           },

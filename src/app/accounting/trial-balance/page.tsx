@@ -153,15 +153,21 @@ export default function TrialBalancePage() {
         <div className="flex flex-wrap items-center gap-4 font-mono text-xs">
           <div>
             <span className="text-[var(--text-secondary)] ml-1 font-sans">{isAr ? "افتتاحي:" : "Opening:"}</span>
-            <span className="text-[var(--text-primary)] font-bold">{formatCurrency(tbData.totalOpeningDebit, organization.currency, locale)}</span>
+            <span className="text-[var(--text-primary)] font-bold">
+              {formatCurrency(tbData.totalOpeningDebit, organization.currency, locale)} = {formatCurrency(tbData.totalOpeningCredit, organization.currency, locale)}
+            </span>
           </div>
           <div>
             <span className="text-[var(--text-secondary)] ml-1 font-sans">{isAr ? "حركات:" : "Movements:"}</span>
-            <span className="text-[var(--brand)] font-bold">{formatCurrency(tbData.totalPeriodDebit, organization.currency, locale)}</span>
+            <span className="text-[var(--brand)] font-bold">
+              {formatCurrency(tbData.totalPeriodDebit, organization.currency, locale)} = {formatCurrency(tbData.totalPeriodCredit, organization.currency, locale)}
+            </span>
           </div>
           <div>
-            <span className="text-[var(--text-secondary)] ml-1 font-sans">{isAr ? "ختامي:" : "Closing:"}</span>
-            <span className="text-[var(--positive)] font-bold">{formatCurrency(tbData.totalEndingDebit, organization.currency, locale)}</span>
+            <span className="text-[var(--text-secondary)] ml-1 font-sans">{isAr ? "ختامي (مدين = دائن):" : "Closing (Dr = Cr):"}</span>
+            <span className="text-[var(--positive)] font-bold">
+              {formatCurrency(tbData.totalEndingDebit, organization.currency, locale)} = {formatCurrency(tbData.totalEndingCredit, organization.currency, locale)}
+            </span>
           </div>
         </div>
       </div>
