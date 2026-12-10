@@ -136,7 +136,7 @@ function collectAllocSumsByInvoice(voucherRows, dbAllocs, kind) {
   }
 
   for (const v of voucherRows || []) {
-    if (v.status === "cancelled" || seenVoucherIds.has(v.id)) continue;
+    if (seenVoucherIds.has(v.id)) continue;
     const legacy = extractLegacyAllocTagFromNotes(v.notes);
     for (const al of legacy || []) {
       if (!al?.invoiceId) continue;
@@ -205,8 +205,8 @@ async function main() {
       const [salesRes, purchRes, rcpRes, payRes, allocRes, jeRes, jlRes] = await Promise.all([
         client.from("sales_invoices").select("id,invoice_number,date,grand_total,paid_amount,initial_paid_amount,status,notes"),
         client.from("purchase_invoices").select("id,invoice_number,date,grand_total,paid_amount,initial_paid_amount,status,notes"),
-        client.from("cash_receipts").select("id,notes,status"),
-        client.from("cash_payments").select("id,notes,status"),
+        client.from("cash_receipts").select("id,notes"),
+        client.from("cash_payments").select("id,notes"),
         client.from("voucher_allocations").select("*"),
         client.from("journal_entries").select("id,reference_type,reference_id,status").eq("reference_type", "sales_invoice"),
         client.from("journal_lines").select("journal_entry_id,account_code,debit"),
