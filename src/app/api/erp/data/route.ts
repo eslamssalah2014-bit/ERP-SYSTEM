@@ -485,7 +485,10 @@ function resolveSalesPaymentSplits(params: {
   }
 
   const paid = Math.min(grandTotal, Math.max(0, Number(paidAmount) || 0));
-  const effPaid = status === "paid" && paid <= 0 ? grandTotal : paid;
+  const explicitFullCashOrCard =
+    (paymentMethod === "cash" || paymentMethod === "card") &&
+    (Number(dueAmount) || 0) <= 0.005;
+  const effPaid = (status === "paid" || explicitFullCashOrCard) && paid <= 0 ? grandTotal : paid;
   const effDue = Math.max(0, grandTotal - effPaid);
 
   if (paymentMethod === "cash" || ((status === "paid" || status === "partially_paid") && effPaid > 0 && paymentMethod !== "card" && paymentMethod !== "credit")) {
@@ -4661,6 +4664,33 @@ export async function POST(request: Request) {
                 finalInvoiceNumber = await getNextSequentialNumber(numPrefix, "sales_invoices", "invoice_number", validOrgId, effDate);
               }
 
+              const initialPaidAtCreation =
+                invType === "quotation"
+                  ? 0
+                  : Math.min(
+                      roundMoney(grandTotal),
+                      sumMoney(
+                        resolvedPay.paymentSplits
+                          .filter((sp) => sp.method === "cash" || sp.method === "card")
+                          .map((sp) => roundMoney(sp.amount))
+                      )
+                    );
+              const resolvedNewPaid = existingSalesRow ? roundMoney(paidAmount) : initialPaidAtCreation;
+              const resolvedNewDue = existingSalesRow
+                ? roundMoney(dueAmount)
+                : Math.max(0, subMoney(roundMoney(grandTotal), resolvedNewPaid));
+              const resolvedNewStatus = existingSalesRow
+                ? status || "unpaid"
+                : invType === "quotation"
+                ? status || "draft"
+                : resolvedNewDue <= 0.01 && roundMoney(grandTotal) > 0
+                ? "paid"
+                : resolvedNewPaid > 0.01
+                ? "partially_paid"
+                : status === "draft"
+                ? "draft"
+                : "unpaid";
+
               const insertRow: any = sanitizeRowForTable("sales_invoices", {
                 id: validId || undefined,
                 organization_id: validOrgId,
@@ -4675,15 +4705,15 @@ export async function POST(request: Request) {
                 sales_rep_name: salesRepName || null,
                 warehouse_id: validWhId,
                 pos_shift_id: isPosSale && invType !== "quotation" ? linkedPosShiftId : null,
-                status: status || "unpaid",
+                status: resolvedNewStatus,
                 subtotal: roundMoney(subtotal),
                 discount_total: roundMoney(discountTotal),
                 tax_total: roundMoney(taxTotal),
                 grand_total: roundMoney(grandTotal),
-                paid_amount: roundMoney(paidAmount),
+                paid_amount: resolvedNewPaid,
                 returned_amount: roundMoney(existingSalesRow?.returned_amount || 0),
-                initial_paid_amount: existingSalesRow ? extractInitialPaidOnInvoice(existingSalesRow, "sales") : roundMoney(paidAmount),
-                due_amount: roundMoney(dueAmount),
+                initial_paid_amount: existingSalesRow ? extractInitialPaidOnInvoice(existingSalesRow, "sales") : initialPaidAtCreation,
+                due_amount: resolvedNewDue,
                 notes: taggedNotes || null,
                 created_by: createdBy || null,
               });
@@ -5337,6 +5367,34 @@ export async function POST(request: Request) {
                 finalInvoiceNumber = await getNextSequentialNumber(pfx, "purchase_invoices", "invoice_number", validOrgId, purDate);
               }
 
+              const initialPaidOnPurchase =
+                pType === "purchase_order"
+                  ? 0
+                  : Math.min(
+                      roundMoney(grandTotal),
+                      Math.max(
+                        0,
+                        status === "paid" && roundMoney(paidAmount) <= 0
+                          ? roundMoney(grandTotal)
+                          : roundMoney(paidAmount)
+                      )
+                    );
+              const resolvedPurchPaid = existingPurchaseRow ? roundMoney(paidAmount) : initialPaidOnPurchase;
+              const resolvedPurchDue = existingPurchaseRow
+                ? roundMoney(dueAmount)
+                : Math.max(0, subMoney(roundMoney(grandTotal), resolvedPurchPaid));
+              const resolvedPurchStatus = existingPurchaseRow
+                ? status || "unpaid"
+                : pType === "purchase_order"
+                ? status || "draft"
+                : resolvedPurchDue <= 0.01 && roundMoney(grandTotal) > 0
+                ? "paid"
+                : resolvedPurchPaid > 0.01
+                ? "partially_paid"
+                : status === "draft"
+                ? "draft"
+                : "unpaid";
+
               const insertRow: any = sanitizeRowForTable("purchase_invoices", {
                 id: validId || undefined,
                 organization_id: validOrgId,
@@ -5349,15 +5407,15 @@ export async function POST(request: Request) {
                 supplier_name: supplierName || "مورد",
                 supplier_tax_number: supplierTaxNumber || null,
                 warehouse_id: validWhId,
-                status: status || "unpaid",
+                status: resolvedPurchStatus,
                 subtotal: roundMoney(subtotal),
                 discount_total: roundMoney(discountTotal),
                 tax_total: roundMoney(taxTotal),
                 grand_total: roundMoney(grandTotal),
-                paid_amount: roundMoney(paidAmount),
+                paid_amount: resolvedPurchPaid,
                 returned_amount: roundMoney(existingPurchaseRow?.returned_amount || 0),
-                initial_paid_amount: existingPurchaseRow ? extractInitialPaidOnInvoice(existingPurchaseRow, "purchase") : roundMoney(paidAmount),
-                due_amount: roundMoney(dueAmount),
+                initial_paid_amount: existingPurchaseRow ? extractInitialPaidOnInvoice(existingPurchaseRow, "purchase") : initialPaidOnPurchase,
+                due_amount: resolvedPurchDue,
                 notes: taggedNotes || null,
                 created_by: createdBy || null,
               });

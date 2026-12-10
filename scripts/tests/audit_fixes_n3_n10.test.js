@@ -74,6 +74,7 @@ const { CentralControlPlane } = require("../../src/lib/saas/control-plane.ts");
 const { TenantConnectionManager } = require("../../src/lib/saas/tenant-connection-manager.ts");
 const { IsolatedTenantDatabaseEngine } = require("../../src/lib/saas/isolated-tenant-db.ts");
 const { computeIncomeStatement, computeGeneralLedgerSummary } = require("../../src/lib/accounting-engine.ts");
+const { recomputeSingleInvoiceFromDB } = require("../../src/lib/server/posting-validators.ts");
 const signupRoute = require("../../src/app/api/saas/signup/route.ts");
 const erpRoute = require("../../src/app/api/erp/data/route.ts");
 
@@ -540,6 +541,148 @@ async function run() {
     assert(
       Math.abs(tb.totalEndingDebit - tb.totalEndingCredit) < 0.01,
       `N10: Trial balance closing debit === credit (${tb.totalEndingDebit} === ${tb.totalEndingCredit})`
+    );
+
+    // 9. initial_paid_amount persistence: POS cash sale & paid-at-creation sales invoice stay "paid"
+    //    after recompute, receipt on another invoice, and partial return on the same invoice
+    const reopenShiftRes = await erpRoute.POST(
+      makeReq("http://localhost:3000/api/erp/data", "POST", headers, {
+        action: "open_pos_shift",
+        payload: { warehouseId: whId, treasuryAccountId: safe.id, openingCash: 0 },
+      })
+    );
+    assert(reopenShiftRes.status === 200, "Second POS shift opened for initial_paid test");
+    const shift2Id = (await reopenShiftRes.json()).data.id;
+
+    const posPaidRes = await erpRoute.POST(
+      makeReq("http://localhost:3000/api/erp/data", "POST", headers, {
+        action: "create_sales_invoice",
+        payload: {
+          organizationId: orgId,
+          branchId,
+          isPos: true,
+          posShiftId: shift2Id,
+          customerId: "walk_in_cash",
+          warehouseId: whId,
+          treasuryAccountId: safe.id,
+          paymentMethod: "cash",
+          date: `${year}-03-17`,
+          items: [{ productId: prodId, productName: "عسل نحل 500 جم", warehouseId: whId, quantity: 2, unitPrice: 150, costPrice: 100, taxRate: 14, taxAmount: 42, total: 342 }],
+          subtotal: 300,
+          taxTotal: 42,
+          grandTotal: 342,
+        },
+      })
+    );
+    const posPaidJson = await posPaidRes.json();
+    assert(posPaidRes.status === 200 && posPaidJson.data.status === "paid", `POS cash sale persisted status=paid (got ${posPaidJson.data?.status})`);
+
+    const directPaidInvRes = await erpRoute.POST(
+      makeReq("http://localhost:3000/api/erp/data", "POST", headers, {
+        action: "create_sales_invoice",
+        payload: {
+          organizationId: orgId,
+          branchId,
+          customerId: custId,
+          warehouseId: whId,
+          status: "paid",
+          date: `${year}-03-17`,
+          items: [{ productId: prodId, productName: "عسل نحل 500 جم", warehouseId: whId, quantity: 2, unitPrice: 150, costPrice: 100, taxRate: 14, taxAmount: 42, total: 342 }],
+          subtotal: 300,
+          taxTotal: 42,
+          grandTotal: 342,
+          paidAmount: 342,
+          dueAmount: 0,
+        },
+      })
+    );
+    const directPaidInvJson = await directPaidInvRes.json();
+    assert(directPaidInvRes.status === 200 && directPaidInvJson.data.status === "paid", `Sales invoice paid at creation persisted status=paid (got ${directPaidInvJson.data?.status})`);
+
+    const snapInitCheck = IsolatedTenantDatabaseEngine.loadSnapshot(testCompanyId);
+    const posRowInit = snapInitCheck.tables.sales_invoices.find((i) => i.id === posPaidJson.data.id);
+    const dirRowInit = snapInitCheck.tables.sales_invoices.find((i) => i.id === directPaidInvJson.data.id);
+    assert(Number(posRowInit.initial_paid_amount) === 342, `POS cash sale saved initial_paid_amount=342 (got ${posRowInit.initial_paid_amount})`);
+    assert(Number(dirRowInit.initial_paid_amount) === 342, `Paid-at-creation invoice saved initial_paid_amount=342 (got ${dirRowInit.initial_paid_amount})`);
+
+    // 9a. Receipt allocated to another invoice (INV)
+    const otherRcpRes = await erpRoute.POST(
+      makeReq("http://localhost:3000/api/erp/data", "POST", headers, {
+        action: "create_cash_receipt",
+        payload: {
+          organizationId: orgId,
+          branchId,
+          customerId: custId,
+          treasuryAccountId: safe.id,
+          date: `${year}-03-17`,
+          amount: 50,
+          invoiceAllocations: [{ invoiceId: sinvId, amount: 50 }],
+          notes: "تحصيل فاتورة أخرى",
+        },
+      })
+    );
+    assert(otherRcpRes.status === 200, "Receipt on another invoice succeeded");
+
+    // 9b. Explicit recomputeSingleInvoiceFromDB on both paid-at-creation invoices
+    const tenantDb = TenantConnectionManager.getClientForCompany(testCompanyId);
+    const rPos = await recomputeSingleInvoiceFromDB(tenantDb, "sales", posPaidJson.data.id);
+    const rDir = await recomputeSingleInvoiceFromDB(tenantDb, "sales", directPaidInvJson.data.id);
+    assert(rPos?.status === "paid" && Number(rPos.paidAmount) === 342 && Number(rPos.dueAmount) === 0, `POS cash sale stayed paid after recompute & unrelated receipt (status=${rPos?.status}, paid=${rPos?.paidAmount})`);
+    assert(rDir?.status === "paid" && Number(rDir.paidAmount) === 342 && Number(rDir.dueAmount) === 0, `Paid-at-creation invoice stayed paid after recompute & unrelated receipt (status=${rDir?.status}, paid=${rDir?.paidAmount})`);
+
+    // 9c. Partial return on the same POS invoice and on the same paid-at-creation sales invoice
+    const posRetRes = await erpRoute.POST(
+      makeReq("http://localhost:3000/api/erp/data", "POST", headers, {
+        action: "create_sales_return",
+        payload: {
+          organizationId: orgId,
+          branchId,
+          originalInvoiceId: posPaidJson.data.id,
+          customerId: posPaidJson.data.customerId,
+          warehouseId: whId,
+          refundMethod: "treasury",
+          treasuryAccountId: safe.id,
+          date: `${year}-03-18`,
+          items: [{ productId: prodId, productName: "عسل نحل 500 جم", quantity: 1, unitPrice: 150, costPrice: 100, taxRate: 14, taxAmount: 21, total: 171 }],
+          subtotal: 150,
+          taxTotal: 21,
+          grandTotal: 171,
+        },
+      })
+    );
+    assert(posRetRes.status === 200, "Partial return on POS cash sale succeeded");
+
+    const dirRetRes = await erpRoute.POST(
+      makeReq("http://localhost:3000/api/erp/data", "POST", headers, {
+        action: "create_sales_return",
+        payload: {
+          organizationId: orgId,
+          branchId,
+          originalInvoiceId: directPaidInvJson.data.id,
+          customerId: custId,
+          warehouseId: whId,
+          refundMethod: "treasury",
+          treasuryAccountId: safe.id,
+          date: `${year}-03-18`,
+          items: [{ productId: prodId, productName: "عسل نحل 500 جم", quantity: 1, unitPrice: 150, costPrice: 100, taxRate: 14, taxAmount: 21, total: 171 }],
+          subtotal: 150,
+          taxTotal: 21,
+          grandTotal: 171,
+        },
+      })
+    );
+    assert(dirRetRes.status === 200, "Partial return on paid-at-creation invoice succeeded");
+
+    const snapAfterPaidReturns = IsolatedTenantDatabaseEngine.loadSnapshot(testCompanyId);
+    const posAfterRet = snapAfterPaidReturns.tables.sales_invoices.find((i) => i.id === posPaidJson.data.id);
+    const dirAfterRet = snapAfterPaidReturns.tables.sales_invoices.find((i) => i.id === directPaidInvJson.data.id);
+    assert(
+      posAfterRet.status === "paid" && Number(posAfterRet.returned_amount) === 171 && Number(posAfterRet.paid_amount) === 171 && Number(posAfterRet.due_amount) === 0,
+      `POS cash sale kept status=paid after same-invoice partial return (status=${posAfterRet.status}, paid=${posAfterRet.paid_amount}, ret=${posAfterRet.returned_amount}, due=${posAfterRet.due_amount})`
+    );
+    assert(
+      dirAfterRet.status === "paid" && Number(dirAfterRet.returned_amount) === 171 && Number(dirAfterRet.paid_amount) === 171 && Number(dirAfterRet.due_amount) === 0,
+      `Paid-at-creation invoice kept status=paid after same-invoice partial return (status=${dirAfterRet.status}, paid=${dirAfterRet.paid_amount}, ret=${dirAfterRet.returned_amount}, due=${dirAfterRet.due_amount})`
     );
 
     console.log("\nALL AUDIT FIXES (N3-N10 & UI-1) TESTS PASSED!");

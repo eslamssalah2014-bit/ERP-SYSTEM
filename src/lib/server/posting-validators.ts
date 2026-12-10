@@ -412,31 +412,11 @@ export async function fetchVoucherAllocationsMap(
 }
 
 /**
- * Computes initial_paid_amount on an invoice (cash/card paid directly on the invoice at creation,
- * excluding any separate voucher allocations).
+ * Reads the persisted `initial_paid_amount` column on an invoice (single source of truth
+ * for cash/card/direct payments made at invoice creation, excluding separate voucher allocations).
  */
-export function extractInitialPaidOnInvoice(inv: any, kind: "sales" | "purchase"): number {
-  if (inv?.initial_paid_amount !== undefined && inv?.initial_paid_amount !== null) {
-    return roundMoney(inv.initial_paid_amount);
-  }
-  if (kind === "sales" && inv?.notes) {
-    const parsed = extractTaggedJson<any>(inv.notes, "POSPAY");
-    const splits = Array.isArray(parsed?.paymentSplits) ? parsed.paymentSplits : [];
-    if (splits.length > 0) {
-      return sumMoney(
-        splits
-          .filter((sp: any) => sp.method === "cash" || sp.method === "card")
-          .map((sp: any) => roundMoney(sp.amount))
-      );
-    }
-    if (
-      parsed?.paymentMethod === "cash" ||
-      parsed?.paymentMethod === "card"
-    ) {
-      return roundMoney(inv.grand_total);
-    }
-  }
-  return 0;
+export function extractInitialPaidOnInvoice(inv: any, _kind?: "sales" | "purchase"): number {
+  return Math.max(0, roundMoney(inv?.initial_paid_amount || 0));
 }
 
 /**
