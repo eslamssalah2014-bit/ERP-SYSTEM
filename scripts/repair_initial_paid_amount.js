@@ -125,8 +125,9 @@ function collectAllocSumsByInvoice(voucherRows, dbAllocs, kind) {
   const seenVoucherIds = new Set();
 
   for (const a of dbAllocs || []) {
-    if (kind === "sales" && a.voucher_type !== "receipt") continue;
-    if (kind === "purchase" && a.voucher_type !== "payment") continue;
+    const vt = String(a.voucher_type || "");
+    if (kind === "sales" && vt !== "cash_receipt" && vt !== "receipt") continue;
+    if (kind === "purchase" && vt !== "cash_payment" && vt !== "payment") continue;
     if (!a.invoice_id) continue;
     const amt = roundMoney(a.amount || 0);
     if (amt > 0) {

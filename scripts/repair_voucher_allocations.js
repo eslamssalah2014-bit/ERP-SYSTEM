@@ -84,9 +84,10 @@ const {
 
 function isMissingTableErr(err) {
   const msg = String(err?.message || err || "");
+  if (msg.toLowerCase().includes("column ")) return false;
   return (
     msg.includes("schema cache") ||
-    msg.includes("does not exist") ||
+    msg.includes("relation ") && msg.includes("does not exist") ||
     err?.code === "PGRST205" ||
     err?.code === "42P01"
   );
@@ -161,14 +162,17 @@ async function main() {
         sretRes,
         pretRes,
       ] = await Promise.all([
-        safeFetch(client, "cash_receipts", "id,receipt_number,amount,notes,customer_id"),
-        safeFetch(client, "cash_payments", "id,payment_number,amount,notes,supplier_id"),
-        safeFetch(client, "voucher_allocations", "id,voucher_type,voucher_id,invoice_type,invoice_id,amount", true),
+        safeFetch(client, "cash_receipts", "id,organization_id,receipt_number,amount,notes,customer_id"),
+        safeFetch(client, "cash_payments", "id,organization_id,payment_number,amount,notes,supplier_id"),
+        safeFetch(client, "voucher_allocations", "id,organization_id,voucher_type,voucher_id,invoice_id,invoice_number,amount", true),
         safeFetch(client, "sales_invoices", "*"),
         safeFetch(client, "purchase_invoices", "*"),
         safeFetch(client, "sales_returns", "id,original_invoice_id,grand_total,status", true),
         safeFetch(client, "purchase_returns", "id,original_invoice_id,grand_total,status", true),
       ]);
+
+      const salesInvById = new Map((salesRes.data || []).map((inv) => [inv.id, inv]));
+      const purchInvById = new Map((purchRes.data || []).map((inv) => [inv.id, inv]));
 
       const existingAllocs = allocRes.data;
       const allocsByVoucher = new Map();
@@ -181,7 +185,7 @@ async function main() {
       const voucherChanges = [];
       const effectiveAllocations = [...existingAllocs];
 
-      const scanVouchers = (rows, voucherType, invoiceType, numberField) => {
+      const scanVouchers = (rows, voucherType, numberField, invMap) => {
         for (const v of rows) {
           const legacyAllocs = extractLegacyAllocTagFromNotes(v.notes);
           const cleanedNotes = stripAllocTagFromNotes(v.notes);
@@ -198,12 +202,15 @@ async function main() {
               if (reqAmt <= 0 || remainingBudget <= 0) continue;
               const capped = roundMoney(Math.min(reqAmt, remainingBudget));
               remainingBudget = subMoney(remainingBudget, capped);
+              const matchedInv = invMap.get(al.invoiceId);
+              const orgId = v.organization_id || matchedInv?.organization_id || company.id;
               normalizedToInsert.push({
                 id: crypto.randomUUID(),
+                organization_id: orgId,
                 voucher_type: voucherType,
                 voucher_id: v.id,
-                invoice_type: invoiceType,
                 invoice_id: al.invoiceId,
+                invoice_number: matchedInv?.invoice_number || al.invoiceNumber || null,
                 amount: capped,
                 cappedFrom: capped < reqAmt ? reqAmt : null,
               });
@@ -222,8 +229,8 @@ async function main() {
         }
       };
 
-      scanVouchers(rcpRes.data, "receipt", "sales", "receipt_number");
-      scanVouchers(payRes.data, "payment", "purchase", "payment_number");
+      scanVouchers(rcpRes.data, "cash_receipt", "receipt_number", salesInvById);
+      scanVouchers(payRes.data, "cash_payment", "payment_number", purchInvById);
 
       console.log(`  Legacy [ALLOC:...] vouchers found: ${voucherChanges.length}`);
       for (const vc of voucherChanges) {
@@ -243,7 +250,7 @@ async function main() {
             const { error: insErr } = await client.from("voucher_allocations").insert(payload);
             if (insErr) throw new Error(`voucher_allocations insert: ${insErr.message}`);
           }
-          const table = vc.voucherType === "receipt" ? "cash_receipts" : "cash_payments";
+          const table = vc.voucherType === "cash_receipt" ? "cash_receipts" : "cash_payments";
           const { error: upErr } = await client
             .from(table)
             .update({ notes: vc.cleanedNotes })
@@ -260,13 +267,13 @@ async function main() {
       const allocSumBySalesInv = new Map();
       const allocSumByPurchInv = new Map();
       for (const a of effectiveAllocations) {
-        if (a.invoice_type === "sales" && a.voucher_type === "receipt" && activeReceiptIds.has(a.voucher_id)) {
+        if ((a.voucher_type === "cash_receipt" || a.voucher_type === "receipt") && activeReceiptIds.has(a.voucher_id)) {
           allocSumBySalesInv.set(
             a.invoice_id,
             addMoney(allocSumBySalesInv.get(a.invoice_id) || 0, roundMoney(Number(a.amount || 0)))
           );
         }
-        if (a.invoice_type === "purchase" && a.voucher_type === "payment" && activePaymentIds.has(a.voucher_id)) {
+        if ((a.voucher_type === "cash_payment" || a.voucher_type === "payment") && activePaymentIds.has(a.voucher_id)) {
           allocSumByPurchInv.set(
             a.invoice_id,
             addMoney(allocSumByPurchInv.get(a.invoice_id) || 0, roundMoney(Number(a.amount || 0)))
