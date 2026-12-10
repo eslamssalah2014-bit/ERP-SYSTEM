@@ -28,7 +28,7 @@ export default function IncomeStatementPage() {
   const {
     revenues, cogs, expenses, totalRevenue, totalCOGS, grossProfit,
     totalExpenses, netIncome, openingInventoryValue, purchasesValue,
-    closingInventoryValue, periodicCOGS
+    closingInventoryValue, glInventoryBalance, inventoryGlDifference, periodicCOGS
   } = computeIncomeStatement(accounts, journalEntries, products, purchaseInvoices, stockMovements);
 
   const handleExportExcel = () => {
@@ -154,9 +154,16 @@ export default function IncomeStatementPage() {
           </div>
 
           <div className="bg-[var(--bg-subtle)] p-3.5 rounded-[var(--radius-md)] border border-[var(--border)]">
-            <span className="text-[var(--text-secondary)] block text-[11px] font-medium">{isAr ? "(-) مخزون آخر المدة:" : "(-) Closing Stock Value:"}</span>
+            <span className="text-[var(--text-secondary)] block text-[11px] font-medium">{isAr ? "(-) مخزون آخر المدة (الفعلي):" : "(-) Actual Closing Stock:"}</span>
             <span className="text-sm font-black font-mono text-[var(--warning)] mt-1 block">
               -{formatCurrency(closingInventoryValue, organization.currency, locale)}
+            </span>
+            <span className="text-[10px] text-[var(--text-secondary)] block mt-0.5">
+              {Math.abs(inventoryGlDifference) > 0.01
+                ? (isAr
+                    ? `فرق عن الأستاذ العام (${formatCurrency(glInventoryBalance, organization.currency, locale)}): ${formatCurrency(inventoryGlDifference, organization.currency, locale)}`
+                    : `Diff vs GL: ${formatCurrency(inventoryGlDifference, organization.currency, locale)}`)
+                : (isAr ? "مطابق للأستاذ العام ✓" : "Matches GL ✓")}
             </span>
           </div>
 

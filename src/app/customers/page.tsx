@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useERP } from "@/context/erp-context";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, formatCustomerBalance } from "@/lib/utils";
 import { computeAging } from "@/lib/accounting-engine";
 import Modal from "@/components/ui/Modal";
 import TableSkeleton from "@/components/ui/TableSkeleton";
@@ -285,10 +285,6 @@ export default function CustomersPage() {
   });
 
   const getCustomerBalance = (c: Customer) => {
-    try {
-      const stmt = getCustomerStatement(c.id);
-      if (stmt) return stmt.closingBalance;
-    } catch (e) {}
     return Number(c.currentBalance) || 0;
   };
 
@@ -428,15 +424,22 @@ export default function CustomersPage() {
                         </span>
                       </td>
                       <td className="p-3.5 text-[var(--text-secondary)] font-mono">
-                        <div>{c.mobile || "---"}</div>
-                        <div className="text-[10px] text-[var(--text-secondary)]">{c.email || "---"}</div>
+                        <div>{c.mobile || "—"}</div>
+                        <div className="text-[10px] text-[var(--text-secondary)]">{c.email || "—"}</div>
                       </td>
-                      <td className="p-3.5 font-mono text-[var(--text-primary)]">{c.taxNumber || "---"}</td>
+                      <td className="p-3.5 font-mono text-[var(--text-primary)]">{c.taxNumber || "—"}</td>
                       <td className="p-3.5 text-center font-mono text-[var(--text-secondary)]">
                         {formatCurrency(c.openingBalance || 0, organization.currency, locale)}
                       </td>
-                      <td className="p-3.5 text-center font-mono font-black text-[var(--negative)]">
-                        {formatCurrency(getCustomerBalance(c), organization.currency, locale)}
+                      <td className="p-3.5 text-center font-mono font-bold">
+                        {(() => {
+                          const bal = formatCustomerBalance(getCustomerBalance(c), organization.currency, locale);
+                          return (
+                            <span className={bal.colorClass}>
+                              <bdi dir="ltr">{bal.label}</bdi>
+                            </span>
+                          );
+                        })()}
                       </td>
                       <td className="p-3.5 text-center">
                         <div className="flex items-center justify-center gap-1.5">
@@ -716,19 +719,21 @@ export default function CustomersPage() {
               <div className="grid grid-cols-2 gap-3 pt-3 border-t border-[var(--border)]">
                 <div>
                   <span className="text-[var(--text-secondary)] block">{isAr ? "الهاتف" : "Phone"}</span>
-                  <span className="text-[var(--text-primary)] font-mono">{viewCustomer.mobile || "---"}</span>
+                  <span className="text-[var(--text-primary)] font-mono">{viewCustomer.mobile || "—"}</span>
                 </div>
                 <div>
                   <span className="text-[var(--text-secondary)] block">{isAr ? "البريد" : "Email"}</span>
-                  <span className="text-[var(--text-primary)]">{viewCustomer.email || "---"}</span>
+                  <span className="text-[var(--text-primary)]">{viewCustomer.email || "—"}</span>
                 </div>
                 <div>
                   <span className="text-[var(--text-secondary)] block">{isAr ? "العنوان" : "Address"}</span>
-                  <span className="text-[var(--text-primary)]">{viewCustomer.city} - {viewCustomer.address}</span>
+                  <span className="text-[var(--text-primary)]">
+                    {[viewCustomer.city, viewCustomer.address].filter(Boolean).join(" - ") || "—"}
+                  </span>
                 </div>
                 <div>
                   <span className="text-[var(--text-secondary)] block">{isAr ? "الرقم الضريبي" : "Tax No"}</span>
-                  <span className="text-[var(--text-primary)] font-mono">{viewCustomer.taxNumber || "---"}</span>
+                  <span className="text-[var(--text-primary)] font-mono">{viewCustomer.taxNumber || "—"}</span>
                 </div>
               </div>
             </div>
@@ -748,9 +753,14 @@ export default function CustomersPage() {
               </div>
               <div className="p-3 bg-[var(--bg-subtle)] rounded-[var(--radius-md)] border border-[var(--border)]">
                 <span className="text-[var(--text-secondary)] block text-[11px]">{isAr ? "الرصيد المستحق" : "Current Balance"}</span>
-                <span className="text-xs font-mono font-black text-[var(--negative)]">
-                  {formatCurrency(getCustomerBalance(viewCustomer), organization.currency, locale)}
-                </span>
+                {(() => {
+                  const bal = formatCustomerBalance(getCustomerBalance(viewCustomer), organization.currency, locale);
+                  return (
+                    <span className={`text-xs font-mono font-black ${bal.colorClass}`}>
+                      <bdi dir="ltr">{bal.label}</bdi>
+                    </span>
+                  );
+                })()}
               </div>
             </div>
 

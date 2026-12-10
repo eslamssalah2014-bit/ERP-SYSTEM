@@ -1,25 +1,57 @@
 import { NextResponse } from 'next/server';
 import {
-  COMPANY_001_ID,
   CentralControlPlane,
 } from '@/lib/saas/control-plane';
 import { TenantSecretVault } from '@/lib/saas/secret-vault';
 import {
   TenantAccessError,
   TenantAuthorizationService,
+  TenantConnectionManager,
   TenantResolver,
 } from '@/lib/saas/tenant-connection-manager';
+import { resolveTenantEntityDefaults } from '@/lib/saas/request-context';
+import { ensureUserInTenantUsersTable } from '@/lib/server/tenant-user-sync';
 
 export const dynamic = 'force-dynamic';
+
+const PLATFORM_ADMIN_ROLES = new Set([
+  'super_admin',
+  'platform_admin',
+  'support_admin',
+  'billing_admin',
+]);
 
 export async function GET(request: Request) {
   try {
     await CentralControlPlane.ensureReady();
-    const { userId, activeCompanyId } = TenantResolver.extractRequestIdentity(request);
-    const user = CentralControlPlane.getUserById(userId);
+    const cookiesHeader = request.headers.get('cookie') || '';
+    const tokenCookie = cookiesHeader
+      .split(';')
+      .map((p) => p.trim())
+      .find((p) => p.startsWith('sanad_session_token='))
+      ?.slice('sanad_session_token='.length);
+    const headerToken = request.headers.get('x-sanad-session-token') || tokenCookie || null;
+    const verified = TenantSecretVault.verifySessionToken(headerToken ? decodeURIComponent(headerToken) : null);
+    if (!verified) {
+      return NextResponse.json({ authenticated: false }, { status: 401 });
+    }
+    const user = CentralControlPlane.getUserById(verified.userId);
     if (!user) {
       return NextResponse.json({ authenticated: false }, { status: 401 });
     }
+
+    const url = new URL(request.url, 'http://localhost');
+    const cookieActiveCo = cookiesHeader
+      .split(';')
+      .map((p) => p.trim())
+      .find((p) => p.startsWith('sanad_active_company_id='))
+      ?.slice('sanad_active_company_id='.length);
+    const activeCompanyId =
+      request.headers.get('x-sanad-company-id') ||
+      (cookieActiveCo ? decodeURIComponent(cookieActiveCo) : '') ||
+      url.searchParams.get('companyId') ||
+      verified.activeCompanyId ||
+      '';
 
     const allMemberships = CentralControlPlane.getUserMemberships(user.id).map((m) => ({
       membershipId: m.membership.id,
@@ -31,15 +63,26 @@ export async function GET(request: Request) {
       roleCode: m.membership.roleCode,
       membershipStatus: m.membership.membershipStatus,
       isDefaultCompany: m.membership.isDefaultCompany,
-      schemaVersion: m.database?.schemaVersion || '00009',
+      schemaVersion: m.database?.schemaVersion || '00011',
       planNameAr: m.plan?.planNameAr || 'الباقة المؤسسية',
     }));
 
     let activeContext = null;
-    try {
-      activeContext = TenantAuthorizationService.authorizeTenantAccess(user.id, activeCompanyId);
-    } catch {
-      // If activeCompanyId is suspended, fallback to first active membership if available
+    if (activeCompanyId) {
+      try {
+        activeContext = TenantAuthorizationService.authorizeTenantAccess(user.id, activeCompanyId);
+      } catch {
+        const fallbackActive = allMemberships.find(
+          (m) => m.companyStatus === 'active' && m.membershipStatus === 'active'
+        );
+        if (fallbackActive) {
+          activeContext = TenantAuthorizationService.authorizeTenantAccess(
+            user.id,
+            fallbackActive.companyId
+          );
+        }
+      }
+    } else if (!PLATFORM_ADMIN_ROLES.has(user.platformRole)) {
       const fallbackActive = allMemberships.find(
         (m) => m.companyStatus === 'active' && m.membershipStatus === 'active'
       );
@@ -114,8 +157,9 @@ export async function POST(request: Request) {
       const memberships = CentralControlPlane.getUserMemberships(user.id).filter(
         (m) => m.membership.membershipStatus === 'active'
       );
+      const isPlatformStaff = PLATFORM_ADMIN_ROLES.has(user.platformRole);
 
-      if (memberships.length === 0) {
+      if (memberships.length === 0 && !isPlatformStaff) {
         return NextResponse.json(
           { success: false, error: 'لا توجد شركات مرتبطة بهذا الحساب.' },
           { status: 403 }
@@ -123,7 +167,7 @@ export async function POST(request: Request) {
       }
 
       const activeMemberships = memberships.filter((m) => m.company.companyStatus === 'active');
-      if (activeMemberships.length === 0) {
+      if (activeMemberships.length === 0 && !isPlatformStaff) {
         const suspendedName = memberships[0].company.companyName;
         return NextResponse.json(
           {
@@ -142,14 +186,16 @@ export async function POST(request: Request) {
               m.company.id === preferredCompanyId || m.company.companySlug === preferredCompanyId
           )) ||
         activeMemberships.find((m) => m.membership.isDefaultCompany) ||
-        activeMemberships[0];
+        activeMemberships[0] ||
+        null;
 
+      const targetCompanyId = targetMembership?.company.id || '';
       const now = Date.now();
       const token = TenantSecretVault.signSessionToken({
         userId: user.id,
         email: user.email,
         platformRole: user.platformRole,
-        activeCompanyId: targetMembership.company.id,
+        activeCompanyId: targetCompanyId,
         issuedAt: now,
         expiresAt: now + 7 * 24 * 60 * 60 * 1000,
       });
@@ -158,13 +204,39 @@ export async function POST(request: Request) {
         actorUserId: user.id,
         actorEmail: user.email,
         actorRole: user.platformRole,
-        targetCompanyId: targetMembership.company.id,
+        targetCompanyId: targetCompanyId || undefined,
         actionType: 'CENTRAL_USER_LOGIN',
         actionCategory: 'auth',
         severity: 'info',
-        description: `تسجيل دخول ناجح للمستخدم (${user.email}) إلى شركة (${targetMembership.company.companyName}).`,
+        description: targetMembership
+          ? `تسجيل دخول ناجح للمستخدم (${user.email}) إلى شركة (${targetMembership.company.companyName}).`
+          : `تسجيل دخول ناجح لمدير المنصة (${user.email}) إلى البوابة المركزية.`,
       });
       await CentralControlPlane.flushToCloud();
+
+      // Ensure logged-in user exists in the active tenant's `users` table so FKs never break
+      if (targetMembership) {
+        try {
+          const tenantClient = TenantConnectionManager.getClientForCompany(targetMembership.company.id);
+          const tenantDefaults = await resolveTenantEntityDefaults(tenantClient, targetMembership.company.id);
+          await ensureUserInTenantUsersTable({
+            client: tenantClient,
+            companyId: targetMembership.company.id,
+            organizationId: tenantDefaults.organizationId,
+            defaultBranchId: tenantDefaults.branchId,
+            user: {
+              id: user.id,
+              email: user.email,
+              fullName: user.fullName,
+              platformRole: user.platformRole,
+            },
+            membershipRoleCode: targetMembership.membership.roleCode,
+            force: true,
+          });
+        } catch (syncErr) {
+          console.warn('[Auth Login] Tenant user sync warning:', syncErr);
+        }
+      }
 
       const response = NextResponse.json({
         success: true,
@@ -176,13 +248,15 @@ export async function POST(request: Request) {
           fullName: user.fullName,
           platformRole: user.platformRole,
         },
-        activeCompany: {
-          id: targetMembership.company.id,
-          companyCode: targetMembership.company.companyCode,
-          companyName: targetMembership.company.companyName,
-          companySlug: targetMembership.company.companySlug,
-          roleCode: targetMembership.membership.roleCode,
-        },
+        activeCompany: targetMembership
+          ? {
+              id: targetMembership.company.id,
+              companyCode: targetMembership.company.companyCode,
+              companyName: targetMembership.company.companyName,
+              companySlug: targetMembership.company.companySlug,
+              roleCode: targetMembership.membership.roleCode,
+            }
+          : null,
         memberships: memberships.map((m) => ({
           companyId: m.company.id,
           companyCode: m.company.companyCode,
@@ -199,20 +273,50 @@ export async function POST(request: Request) {
         sameSite: 'lax',
         maxAge: 7 * 24 * 60 * 60,
       });
-      response.cookies.set('sanad_active_company_id', targetMembership.company.id, {
-        httpOnly: false,
-        path: '/',
-        sameSite: 'lax',
-        maxAge: 7 * 24 * 60 * 60,
-      });
+      if (targetCompanyId) {
+        response.cookies.set('sanad_active_company_id', targetCompanyId, {
+          httpOnly: false,
+          path: '/',
+          sameSite: 'lax',
+          maxAge: 7 * 24 * 60 * 60,
+        });
+      } else {
+        response.cookies.set('sanad_active_company_id', '', {
+          httpOnly: false,
+          path: '/',
+          sameSite: 'lax',
+          maxAge: 0,
+        });
+      }
 
       return response;
     }
 
     if (action === 'switch_company') {
       const { companyId } = body;
-      const { userId } = TenantResolver.extractRequestIdentity(request);
-      const context = TenantAuthorizationService.authorizeTenantAccess(userId, companyId);
+      if (!companyId || typeof companyId !== 'string') {
+        return NextResponse.json(
+          { success: false, error: 'يرجى تحديد معرف الشركة المطلوبة.' },
+          { status: 400 }
+        );
+      }
+      const cookiesHeader = request.headers.get('cookie') || '';
+      const tokenCookie = cookiesHeader
+        .split(';')
+        .map((p) => p.trim())
+        .find((p) => p.startsWith('sanad_session_token='))
+        ?.slice('sanad_session_token='.length);
+      const rawToken =
+        request.headers.get('x-sanad-session-token') ||
+        (tokenCookie ? decodeURIComponent(tokenCookie) : null);
+      const verified = TenantSecretVault.verifySessionToken(rawToken);
+      if (!verified) {
+        return NextResponse.json(
+          { success: false, error: 'جلستك غير صالحة أو منتهية. يرجى تسجيل الدخول أولاً.' },
+          { status: 401 }
+        );
+      }
+      const context = TenantAuthorizationService.authorizeTenantAccess(verified.userId, companyId);
 
       const now = Date.now();
       const token = TenantSecretVault.signSessionToken({
@@ -235,6 +339,27 @@ export async function POST(request: Request) {
         description: `قام المستخدم (${context.user.email}) بالتبديل إلى شركة (${context.company.companyName}).`,
       });
       await CentralControlPlane.flushToCloud();
+
+      // Ensure switched user exists in the target tenant's `users` table so FKs never break
+      try {
+        const tenantClient = TenantConnectionManager.getClientForCompany(context.company.id);
+        const tenantDefaults = await resolveTenantEntityDefaults(tenantClient, context.company.id);
+        await ensureUserInTenantUsersTable({
+          client: tenantClient,
+          companyId: context.company.id,
+          organizationId: tenantDefaults.organizationId,
+          defaultBranchId: tenantDefaults.branchId,
+          user: {
+            id: context.user.id,
+            email: context.user.email,
+            fullName: context.user.fullName,
+            platformRole: context.user.platformRole,
+          },
+          membershipRoleCode: context.membership.roleCode,
+        });
+      } catch (syncErr) {
+        console.warn('[Auth Switch] Tenant user sync warning:', syncErr);
+      }
 
       const response = NextResponse.json({
         success: true,
@@ -274,7 +399,7 @@ export async function POST(request: Request) {
         );
       }
 
-      const { userId } = TenantResolver.extractRequestIdentity(request);
+      const { userId } = TenantResolver.extractRequestIdentity(request, { requireCompanyId: false });
       const state = CentralControlPlane.getState();
       const user = state.users.find((u) => u.id === userId);
       if (!user) {

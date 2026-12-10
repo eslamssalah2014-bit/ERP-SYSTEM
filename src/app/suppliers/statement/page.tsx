@@ -21,18 +21,39 @@ import {
   Truck,
 } from "@phosphor-icons/react";
 
+function formatSupplierTxType(type: string, isAr: boolean): string {
+  switch (type) {
+    case "invoice":
+      return isAr ? "فاتورة شراء" : "Purchase Invoice";
+    case "payment":
+      return isAr ? "سند صرف" : "Cash Payment";
+    case "return":
+      return isAr ? "مرتجع مشتريات" : "Purchase Return";
+    case "check_payment":
+    case "check":
+      return isAr ? "شيك صادر" : "Outgoing Check";
+    case "opening":
+      return isAr ? "رصيد افتتاحي" : "Opening Balance";
+    default:
+      return type || "—";
+  }
+}
+
 export default function SupplierStatementPage() {
-  const { suppliers, getSupplierStatement, organization, locale, isLoadingData } = useERP();
+  const { suppliers, getSupplierStatement, organization, locale, fiscalPeriod, isLoadingData } = useERP();
   const isAr = locale === "ar";
+  const fiscalYearNum = Number(fiscalPeriod) || new Date().getFullYear();
 
   // Selected Supplier & Dates
   const [selectedSupplierId, setSelectedSupplierId] = useState<string>("");
-  const [fromDate, setFromDate] = useState<string>(
-    new Date(new Date().getFullYear(), 0, 1).toISOString().split("T")[0]
-  );
+  const [fromDate, setFromDate] = useState<string>(`${fiscalYearNum}-01-01`);
   const [toDate, setToDate] = useState<string>(
     new Date().toISOString().split("T")[0]
   );
+
+  useEffect(() => {
+    setFromDate(`${fiscalYearNum}-01-01`);
+  }, [fiscalYearNum]);
 
   // Auto select from URL search params if present
   useEffect(() => {
@@ -80,7 +101,7 @@ export default function SupplierStatementPage() {
     const rows = statement.transactions.map(tx => [
       tx.date,
       tx.referenceNumber,
-      tx.type,
+      formatSupplierTxType(tx.type, isAr),
       `"${tx.description.replace(/"/g, '""')}"`,
       tx.debit,
       tx.credit,
@@ -219,11 +240,11 @@ export default function SupplierStatementPage() {
             </div>
             <div>
               <span className="text-[var(--text-secondary)] print:text-[var(--text-secondary)] block">{isAr ? "الرقم الضريبي:" : "Tax ID:"}</span>
-              <span className="font-mono text-[var(--text-primary)] print:text-[var(--text-primary)]">{selectedSupplier.taxNumber || "---"}</span>
+              <span className="font-mono text-[var(--text-primary)] print:text-[var(--text-primary)]">{selectedSupplier.taxNumber || "—"}</span>
             </div>
             <div>
               <span className="text-[var(--text-secondary)] print:text-[var(--text-secondary)] block">{isAr ? "رقم الهاتف / التواصل:" : "Phone:"}</span>
-              <span className="font-mono text-[var(--text-primary)] print:text-[var(--text-primary)]">{selectedSupplier.mobile || "---"}</span>
+              <span className="font-mono text-[var(--text-primary)] print:text-[var(--text-primary)]">{selectedSupplier.mobile || "—"}</span>
             </div>
           </div>
         )}
@@ -253,7 +274,11 @@ export default function SupplierStatementPage() {
 
           <div className="p-3.5 bg-[var(--brand-subtle)] print:bg-[var(--bg-subtle)] rounded-[var(--radius-md)] border border-[var(--border-strong)] print:border-[var(--border-strong)]">
             <span className="text-[var(--brand)] print:text-[var(--text-primary)] text-[11px] font-bold block mb-1">{isAr ? "الرصيد المستحق النهائي للمورد" : "Closing Due Balance"}</span>
-            <span className="text-base font-black font-mono text-[var(--negative)] print:text-[var(--text-primary)]">
+            <span
+              className={`text-base font-black font-mono print:text-[var(--text-primary)] ${
+                Math.abs(statement.closingBalance) <= 0.005 ? "text-[var(--text-muted)]" : "text-[var(--text-primary)]"
+              }`}
+            >
               {formatCurrency(statement.closingBalance, organization.currency, locale)}
             </span>
           </div>
@@ -280,7 +305,7 @@ export default function SupplierStatementPage() {
                   <td className="p-3 font-mono font-bold text-[var(--text-primary)] print:text-[var(--text-primary)]">{tx.referenceNumber}</td>
                   <td className="p-3">
                     <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-[var(--bg-subtle)] print:bg-[var(--bg-subtle)] text-[var(--text-primary)] print:text-[var(--text-primary)] border border-[var(--border-strong)] print:border-[var(--border-strong)]">
-                      {tx.type}
+                      {formatSupplierTxType(tx.type, isAr)}
                     </span>
                   </td>
                   <td className="p-3 text-[var(--text-primary)] print:text-[var(--text-primary)] font-medium">{tx.description}</td>

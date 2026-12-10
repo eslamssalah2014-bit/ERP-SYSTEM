@@ -6,6 +6,7 @@ import {
   CheckRecord, TreasuryAccount, TreasuryStatementRow,
   FixedAsset, AssetDepreciationCalculation, AssetDepreciationReportRow
 } from "@/types/erp";
+import { roundMoney, addMoney, subMoney, mulMoney } from "@/lib/money";
 
 // Helper: Resolve account by primary codes with backward compatibility
 function findAccount(accounts: Account[], candidateCodes: string[], fallbackType?: string): Account {
@@ -21,7 +22,7 @@ function findAccount(accounts: Account[], candidateCodes: string[], fallbackType
   }
   return accounts[0] || {
     id: "00000000-0000-0000-0001-000001101001",
-    organizationId: "00000000-0000-0000-0000-000000000001",
+    organizationId: "",
     code: "1101001",
     nameAr: "صندوق رئيسي",
     nameEn: "Main Cash",
@@ -38,40 +39,135 @@ function findAccount(accounts: Account[], candidateCodes: string[], fallbackType
 export function generateSalesInvoiceJournal(
   invoice: SalesInvoice,
   accounts: Account[],
-  cogsAmount: number = 0
+  cogsAmount: number = 0,
+  treasuryAccounts: TreasuryAccount[] = []
 ): Omit<JournalEntry, "id"> {
   const arAccount = findAccount(accounts, ["1102001", "1102", "1120"], "assets");
+  const cashFallbackAcc = findAccount(accounts, ["1101001", "1101", "1110"], "assets");
+  const bankFallbackAcc = findAccount(accounts, ["1101002", "1101", "1115"], "assets");
   const salesAccount = findAccount(accounts, ["4101001", "4101", "4100"], "revenue");
   const vatOutAccount = findAccount(accounts, ["2102002", "2102", "2130", "2100"], "liabilities");
   const cogsAccount = findAccount(accounts, ["5101001", "5101", "5100"], "expense");
   const invAccount = findAccount(accounts, ["1103001", "1103", "1130"], "assets");
 
-  // Net Amount = Amount Before Discount - Discount
-  // Tax Base = Net Amount
-  // Final Total = Net Amount + Tax
   const discount = Number(invoice.discountTotal) || 0;
   const netSalesAmount = Math.max(0, invoice.subtotal - discount);
+  const grandTotal = Number(invoice.grandTotal) || 0;
 
-  const lines: JournalLine[] = [
-    {
+  const findTreasuryGlAccount = (treasuryId: string | undefined, kind: "cash" | "card"): Account => {
+    const isCashType = (t: TreasuryAccount) => t.type === "cash_box" || (t.type as string) === "cash";
+    const isBankType = (t: TreasuryAccount) => t.type === "bank_account" || (t.type as string) === "bank";
+    const chosen =
+      (treasuryId ? treasuryAccounts.find((t) => t.id === treasuryId) : undefined) ||
+      (kind === "cash"
+        ? treasuryAccounts.find((t) => isCashType(t) && t.isDefault) || treasuryAccounts.find(isCashType)
+        : treasuryAccounts.find((t) => isBankType(t) && t.isDefault) || treasuryAccounts.find(isBankType));
+    if (chosen?.glAccountId) {
+      const gl = accounts.find((a) => a.id === chosen.glAccountId);
+      if (gl) return gl;
+    }
+    return kind === "card" ? bankFallbackAcc : cashFallbackAcc;
+  };
+
+  const lines: JournalLine[] = [];
+
+  if (invoice.paymentSplits && invoice.paymentSplits.length > 0) {
+    invoice.paymentSplits.forEach((sp, idx) => {
+      const amt = Number(sp.amount) || 0;
+      if (amt <= 0) return;
+      if (sp.method === "cash") {
+        const cashAcc = findTreasuryGlAccount(sp.treasuryAccountId || invoice.treasuryAccountId, "cash");
+        lines.push({
+          id: `jl_cash_${idx}`,
+          accountId: cashAcc.id,
+          accountCode: cashAcc.code,
+          accountName: cashAcc.nameAr,
+          debit: amt,
+          credit: 0,
+          description: `تحصيل نقدي فاتورة مبيعات ${invoice.invoiceNumber} - ${invoice.customerName}`,
+        });
+      } else if (sp.method === "card") {
+        const cardAcc = findTreasuryGlAccount(sp.treasuryAccountId || invoice.treasuryAccountId, "card");
+        lines.push({
+          id: `jl_card_${idx}`,
+          accountId: cardAcc.id,
+          accountCode: cardAcc.code,
+          accountName: cardAcc.nameAr,
+          debit: amt,
+          credit: 0,
+          description: `تحصيل شبكة/بطاقة فاتورة مبيعات ${invoice.invoiceNumber} - ${invoice.customerName}`,
+        });
+      } else {
+        lines.push({
+          id: `jl_ar_${idx}`,
+          accountId: arAccount.id,
+          accountCode: arAccount.code,
+          accountName: arAccount.nameAr,
+          debit: amt,
+          credit: 0,
+          description: `استحقاق آجل فاتورة مبيعات ${invoice.invoiceNumber} - ${invoice.customerName}`,
+        });
+      }
+    });
+  } else if (invoice.paymentMethod === "cash" || ((invoice.status === "paid" || invoice.status === "partially_paid") && (Number(invoice.paidAmount) || 0) > 0 && invoice.paymentMethod !== "credit")) {
+    const paidPortion = Math.min(grandTotal, Math.max(0, Number(invoice.paidAmount) || (invoice.status === "paid" ? grandTotal : 0)));
+    const remDue = Math.max(0, grandTotal - paidPortion);
+    const kind: "cash" | "card" = invoice.paymentMethod === "card" ? "card" : "cash";
+    if (paidPortion > 0) {
+      const targetAcc = findTreasuryGlAccount(invoice.treasuryAccountId, kind);
+      lines.push({
+        id: `jl_${kind}`,
+        accountId: targetAcc.id,
+        accountCode: targetAcc.code,
+        accountName: targetAcc.nameAr,
+        debit: paidPortion,
+        credit: 0,
+        description: `${kind === "card" ? "تحصيل شبكة/بطاقة" : "تحصيل نقدي"} فاتورة مبيعات ${invoice.invoiceNumber} - ${invoice.customerName}`,
+      });
+    }
+    if (remDue > 0) {
+      lines.push({
+        id: "jl_ar",
+        accountId: arAccount.id,
+        accountCode: arAccount.code,
+        accountName: arAccount.nameAr,
+        debit: remDue,
+        credit: 0,
+        description: `استحقاق آجل فاتورة مبيعات ${invoice.invoiceNumber} - ${invoice.customerName}`,
+      });
+    }
+  } else if (invoice.paymentMethod === "card") {
+    const cardAcc = findTreasuryGlAccount(invoice.treasuryAccountId, "card");
+    lines.push({
+      id: "jl_card",
+      accountId: cardAcc.id,
+      accountCode: cardAcc.code,
+      accountName: cardAcc.nameAr,
+      debit: grandTotal,
+      credit: 0,
+      description: `تحصيل شبكة/بطاقة فاتورة مبيعات ${invoice.invoiceNumber} - ${invoice.customerName}`,
+    });
+  } else {
+    lines.push({
       id: "jl_ar",
       accountId: arAccount.id,
       accountCode: arAccount.code,
       accountName: arAccount.nameAr,
-      debit: invoice.grandTotal,
+      debit: grandTotal,
       credit: 0,
       description: `استحقاق فاتورة مبيعات ${invoice.invoiceNumber} - ${invoice.customerName}`,
-    },
-    {
-      id: "jl_rev",
-      accountId: salesAccount.id,
-      accountCode: salesAccount.code,
-      accountName: salesAccount.nameAr,
-      debit: 0,
-      credit: netSalesAmount,
-      description: `إيراد مبيعات بضاعة صافي فاتورة ${invoice.invoiceNumber}`,
-    },
-  ];
+    });
+  }
+
+  lines.push({
+    id: "jl_rev",
+    accountId: salesAccount.id,
+    accountCode: salesAccount.code,
+    accountName: salesAccount.nameAr,
+    debit: 0,
+    credit: netSalesAmount,
+    description: `إيراد مبيعات بضاعة صافي فاتورة ${invoice.invoiceNumber}`,
+  });
 
   if (invoice.taxTotal > 0) {
     lines.push({
@@ -362,13 +458,14 @@ export function generateOpeningStockJournal(
   totalOpeningQty: number,
   costPrice: number,
   accounts: Account[],
-  createdBy: string
+  createdBy: string,
+  entryDate?: string
 ): Omit<JournalEntry, "id"> | null {
-  const totalValue = totalOpeningQty * costPrice;
+  const totalValue = Math.round(totalOpeningQty * costPrice * 100) / 100;
   if (totalValue <= 0) return null;
 
   const invAccount = findAccount(accounts, ["1103001", "1103", "1130"], "assets");
-  const equityAccount = findAccount(accounts, ["3101", "3100", "3000"], "equity");
+  const equityAccount = findAccount(accounts, ["3102001", "3102", "3101002", "3101001", "3101", "3000"], "equity");
 
   const lines: JournalLine[] = [
     {
@@ -378,7 +475,7 @@ export function generateOpeningStockJournal(
       accountName: invAccount.nameAr,
       debit: totalValue,
       credit: 0,
-      description: `إثبات أصل مخزون أول المدة - الصنف: ${product.nameAr} (${product.sku}) - كمية ${totalOpeningQty}`,
+      description: `[ITEM:${product.id}] إثبات أصل مخزون أول المدة - الصنف: ${product.nameAr} (${product.sku}) - كمية ${totalOpeningQty}`,
     },
     {
       id: "jl_ob_eq",
@@ -387,7 +484,7 @@ export function generateOpeningStockJournal(
       accountName: equityAccount.nameAr,
       debit: 0,
       credit: totalValue,
-      description: `رأس المال / الأرصدة الافتتاحية مقابل مخزون أول المدة (${product.sku})`,
+      description: `[ITEM:${product.id}] أرصدة افتتاحية مقابل مخزون أول المدة (${product.sku})`,
     },
   ];
 
@@ -395,7 +492,7 @@ export function generateOpeningStockJournal(
     organizationId,
     branchId,
     entryNumber: `JV-OB-${product.sku}-${Date.now().toString().slice(-4)}`,
-    date: new Date().toISOString().split("T")[0],
+    date: entryDate || new Date().toISOString().split("T")[0],
     referenceType: "opening_balance",
     referenceId: product.id,
     description: `قيد إثبات رصيد مخزون أول المدة للصنف ${product.nameAr} (${product.sku})`,
@@ -419,33 +516,41 @@ export function generateStockAdjustmentJournal(
   notes?: string
 ): Omit<JournalEntry, "id"> {
   const invAccount = findAccount(accounts, ["1103001", "1103", "1130"], "assets");
-  const cogsAccount = findAccount(accounts, ["5101001", "5101", "5100"], "expense");
-  const totalAmount = Math.abs(quantityDiff) * unitCost;
-
   const isAddition = quantityDiff > 0;
+  // Step 4 rule: Positive stock adjustment credits Inventory Gain (other revenue),
+  // negative stock adjustment debits Inventory Loss (operating loss expense) — NEVER COGS (5101001).
+  const nonCogsRevenue = accounts.filter(a => a.type === "revenue" && a.code !== "5101001");
+  const nonCogsExpense = accounts.filter(a => a.type === "expense" && !String(a.code).startsWith("5101"));
+  const gainAccount =
+    findAccount(nonCogsRevenue.length > 0 ? nonCogsRevenue : accounts, ["4201002", "4201001", "4201", "4200", "4102"], "revenue");
+  const lossAccount =
+    findAccount(nonCogsExpense.length > 0 ? nonCogsExpense : accounts, ["5203001", "5203", "5202005", "5202004", "5202"], "expense");
+
+  const counterAccount = isAddition ? gainAccount : lossAccount;
+  const totalAmount = Math.round(Math.abs(quantityDiff) * unitCost * 100) / 100;
 
   const lines: JournalLine[] = [
     {
       id: "jl_adj_1",
-      accountId: isAddition ? invAccount.id : cogsAccount.id,
-      accountCode: isAddition ? invAccount.code : cogsAccount.code,
-      accountName: isAddition ? invAccount.nameAr : cogsAccount.nameAr,
+      accountId: isAddition ? invAccount.id : counterAccount.id,
+      accountCode: isAddition ? invAccount.code : counterAccount.code,
+      accountName: isAddition ? invAccount.nameAr : counterAccount.nameAr,
       debit: totalAmount,
       credit: 0,
       description: isAddition
-        ? `تسوية زيادة مخزنية - الصنف ${product.nameAr} (${product.sku})`
-        : `تسوية عجز/صرف مخزني - الصنف ${product.nameAr} (${product.sku})`,
+        ? `[ITEM:${product.id}] تسوية زيادة مخزنية - الصنف ${product.nameAr} (${product.sku})`
+        : `[ITEM:${product.id}] خسائر وعجز جردي للمخزون - الصنف ${product.nameAr} (${product.sku})`,
     },
     {
       id: "jl_adj_2",
-      accountId: isAddition ? cogsAccount.id : invAccount.id,
-      accountCode: isAddition ? cogsAccount.code : invAccount.code,
-      accountName: isAddition ? cogsAccount.nameAr : invAccount.nameAr,
+      accountId: isAddition ? counterAccount.id : invAccount.id,
+      accountCode: isAddition ? counterAccount.code : invAccount.code,
+      accountName: isAddition ? counterAccount.nameAr : invAccount.nameAr,
       debit: 0,
       credit: totalAmount,
       description: isAddition
-        ? `تخفيض تكلفة بضاعة / تسوية مخزون (${product.sku})`
-        : `تخفيض أصل المخزون بالتسوية (${product.sku})`,
+        ? `[ITEM:${product.id}] أرباح زيادة وفروق جرد المخزون (${product.sku})`
+        : `[ITEM:${product.id}] تخفيض أصل المخزون بالتسوية (${product.sku})`,
     },
   ];
 
@@ -616,7 +721,7 @@ export function generateReceivableCheckJournal(
   check: CheckRecord,
   accounts: Account[]
 ): Omit<JournalEntry, "id"> {
-  const notesRecAccount = check.accountId 
+  const notesRecAccount = check.accountId
     ? (accounts.find(a => a.id === check.accountId) || findAccount(accounts, ["1102002", "1102", "1120"], "assets"))
     : findAccount(accounts, ["1102002", "1102", "1120"], "assets");
   const arAccount = findAccount(accounts, ["1102001", "1102", "1120"], "assets");
@@ -1859,72 +1964,148 @@ export function buildHierarchicalAccountTree(accounts: Account[]): Account[] {
   return [...result, ...remaining];
 }
 
+function aggregatePostedLedgerByAccount(
+  accounts: Account[],
+  entries: JournalEntry[],
+  options?: { dateFrom?: string; dateTo?: string; excludeOpening?: boolean }
+) {
+  const byAccId = new Map<string, Account>();
+  const byAccCode = new Map<string, Account>();
+  for (const a of accounts || []) {
+    byAccId.set(a.id, a);
+    if (a.code) byAccCode.set(String(a.code), a);
+  }
+
+  const totals = new Map<string, { debit: number; credit: number }>();
+  for (const a of accounts || []) {
+    totals.set(a.id, { debit: 0, credit: 0 });
+  }
+
+  for (const e of entries || []) {
+    if (!e || e.status === "draft" || String(e.status) === "cancelled") continue;
+    const isOpening =
+      e.referenceType === "opening_entry" ||
+      e.entryNumber?.startsWith("OPENING-") ||
+      e.entryNumber?.startsWith("JV-OPENING-");
+    if (options?.excludeOpening && isOpening) continue;
+    if (options?.dateFrom && e.date && e.date < options.dateFrom) continue;
+    if (options?.dateTo && e.date && e.date > options.dateTo) continue;
+
+    for (const l of e.lines || []) {
+      const targetAcc =
+        (l.accountId && byAccId.get(l.accountId)) ||
+        (l.accountCode && byAccCode.get(String(l.accountCode))) ||
+        null;
+      if (!targetAcc) continue;
+      const cur = totals.get(targetAcc.id) || { debit: 0, credit: 0 };
+      cur.debit = addMoney(cur.debit, roundMoney(l.debit));
+      cur.credit = addMoney(cur.credit, roundMoney(l.credit));
+      totals.set(targetAcc.id, cur);
+    }
+  }
+
+  return totals;
+}
+
 export function computeIncomeStatement(
   accounts: Account[],
   entries: JournalEntry[],
   products: Product[] = [],
   purchaseInvoices: PurchaseInvoice[] = [],
-  stockMovements: StockMovement[] = []
+  stockMovements: StockMovement[] = [],
+  options?: { dateFrom?: string; dateTo?: string }
 ) {
-  const getAccountPeriodBalance = (acc: Account): number => {
-    let dr = 0;
-    let cr = 0;
-    (entries || []).forEach(e => {
-      // Income statement accounts only reflect period activity (exclude opening balances)
-      const isOpening = e.referenceType === "opening_entry" || e.entryNumber?.startsWith("OPENING-") || e.entryNumber?.startsWith("JV-OPENING-");
-      if (isOpening) return;
+  const periodTotals = aggregatePostedLedgerByAccount(accounts, entries, {
+    dateFrom: options?.dateFrom,
+    dateTo: options?.dateTo,
+    excludeOpening: true,
+  });
+  const cumulativeTotals = aggregatePostedLedgerByAccount(accounts, entries, {
+    dateTo: options?.dateTo,
+    excludeOpening: false,
+  });
 
-      (e.lines || []).forEach(l => {
-        if (l.accountId === acc.id || l.accountCode === acc.code) {
-          dr += Number(l.debit) || 0;
-          cr += Number(l.credit) || 0;
-        }
-      });
-    });
-    const entryBalance = acc.nature === "credit" ? (cr - dr) : (dr - cr);
-    return Math.max(0, entryBalance);
+  const isLeafOrHasActivity = (a: Account): boolean => {
+    const isLeaf = a.level === 4 || !accounts.some(sub => sub.parentId === a.id);
+    if (isLeaf) return true;
+    const t = periodTotals.get(a.id);
+    return Boolean(t && (Math.abs(t.debit) > 0.0001 || Math.abs(t.credit) > 0.0001));
   };
 
-  const leafAccounts = accounts.filter(a => a.level === 4 || !accounts.some(sub => sub.parentId === a.id));
-  const revenues = leafAccounts.filter(a => a.type === "revenue").map(a => ({
-    ...a,
-    balance: getAccountPeriodBalance(a),
-  }));
-  const cogs = leafAccounts.filter(a => a.type === "expense" && a.code.startsWith("51")).map(a => ({
-    ...a,
-    balance: getAccountPeriodBalance(a),
-  }));
-  const expenses = leafAccounts.filter(a => a.type === "expense" && !a.code.startsWith("51")).map(a => ({
-    ...a,
-    balance: getAccountPeriodBalance(a),
-  }));
+  const getSignedPeriodBalance = (acc: Account, creditNormal: boolean): number => {
+    const t = periodTotals.get(acc.id) || { debit: 0, credit: 0 };
+    const net = creditNormal ? t.credit - t.debit : t.debit - t.credit;
+    return Math.round(net * 100) / 100;
+  };
 
-  const totalRevenue = revenues.reduce((s, a) => s + a.balance, 0);
-  const totalCOGS = cogs.reduce((s, a) => s + a.balance, 0);
-  const grossProfit = totalRevenue - totalCOGS;
-  const totalExpenses = expenses.reduce((s, a) => s + a.balance, 0);
-  const netIncome = grossProfit - totalExpenses;
+  const activeNominalAccounts = accounts.filter(isLeafOrHasActivity);
+  const revenues = activeNominalAccounts
+    .filter(a => a.type === "revenue")
+    .map(a => ({ ...a, balance: getSignedPeriodBalance(a, true) }));
+  const cogs = activeNominalAccounts
+    .filter(a => a.type === "expense" && String(a.code || "").startsWith("51"))
+    .map(a => ({ ...a, balance: getSignedPeriodBalance(a, false) }));
+  const expenses = activeNominalAccounts
+    .filter(a => a.type === "expense" && !String(a.code || "").startsWith("51"))
+    .map(a => ({ ...a, balance: getSignedPeriodBalance(a, false) }));
 
-  // Single Source of Truth: Opening Inventory strictly from Opening Journal Entry (1103xxx accounts)
+  const totalRevenue = Math.round(revenues.reduce((s, a) => s + a.balance, 0) * 100) / 100;
+  const totalCOGS = Math.round(cogs.reduce((s, a) => s + a.balance, 0) * 100) / 100;
+  const grossProfit = Math.round((totalRevenue - totalCOGS) * 100) / 100;
+  const totalExpenses = Math.round(expenses.reduce((s, a) => s + a.balance, 0) * 100) / 100;
+  const netIncome = Math.round((grossProfit - totalExpenses) * 100) / 100;
+
+  // Opening Inventory strictly from Opening Entries on Inventory GL (1103xxx)
   let openingInventoryValue = 0;
   (entries || []).forEach(e => {
-    const isOpening = e.referenceType === "opening_entry" || e.entryNumber?.startsWith("OPENING-") || e.entryNumber?.startsWith("JV-OPENING-");
+    if (!e || e.status === "draft" || String(e.status) === "cancelled") return;
+    const isOpening =
+      e.referenceType === "opening_entry" ||
+      e.referenceType === "opening_balance" ||
+      e.entryNumber?.startsWith("OPENING-") ||
+      e.entryNumber?.startsWith("JV-OPENING-") ||
+      e.entryNumber?.startsWith("JV-OB-");
     if (isOpening) {
       (e.lines || []).forEach(l => {
-        if (l.accountCode?.startsWith("1103")) {
+        if (String(l.accountCode || "").startsWith("1103")) {
           openingInventoryValue += (Number(l.debit) || 0) - (Number(l.credit) || 0);
         }
       });
     }
   });
-  openingInventoryValue = Math.max(0, openingInventoryValue);
+  openingInventoryValue = Math.round(Math.max(0, openingInventoryValue) * 100) / 100;
 
   // Period Purchases
-  const purchasesValue = (purchaseInvoices || []).reduce((sum, pinv) => sum + (Number(pinv.subtotal) || 0), 0);
+  const purchasesValue = Math.round(
+    (purchaseInvoices || [])
+      .filter(pinv => (!options?.dateFrom || pinv.date >= options.dateFrom) && (!options?.dateTo || pinv.date <= options.dateTo))
+      .reduce((sum, pinv) => sum + (Number(pinv.subtotal) || 0), 0) * 100
+  ) / 100;
 
-  // Closing Inventory Value = Opening Inventory + Purchases - COGS
-  const closingInventoryValue = Math.max(0, openingInventoryValue + purchasesValue - totalCOGS);
-  const periodicCOGS = Math.max(0, openingInventoryValue + purchasesValue - closingInventoryValue);
+  // Actual GL Inventory 1103xxx cumulative balance
+  let glInventoryBalance = 0;
+  accounts
+    .filter(a => String(a.code || "").startsWith("1103") || String(a.code || "") === "1130")
+    .forEach(a => {
+      const t = cumulativeTotals.get(a.id);
+      if (t) glInventoryBalance += t.debit - t.credit;
+    });
+  glInventoryBalance = Math.round(glInventoryBalance * 100) / 100;
+
+  // Ending Inventory: MUST come from actual item-level stock value when products are supplied (never a plug)
+  const hasProducts = Array.isArray(products) && products.length > 0;
+  const actualItemInventoryValue = hasProducts
+    ? Math.round(
+      products.reduce((sum, prod) => {
+        const qty = Object.values(prod.warehouseStock || {}).reduce((s, q) => s + (Number(q) || 0), 0);
+        return sum + qty * (Number(prod.costPrice) || 0);
+      }, 0) * 100
+    ) / 100
+    : glInventoryBalance;
+
+  const closingInventoryValue = actualItemInventoryValue;
+  const inventoryGlDifference = Math.round((actualItemInventoryValue - glInventoryBalance) * 100) / 100;
+  const periodicCOGS = Math.round((openingInventoryValue + purchasesValue - closingInventoryValue) * 100) / 100;
 
   return {
     revenues,
@@ -1938,6 +2119,8 @@ export function computeIncomeStatement(
     openingInventoryValue,
     purchasesValue,
     closingInventoryValue,
+    glInventoryBalance,
+    inventoryGlDifference,
     periodicCOGS,
   };
 }
@@ -1957,42 +2140,49 @@ export interface FixedAssetCategoryRow {
 
 export function computeBalanceSheet(
   accounts: Account[],
-  entries: JournalEntry[]
+  entries: JournalEntry[],
+  options?: { asOfDate?: string; periodDateFrom?: string }
 ) {
-  const getAccountCumulativeBalance = (acc: Account): number => {
-    let dr = 0;
-    let cr = 0;
-    (entries || []).forEach(e => {
-      (e.lines || []).forEach(l => {
-        if (l.accountId === acc.id || l.accountCode === acc.code) {
-          dr += Number(l.debit) || 0;
-          cr += Number(l.credit) || 0;
-        }
-      });
-    });
-    // For debit accounts: net balance = dr - cr
-    // For credit accounts (including contra assets): net balance = cr - dr
-    const net = acc.nature === "credit" ? (cr - dr) : (dr - cr);
-    if (dr > 0 || cr > 0) return net;
-    return Number(acc.balance) || 0;
+  const cumulativeTotals = aggregatePostedLedgerByAccount(accounts, entries, {
+    dateTo: options?.asOfDate,
+    excludeOpening: false,
+  });
+  const hasEntries = (entries || []).some(e => e && e.status !== "draft" && String(e.status) !== "cancelled");
+
+  const getAccountCumulativeBalance = (acc: Account, forceContraCredit = false): number => {
+    const t = cumulativeTotals.get(acc.id);
+    if (t && (Math.abs(t.debit) > 0.0001 || Math.abs(t.credit) > 0.0001)) {
+      const isCreditSide =
+        forceContraCredit ||
+        acc.type === "liabilities" ||
+        acc.type === "equity" ||
+        acc.type === "revenue" ||
+        (acc.type === "assets" && (acc.nature === "credit" || String(acc.code || "").startsWith("1202")));
+      const net = isCreditSide ? t.credit - t.debit : t.debit - t.credit;
+      return Math.round(net * 100) / 100;
+    }
+    return hasEntries ? 0 : (Number(acc.balance) || 0);
   };
 
-  const leafAccounts = accounts.filter(a => a.level === 4 || !accounts.some(sub => sub.parentId === a.id));
+  const isLeafOrHasActivity = (a: Account): boolean => {
+    const isLeaf = a.level === 4 || !accounts.some(sub => sub.parentId === a.id);
+    if (isLeaf) return true;
+    const t = cumulativeTotals.get(a.id);
+    return Boolean(t && (Math.abs(t.debit) > 0.0001 || Math.abs(t.credit) > 0.0001));
+  };
+
+  const bsAccounts = accounts.filter(isLeafOrHasActivity);
 
   // 1. Current Assets (11...)
-  const currentAssets = leafAccounts
-    .filter(a => a.type === "assets" && a.code.startsWith("11"))
-    .map(a => ({
-      ...a,
-      balance: getAccountCumulativeBalance(a),
-    }));
-  const totalCurrentAssets = currentAssets.reduce((s, a) => s + a.balance, 0);
+  const currentAssets = bsAccounts
+    .filter(a => a.type === "assets" && String(a.code || "").startsWith("11"))
+    .map(a => ({ ...a, balance: getAccountCumulativeBalance(a) }));
+  const totalCurrentAssets = Math.round(currentAssets.reduce((s, a) => s + a.balance, 0) * 100) / 100;
 
   // 2. Fixed Assets Cost (1201...) & Contra Accumulated Depreciation (1202...)
-  const fixedCostAccounts = leafAccounts.filter(a => a.type === "assets" && a.code.startsWith("1201"));
-  const deprAccounts = leafAccounts.filter(a => a.type === "assets" && a.code.startsWith("1202"));
+  const fixedCostAccounts = bsAccounts.filter(a => a.type === "assets" && String(a.code || "").startsWith("1201"));
+  const deprAccounts = bsAccounts.filter(a => a.type === "assets" && String(a.code || "").startsWith("1202"));
 
-  // Depreciation mapping dictionary by fixed asset code suffix
   const fixedAssetGroups: FixedAssetCategoryRow[] = [
     { key: "lands", nameAr: "الأراضي", nameEn: "Lands", costCode: "1201001", costNameAr: "أراضي", costBalance: 0, depreciationBalance: 0, netBookValue: 0 },
     { key: "buildings", nameAr: "المباني والإنشاءات", nameEn: "Buildings", costCode: "1201002", costNameAr: "مباني وإنشاءات", costBalance: 0, depreciationCode: "1202001", depreciationNameAr: "مجمع إهلاك مباني", depreciationBalance: 0, netBookValue: 0 },
@@ -2002,7 +2192,6 @@ export function computeBalanceSheet(
     { key: "furniture", nameAr: "الأثاث والتجهيزات المكتبية", nameEn: "Furniture", costCode: "1201006", costNameAr: "أثاث وتجهيزات مكتبية", costBalance: 0, depreciationCode: "1202004", depreciationNameAr: "مجمع إهلاك أثاث", depreciationBalance: 0, netBookValue: 0 },
   ];
 
-  // Populate known groups
   fixedAssetGroups.forEach(g => {
     const costAcc = fixedCostAccounts.find(a => a.code === g.costCode);
     if (costAcc) {
@@ -2012,14 +2201,13 @@ export function computeBalanceSheet(
     if (g.depreciationCode) {
       const deprAcc = deprAccounts.find(a => a.code === g.depreciationCode);
       if (deprAcc) {
-        g.depreciationBalance = getAccountCumulativeBalance(deprAcc);
+        g.depreciationBalance = getAccountCumulativeBalance(deprAcc, true);
         g.depreciationNameAr = deprAcc.nameAr;
       }
     }
     g.netBookValue = g.costBalance - g.depreciationBalance;
   });
 
-  // Handle any other fixed asset accounts outside the standard 6
   fixedCostAccounts.forEach(fa => {
     if (!fixedAssetGroups.some(g => g.costCode === fa.code)) {
       const costBal = getAccountCumulativeBalance(fa);
@@ -2036,54 +2224,67 @@ export function computeBalanceSheet(
     }
   });
 
-  // Calculate Fixed Asset Totals
-  const totalFixedAssetsCost = fixedCostAccounts.reduce((s, a) => s + getAccountCumulativeBalance(a), 0);
-  const totalAccumulatedDepreciation = deprAccounts.reduce((s, a) => s + getAccountCumulativeBalance(a), 0);
-  const totalNetFixedAssets = totalFixedAssetsCost - totalAccumulatedDepreciation;
+  const totalFixedAssetsCost = Math.round(fixedCostAccounts.reduce((s, a) => s + getAccountCumulativeBalance(a), 0) * 100) / 100;
+  const totalAccumulatedDepreciation = Math.round(deprAccounts.reduce((s, a) => s + getAccountCumulativeBalance(a, true), 0) * 100) / 100;
+  const totalNetFixedAssets = Math.round((totalFixedAssetsCost - totalAccumulatedDepreciation) * 100) / 100;
 
-  // Other non-current assets (if any)
-  const otherNonCurrentAssets = leafAccounts
-    .filter(a => a.type === "assets" && a.code.startsWith("12") && !a.code.startsWith("1201") && !a.code.startsWith("1202"))
-    .map(a => ({
-      ...a,
-      balance: getAccountCumulativeBalance(a),
-    }));
-  const totalOtherNonCurrentAssets = otherNonCurrentAssets.reduce((s, a) => s + a.balance, 0);
+  // Other non-current or unclassified asset accounts
+  const otherNonCurrentAssets = bsAccounts
+    .filter(
+      a =>
+        a.type === "assets" &&
+        !String(a.code || "").startsWith("11") &&
+        !String(a.code || "").startsWith("1201") &&
+        !String(a.code || "").startsWith("1202")
+    )
+    .map(a => ({ ...a, balance: getAccountCumulativeBalance(a) }));
+  const totalOtherNonCurrentAssets = Math.round(otherNonCurrentAssets.reduce((s, a) => s + a.balance, 0) * 100) / 100;
 
-  // Total Net Assets = Current Assets + Net Fixed Assets + Other Non Current
-  const totalAssets = totalCurrentAssets + totalNetFixedAssets + totalOtherNonCurrentAssets;
+  const totalAssets = Math.round((totalCurrentAssets + totalNetFixedAssets + totalOtherNonCurrentAssets) * 100) / 100;
 
-  // 3. Liabilities (Current 21... and Non-Current 22...)
-  const currentLiabilities = leafAccounts
-    .filter(a => a.type === "liabilities" && a.code.startsWith("21"))
-    .map(a => ({
-      ...a,
-      balance: getAccountCumulativeBalance(a),
-    }));
-  const totalCurrentLiabilities = currentLiabilities.reduce((s, a) => s + a.balance, 0);
+  // 3. Liabilities (Current 21... and Non-Current 22... / any other 2...)
+  const currentLiabilities = bsAccounts
+    .filter(a => a.type === "liabilities" && String(a.code || "").startsWith("21"))
+    .map(a => ({ ...a, balance: getAccountCumulativeBalance(a) }));
+  const totalCurrentLiabilities = Math.round(currentLiabilities.reduce((s, a) => s + a.balance, 0) * 100) / 100;
 
-  const nonCurrentLiabilities = leafAccounts
-    .filter(a => a.type === "liabilities" && a.code.startsWith("22"))
-    .map(a => ({
-      ...a,
-      balance: getAccountCumulativeBalance(a),
-    }));
-  const totalNonCurrentLiabilities = nonCurrentLiabilities.reduce((s, a) => s + a.balance, 0);
+  const nonCurrentLiabilities = bsAccounts
+    .filter(a => a.type === "liabilities" && !String(a.code || "").startsWith("21"))
+    .map(a => ({ ...a, balance: getAccountCumulativeBalance(a) }));
+  const totalNonCurrentLiabilities = Math.round(nonCurrentLiabilities.reduce((s, a) => s + a.balance, 0) * 100) / 100;
 
-  const totalLiabilities = totalCurrentLiabilities + totalNonCurrentLiabilities;
+  const totalLiabilities = Math.round((totalCurrentLiabilities + totalNonCurrentLiabilities) * 100) / 100;
 
-  // 4. Equity & Net Income
-  const equityAccounts = leafAccounts
+  // 4. Equity & Cumulative / Current-Period Net Income from GL Income Statement
+  const equityAccounts = bsAccounts
     .filter(a => a.type === "equity")
-    .map(a => ({
-      ...a,
-      balance: getAccountCumulativeBalance(a),
-    }));
-  const totalEquityBeforeProfit = equityAccounts.reduce((s, a) => s + a.balance, 0);
+    .map(a => ({ ...a, balance: getAccountCumulativeBalance(a) }));
+  const totalEquityBeforeProfit = Math.round(equityAccounts.reduce((s, a) => s + a.balance, 0) * 100) / 100;
 
-  const { netIncome } = computeIncomeStatement(accounts, entries);
-  const totalEquity = totalEquityBeforeProfit + netIncome;
-  const totalLiabilitiesAndEquity = totalLiabilities + totalEquity;
+  const { netIncome } = computeIncomeStatement(accounts, entries, [], [], [], {
+    dateFrom: options?.periodDateFrom,
+    dateTo: options?.asOfDate,
+  });
+  // Include any opening-entry P&L lines if an opening entry ever posted directly to revenue/expense (rare, keeps invariant exact)
+  let openingNominalNet = 0;
+  (entries || []).forEach(e => {
+    if (!e || e.status === "draft" || String(e.status) === "cancelled") return;
+    if (options?.asOfDate && e.date && e.date > options.asOfDate) return;
+    const isOpening =
+      e.referenceType === "opening_entry" ||
+      e.entryNumber?.startsWith("OPENING-") ||
+      e.entryNumber?.startsWith("JV-OPENING-");
+    if (!isOpening) return;
+    const byId = new Map(accounts.map(a => [a.id, a]));
+    const byCode = new Map(accounts.map(a => [a.code, a]));
+    for (const l of e.lines || []) {
+      const a = byId.get(l.accountId) || byCode.get(l.accountCode);
+      if (a?.type === "revenue") openingNominalNet += (Number(l.credit) || 0) - (Number(l.debit) || 0);
+      else if (a?.type === "expense") openingNominalNet -= (Number(l.debit) || 0) - (Number(l.credit) || 0);
+    }
+  });
+  const totalEquity = Math.round((totalEquityBeforeProfit + netIncome + openingNominalNet) * 100) / 100;
+  const totalLiabilitiesAndEquity = Math.round((totalLiabilities + totalEquity) * 100) / 100;
 
   const isBalanced = Math.abs(totalAssets - totalLiabilitiesAndEquity) < 0.01;
 
@@ -2340,5 +2541,143 @@ export function generateAssetDepreciationJournalEntry(
     isBalanced: true,
     status: "posted",
     createdBy: createdBy || "النظام (إهلاك تلقائي)",
+  };
+}
+
+export interface InventoryReconciliationItemRow {
+  productId: string;
+  sku: string;
+  nameAr: string;
+  nameEn: string;
+  categoryNameAr: string;
+  quantity: number;
+  costPrice: number;
+  totalValue: number;
+}
+
+export interface InventoryGLReconciliationResult {
+  inventoryAccountCode: string;
+  inventoryAccountNameAr: string;
+  totalItemQuantity: number;
+  totalItemValue: number;
+  glInventoryDebit: number;
+  glInventoryCredit: number;
+  glInventoryBalance: number;
+  difference: number;
+  isReconciled: boolean;
+  items: InventoryReconciliationItemRow[];
+  unlinkedManualLines: Array<{
+    entryId: string;
+    entryNumber: string;
+    date: string;
+    referenceType: string;
+    description: string;
+    debit: number;
+    credit: number;
+  }>;
+}
+
+export function computeInventoryGLReconciliation(params: {
+  products: Product[];
+  accounts: Account[];
+  journalEntries: JournalEntry[];
+  categories?: Array<{ id: string; nameAr: string; nameEn?: string }>;
+}): InventoryGLReconciliationResult {
+  const { products, accounts, journalEntries, categories = [] } = params;
+  const catMap = new Map(categories.map((c) => [c.id, c.nameAr]));
+
+  const items: InventoryReconciliationItemRow[] = [];
+  let totalItemQuantity = 0;
+  let totalItemValue = 0;
+
+  for (const prod of products || []) {
+    const qty = Object.values(prod.warehouseStock || {}).reduce(
+      (sum, q) => sum + (Number(q) || 0),
+      0
+    );
+    const cost = roundMoney(prod.costPrice);
+    const val = mulMoney(qty, cost);
+    totalItemQuantity += qty;
+    totalItemValue = addMoney(totalItemValue, val);
+    items.push({
+      productId: prod.id,
+      sku: prod.sku,
+      nameAr: prod.nameAr,
+      nameEn: prod.nameEn,
+      categoryNameAr: catMap.get(prod.categoryId) || "عام",
+      quantity: qty,
+      costPrice: cost,
+      totalValue: val,
+    });
+  }
+  totalItemValue = Math.round(totalItemValue * 100) / 100;
+
+  const invAccounts = (accounts || []).filter(
+    (a) => a.code === "1103001" || a.code === "1103" || a.code === "1130"
+  );
+  const invAccountIds = new Set(invAccounts.map((a) => a.id));
+  const primaryInvAcc = invAccounts[0];
+
+  let glInventoryDebit = 0;
+  let glInventoryCredit = 0;
+  const unlinkedManualLines: InventoryGLReconciliationResult["unlinkedManualLines"] = [];
+
+  for (const je of journalEntries || []) {
+    if (je.status === "draft" || String(je.status) === "cancelled") continue;
+    for (const line of je.lines || []) {
+      const code = String(line.accountCode || "");
+      const isInvLine =
+        invAccountIds.has(line.accountId) ||
+        code === "1103001" ||
+        code === "1103" ||
+        code === "1130";
+      if (!isInvLine) continue;
+
+      const dr = roundMoney(line.debit);
+      const cr = roundMoney(line.credit);
+      glInventoryDebit = addMoney(glInventoryDebit, dr);
+      glInventoryCredit = addMoney(glInventoryCredit, cr);
+
+      const refType = String(je.referenceType || "manual");
+      const hasItemTag = /\[ITEM:[^\]]+\]/.test(`${line.description || ""} ${je.description || ""}`);
+      const isItemLinkedType =
+        refType === "opening_balance" ||
+        refType === "adjustment" ||
+        refType === "sales_invoice" ||
+        refType === "sales_return" ||
+        refType === "purchase_invoice" ||
+        refType === "purchase_return";
+
+      if (!isItemLinkedType && !hasItemTag && (dr > 0 || cr > 0)) {
+        unlinkedManualLines.push({
+          entryId: je.id,
+          entryNumber: je.entryNumber,
+          date: je.date,
+          referenceType: refType,
+          description: line.description || je.description || "",
+          debit: dr,
+          credit: cr,
+        });
+      }
+    }
+  }
+
+  glInventoryDebit = Math.round(glInventoryDebit * 100) / 100;
+  glInventoryCredit = Math.round(glInventoryCredit * 100) / 100;
+  const glInventoryBalance = Math.round((glInventoryDebit - glInventoryCredit) * 100) / 100;
+  const difference = Math.round((totalItemValue - glInventoryBalance) * 100) / 100;
+
+  return {
+    inventoryAccountCode: primaryInvAcc?.code || "1103001",
+    inventoryAccountNameAr: primaryInvAcc?.nameAr || "مخزون بضاعة تامة",
+    totalItemQuantity,
+    totalItemValue,
+    glInventoryDebit,
+    glInventoryCredit,
+    glInventoryBalance,
+    difference,
+    isReconciled: Math.abs(difference) < 0.01 && unlinkedManualLines.length === 0,
+    items,
+    unlinkedManualLines,
   };
 }

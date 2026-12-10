@@ -45,7 +45,7 @@ export default function SuperAdminPortalPage() {
   const [actionBusy, setActionBusy] = useState(false);
   const [bannerMsg, setBannerMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [cpData, setCpData] = useState<any>(null);
-  const [selectedCompanyId, setSelectedCompanyId] = useState<string>("00000000-0000-0000-0000-000000000001");
+  const [selectedCompanyId, setSelectedCompanyId] = useState<string>("");
 
   // Provisioning Wizard State
   const [provForm, setProvForm] = useState({
@@ -79,7 +79,7 @@ export default function SuperAdminPortalPage() {
     email: "",
     fullName: "",
     password: "Sanad@2026",
-    companyId: "00000000-0000-0000-0000-000000000001",
+    companyId: "",
     roleCode: "company_admin",
     membershipStatus: "active",
   });
@@ -89,8 +89,8 @@ export default function SuperAdminPortalPage() {
     versionNumber: "2.5.1",
     releaseTitle: "",
     releaseNotes: "",
-    requiredSchemaVersion: "00010",
-    minCompatibleSchemaVersion: "00009",
+    requiredSchemaVersion: "00011",
+    minCompatibleSchemaVersion: "00011",
   });
 
   const loadControlPlane = useCallback(async () => {
@@ -185,6 +185,16 @@ export default function SuperAdminPortalPage() {
   }
 
   const metrics = cpData?.metrics || {};
+  const latestSchemaVersion = metrics.latestSchemaVersion || "00011";
+  const behindMigrationCompanies = (cpData?.companies || []).filter(
+    (c: any) =>
+      c.isBehindLatestMigration ||
+      (c.pendingMigrationsCount || 0) > 0 ||
+      (c.database?.schemaVersion || "00001") < latestSchemaVersion
+  );
+  const failedMigrationCompanies = (cpData?.companies || []).filter(
+    (c: any) => c.database?.lastMigrationStatus === "failed"
+  );
 
   return (
     <div className="space-y-6 pb-12">
@@ -200,7 +210,7 @@ export default function SuperAdminPortalPage() {
                 بوابة الإدارة المركزية للمنصة – مخالصة (Mokhalasa SaaS)
               </h1>
               <span className="px-2.5 py-0.5 rounded-full bg-[var(--positive-subtle)] border border-[var(--border-strong)] text-[var(--positive)] text-[11px] font-mono font-bold">
-                App v{metrics.currentAppVersion || "2.5.0"} • Schema v{metrics.latestSchemaVersion || "00010"}
+                App v{metrics.currentAppVersion || "2.5.0"} • Schema v{metrics.latestSchemaVersion || "00011"}
               </span>
               {cpData?.storageDiagnostics && (
                 <span
@@ -267,6 +277,80 @@ export default function SuperAdminPortalPage() {
         </div>
       )}
 
+      {/* Failed Migration Alert Banner with Retry */}
+      {failedMigrationCompanies.length > 0 && (
+        <div className="p-4 rounded-[var(--radius-md)] border border-[var(--negative)] bg-[var(--negative-subtle)] text-[var(--text-primary)] space-y-2.5">
+          <div className="flex items-start gap-2.5 text-xs">
+            <AlertTriangle className="w-5 h-5 text-[var(--negative)] shrink-0 mt-0.5" />
+            <div className="font-bold text-[var(--negative)]">
+              فشل تلقائي في ترقية قاعدة البيانات لـ {failedMigrationCompanies.length} شركة — يرجى المراجعة وإعادة المحاولة
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {failedMigrationCompanies.map((c: any) => (
+              <div
+                key={c.id}
+                className="flex items-center gap-2 px-3 py-1.5 rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border)] text-xs"
+              >
+                <span className="font-bold text-[var(--text-primary)]">{c.companyName}</span>
+                <span className="text-[11px] font-mono text-[var(--text-secondary)]">
+                  (v{c.database?.schemaVersion || "00001"})
+                </span>
+                <button
+                  type="button"
+                  disabled={actionBusy}
+                  onClick={() =>
+                    executeControlAction("run_migration", {
+                      companyId: c.id,
+                      executionMode: "production",
+                    })
+                  }
+                  className="px-2.5 py-1 rounded-[var(--radius-sm)] bg-[var(--negative)] text-[var(--brand-on)] text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                >
+                  إعادة المحاولة (Retry)
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Behind-Latest-Migration Alert Banner */}
+      {behindMigrationCompanies.length > 0 && (
+        <div className="p-4 rounded-[var(--radius-md)] border border-[var(--warning)] bg-[var(--warning-subtle)] text-[var(--text-primary)] flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5 text-xs">
+            <AlertTriangle className="w-5 h-5 text-[var(--warning)] shrink-0 mt-0.5" />
+            <div>
+              <div className="font-bold text-[var(--warning)]">
+                تنبيه: توجد {behindMigrationCompanies.length} شركة متأخرة عن أحدث ترقية لقاعدة البيانات (v{latestSchemaVersion})
+              </div>
+              <div className="text-[var(--text-secondary)] mt-1">
+                {behindMigrationCompanies
+                  .map((c: any) => `${c.companyName} (v${c.database?.schemaVersion || "00001"} • متأخر بـ ${c.pendingMigrationsCount || 1})`)
+                  .join(" • ")}
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={actionBusy}
+              onClick={() => executeControlAction("run_all_pending_migrations", {})}
+              className="px-3.5 py-2 rounded-[var(--radius-sm)] bg-[var(--warning)] text-[var(--text-primary)] text-xs font-bold cursor-pointer disabled:opacity-50"
+            >
+              ترقية الكل الآن
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("migrations")}
+              className="px-3.5 py-2 rounded-[var(--radius-sm)] bg-[var(--brand)] text-[var(--brand-on)] text-xs font-bold cursor-pointer"
+            >
+              إدارة الترقيات ({behindMigrationCompanies.length})
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Navigation Tabs */}
       <div className="flex flex-wrap items-center gap-2 bg-[var(--bg-surface)] p-2 rounded-[var(--radius-md)] border border-[var(--border)]">
         {[
@@ -313,6 +397,25 @@ export default function SuperAdminPortalPage() {
                 اضغط على أي شركة للدخول الفوري إلى نظامها المحاسبي المعزول
               </span>
             </div>
+            {(cpData?.companies || []).length === 0 ? (
+              <div className="p-6 rounded-[var(--radius-md)] bg-[var(--bg-subtle)] border border-[var(--border)] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div>
+                  <div className="text-sm font-bold text-[var(--text-primary)]">
+                    لا توجد شركات مسجلة على المنصة بعد
+                  </div>
+                  <div className="text-xs text-[var(--text-secondary)] mt-1">
+                    المنصة جاهزة للعمل. يمكنك تأسيس أول شركة مباشرة أو دعوة العملاء للتسجيل عبر صفحة الاشتراك.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("provisioning")}
+                  className="px-4 py-2 rounded-[var(--radius-sm)] bg-[var(--brand)] text-[var(--brand-on)] text-xs font-bold shrink-0 cursor-pointer"
+                >
+                  تأسيس أول شركة الآن
+                </button>
+              </div>
+            ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {(cpData?.companies || []).map((c: any) => (
                 <div
@@ -355,6 +458,7 @@ export default function SuperAdminPortalPage() {
                 </div>
               ))}
             </div>
+            )}
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">

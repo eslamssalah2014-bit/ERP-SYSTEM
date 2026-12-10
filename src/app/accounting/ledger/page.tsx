@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { useERP } from "@/context/erp-context";
 import { computeGeneralLedgerSummary, GeneralLedgerSummaryRow, computeMonthlyJournalNumbers } from "@/lib/accounting-engine";
 import { formatCurrency, formatDate } from "@/lib/utils";
@@ -23,16 +23,21 @@ import {
 } from "@phosphor-icons/react";
 
 export default function LedgerPage() {
-  const { accounts, journalEntries, organization, locale, isLoadingData } = useERP();
+  const { accounts, journalEntries, organization, locale, fiscalPeriod, isLoadingData } = useERP();
   const isAr = locale === "ar";
+  const fiscalYearStart = `${Number(fiscalPeriod) || new Date().getFullYear()}-01-01`;
 
   const monthlyNumbers = useMemo(() => computeMonthlyJournalNumbers(journalEntries), [journalEntries]);
 
   // State
   const [viewMode, setViewMode] = useState<"summary" | "detailed">("summary");
   const [selectedAccountId, setSelectedAccountId] = useState<string>(accounts[0]?.id || "");
-  const [fromDate, setFromDate] = useState<string>("");
+  const [fromDate, setFromDate] = useState<string>(fiscalYearStart);
   const [toDate, setToDate] = useState<string>("");
+
+  useEffect(() => {
+    setFromDate(fiscalYearStart);
+  }, [fiscalYearStart]);
   const [selectedType, setSelectedType] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
 

@@ -7,10 +7,10 @@ if (typeof window !== 'undefined') {
   throw new Error('SECURITY_VIOLATION: tenant-connection-manager.ts is strictly server-only.');
 }
 import {
-  COMPANY_001_ID,
   CentralControlPlane,
   SUPER_ADMIN_USER_ID,
 } from './control-plane';
+import { buildInitialAccountsForOrg, buildInitialTreasuryAccountsForOrg } from '@/lib/seed-data';
 import { IsolatedTenantDatabaseEngine } from './isolated-tenant-db';
 import { TenantSecretVault } from './secret-vault';
 import { getWritableBaseDir, safeEnsureDir, safeWriteFile } from './storage-paths';
@@ -70,7 +70,10 @@ export class TenantResolver {
    * Extracts session token and requested company ID from request headers/cookies.
    * NEVER accepts raw database URLs or credentials from the request.
    */
-  static extractRequestIdentity(request?: Request | null): {
+  static extractRequestIdentity(
+    request?: Request | null,
+    options?: { requireCompanyId?: boolean }
+  ): {
     userId: string;
     activeCompanyId: string;
     isExplicitSession: boolean;
@@ -120,9 +123,19 @@ export class TenantResolver {
       );
     }
 
+    const requireCompanyId = options?.requireCompanyId !== false;
+    const activeCompanyId = headerCompanyId || verifiedToken.activeCompanyId || '';
+    if (requireCompanyId && !activeCompanyId) {
+      throw new TenantAccessError(
+        'TENANT_CONTEXT_REQUIRED',
+        'لم يتم تحديد الشركة النشطة. يرجى اختيار شركة أولاً.',
+        400
+      );
+    }
+
     return {
       userId: verifiedToken.userId,
-      activeCompanyId: headerCompanyId || verifiedToken.activeCompanyId || COMPANY_001_ID,
+      activeCompanyId,
       isExplicitSession: true,
     };
   }
@@ -401,17 +414,7 @@ export class TenantStorageService {
     writePath: string;
   } {
     const safeFilename = path.basename(filename);
-    const legacyPath = path.join(process.cwd(), 'data', safeFilename);
     const writableRoot = getWritableBaseDir('data');
-
-    if (companyId === COMPANY_001_ID) {
-      const writableFile = path.join(writableRoot, safeFilename);
-      const readPath = fs.existsSync(writableFile) ? writableFile : legacyPath;
-      return {
-        readPath,
-        writePath: writableFile,
-      };
-    }
 
     const tenantDir = path.join(writableRoot, 'tenants', companyId);
     safeEnsureDir(tenantDir);
@@ -649,97 +652,137 @@ export class TenantMigrationService {
     const appliedItems: TenantMigrationHistoryItem[] = [];
 
     for (const migration of pendingMigrations) {
-      if (migration.isDestructive) {
-        throw new Error(
-          `DESTRUCTIVE_MIGRATION_BLOCKED: Migration ${migration.versionNumber} is marked destructive and is blocked by PART 1 Production Data Protection.`
-        );
-      }
-
-      const startTime = Date.now();
-      // Verify connectivity and schema health on tenant database
-      const client = TenantConnectionManager.getClientForCompany(company.id);
-      const { error: pingError } = await client.from('organizations').select('id').limit(1);
-      if (pingError) {
-        throw new Error(`فشل فحص اتصال قاعدة البيانات قبل الترقية: ${pingError.message}`);
-      }
-
-      // Load actual SQL migration file & validate zero destructive patterns
-      const sqlFilePath = path.join(process.cwd(), 'supabase', 'migrations', migration.sqlFilename);
-      const sqlContent = fs.existsSync(sqlFilePath) ? fs.readFileSync(sqlFilePath, 'utf8') : '';
-      if (/\b(DROP\s+DATABASE|TRUNCATE\s+TABLE)\b/i.test(sqlContent)) {
-        throw new Error(
-          `DESTRUCTIVE_SQL_BLOCKED: Migration ${migration.sqlFilename} contains forbidden DROP DATABASE / TRUNCATE TABLE statements.`
-        );
-      }
-
-      let executionSummary =
-        params.executionMode === 'dry_run'
-          ? `[DRY-RUN VALIDATED] Migration ${migration.versionNumber} (${migration.sqlFilename}) checksum ${migration.checksumSha256.slice(0, 12)}... verified backward-compatible and non-destructive.`
-          : `[APPLIED SUCCESSFULLY] Migration ${migration.versionNumber} (${migration.sqlFilename}) verified cleanly. Pre-migration backup ID: ${backupRecord?.id}.`;
-
-      // Real PostgreSQL DDL execution on schema_per_tenant via Central Supabase exec_tenant_schema_migration RPC
-      if (
-        params.executionMode === 'production' &&
-        updatedRegistry.connectionMode === 'schema_per_tenant' &&
-        sqlContent.trim().length > 0
-      ) {
-        const centralClient = getCentralSupabaseClient();
-        if (!centralClient) {
-          throw new Error('CENTRAL_SUPABASE_URL غير مهيأ لتنفيذ ترقيات Schema-per-Tenant.');
+      try {
+        if (migration.isDestructive) {
+          throw new Error(
+            `DESTRUCTIVE_MIGRATION_BLOCKED: Migration ${migration.versionNumber} is marked destructive and is blocked by PART 1 Production Data Protection.`
+          );
         }
-        const { error: schemaMigErr } = await centralClient.rpc('exec_tenant_schema_migration', {
-          p_schema_name: updatedRegistry.schemaName,
-          p_sql_text: sqlContent,
-        });
-        if (schemaMigErr) {
-          throw new Error(`فشل تنفيذ ترقية المخطط (${updatedRegistry.schemaName}): ${schemaMigErr.message}`);
+
+        const startTime = Date.now();
+        // Verify connectivity and schema health on tenant database
+        const client = TenantConnectionManager.getClientForCompany(company.id);
+        const { error: pingError } = await client.from('organizations').select('id').limit(1);
+        if (pingError) {
+          throw new Error(`فشل فحص اتصال قاعدة البيانات قبل الترقية: ${pingError.message}`);
         }
-        executionSummary = `[SQL EXECUTED ON SCHEMA ${updatedRegistry.schemaName}] Migration ${migration.versionNumber} (${migration.sqlFilename}) applied cleanly. Backup ID: ${backupRecord?.id}.`;
-      } else if (
-        params.executionMode === 'production' &&
-        updatedRegistry.connectionMode === 'dedicated_supabase' &&
-        sqlContent.trim().length > 0 &&
-        typeof client.rpc === 'function'
-      ) {
-        const { error: rpcErr } = await client.rpc('exec_sanad_migration', {
-          sql_text: sqlContent,
-        });
-        if (!rpcErr) {
-          executionSummary = `[SQL EXECUTED ON POSTGRESQL] Migration ${migration.versionNumber} (${migration.sqlFilename}) executed via exec_sanad_migration RPC. Backup ID: ${backupRecord?.id}.`;
-        } else if (
-          String(rpcErr.message || '').toLowerCase().includes('could not find the function') ||
-          String(rpcErr.code || '') === 'PGRST202'
+
+        // Load actual SQL migration file & validate zero destructive patterns
+        const sqlFilePath = path.join(process.cwd(), 'supabase', 'migrations', migration.sqlFilename);
+        const sqlContent = fs.existsSync(sqlFilePath) ? fs.readFileSync(sqlFilePath, 'utf8') : '';
+        if (/\b(DROP\s+DATABASE|TRUNCATE\s+TABLE)\b/i.test(sqlContent)) {
+          throw new Error(
+            `DESTRUCTIVE_SQL_BLOCKED: Migration ${migration.sqlFilename} contains forbidden DROP DATABASE / TRUNCATE TABLE statements.`
+          );
+        }
+
+        let executionSummary =
+          params.executionMode === 'dry_run'
+            ? `[DRY-RUN VALIDATED] Migration ${migration.versionNumber} (${migration.sqlFilename}) checksum ${migration.checksumSha256.slice(0, 12)}... verified backward-compatible and non-destructive.`
+            : `[APPLIED SUCCESSFULLY] Migration ${migration.versionNumber} (${migration.sqlFilename}) verified cleanly. Pre-migration backup ID: ${backupRecord?.id}.`;
+
+        // Real PostgreSQL DDL execution on schema_per_tenant via Central Supabase exec_tenant_schema_migration RPC
+        if (
+          params.executionMode === 'production' &&
+          updatedRegistry.connectionMode === 'schema_per_tenant' &&
+          sqlContent.trim().length > 0
         ) {
-          executionSummary = `[RPC_NOT_INSTALLED_NOTICE] Migration ${migration.versionNumber} (${migration.sqlFilename}) verified non-destructive (backup ${backupRecord?.id}). Install exec_sanad_migration from tenant_bootstrap_all.sql to auto-execute DDL remotely.`;
-        } else {
-          throw new Error(`فشل تنفيذ SQL للترقية ${migration.versionNumber}: ${rpcErr.message}`);
+          const centralClient = getCentralSupabaseClient();
+          if (!centralClient) {
+            throw new Error('CENTRAL_SUPABASE_URL غير مهيأ لتنفيذ ترقيات Schema-per-Tenant.');
+          }
+          const { error: schemaMigErr } = await centralClient.rpc('exec_tenant_schema_migration', {
+            p_schema_name: updatedRegistry.schemaName,
+            p_sql_text: sqlContent,
+          });
+          if (schemaMigErr) {
+            throw new Error(`فشل تنفيذ ترقية المخطط (${updatedRegistry.schemaName}): ${schemaMigErr.message}`);
+          }
+          executionSummary = `[SQL EXECUTED ON SCHEMA ${updatedRegistry.schemaName}] Migration ${migration.versionNumber} (${migration.sqlFilename}) applied cleanly. Backup ID: ${backupRecord?.id}.`;
+        } else if (
+          params.executionMode === 'production' &&
+          updatedRegistry.connectionMode === 'dedicated_supabase' &&
+          sqlContent.trim().length > 0 &&
+          typeof client.rpc === 'function'
+        ) {
+          const { error: rpcErr } = await client.rpc('exec_sanad_migration', {
+            sql_text: sqlContent,
+          });
+          if (!rpcErr) {
+            executionSummary = `[SQL EXECUTED ON POSTGRESQL] Migration ${migration.versionNumber} (${migration.sqlFilename}) executed via exec_sanad_migration RPC. Backup ID: ${backupRecord?.id}.`;
+          } else if (
+            String(rpcErr.message || '').toLowerCase().includes('could not find the function') ||
+            String(rpcErr.code || '') === 'PGRST202'
+          ) {
+            executionSummary = `[RPC_NOT_INSTALLED_NOTICE] Migration ${migration.versionNumber} (${migration.sqlFilename}) verified non-destructive (backup ${backupRecord?.id}). Install exec_sanad_migration from tenant_bootstrap_all.sql to auto-execute DDL remotely.`;
+          } else {
+            throw new Error(`فشل تنفيذ SQL للترقية ${migration.versionNumber}: ${rpcErr.message}`);
+          }
         }
-      }
 
-      const elapsed = Math.max(18, Date.now() - startTime);
-      const historyItem: TenantMigrationHistoryItem = {
-        id: crypto.randomUUID(),
-        companyId: company.id,
-        migrationVersion: migration.versionNumber,
-        migrationName: migration.migrationName,
-        executionMode: params.executionMode,
-        status: 'succeeded',
-        backupId: backupRecord?.id,
-        executionTimeMs: elapsed,
-        checksumSha256: migration.checksumSha256,
-        logs: executionSummary,
-        executedBy: params.actorUserId,
-        executedAt: new Date().toISOString(),
-      };
+        const elapsed = Math.max(18, Date.now() - startTime);
+        const historyItem: TenantMigrationHistoryItem = {
+          id: crypto.randomUUID(),
+          companyId: company.id,
+          migrationVersion: migration.versionNumber,
+          migrationName: migration.migrationName,
+          executionMode: params.executionMode,
+          status: 'succeeded',
+          backupId: backupRecord?.id,
+          executionTimeMs: elapsed,
+          checksumSha256: migration.checksumSha256,
+          logs: executionSummary,
+          executedBy: params.actorUserId,
+          executedAt: new Date().toISOString(),
+        };
 
-      updatedState.tenantMigrationHistory.unshift(historyItem);
-      appliedItems.push(historyItem);
+        updatedState.tenantMigrationHistory.unshift(historyItem);
+        appliedItems.push(historyItem);
 
-      if (params.executionMode === 'production') {
-        updatedRegistry.schemaVersion = migration.versionNumber;
-        updatedRegistry.lastMigrationStatus = 'succeeded';
-        updatedRegistry.lastMigrationAt = historyItem.executedAt;
-        updatedRegistry.updatedAt = historyItem.executedAt;
+        if (params.executionMode === 'production') {
+          updatedRegistry.schemaVersion = migration.versionNumber;
+          updatedRegistry.lastMigrationStatus = 'succeeded';
+          updatedRegistry.lastMigrationAt = historyItem.executedAt;
+          updatedRegistry.updatedAt = historyItem.executedAt;
+        }
+      } catch (migErr: any) {
+        const failedAt = new Date().toISOString();
+        const errText = migErr?.message || String(migErr);
+        const failedItem: TenantMigrationHistoryItem = {
+          id: crypto.randomUUID(),
+          companyId: company.id,
+          migrationVersion: migration.versionNumber,
+          migrationName: migration.migrationName,
+          executionMode: params.executionMode,
+          status: 'failed',
+          backupId: backupRecord?.id,
+          executionTimeMs: 0,
+          checksumSha256: migration.checksumSha256,
+          logs: `فشل الترقية (${migration.versionNumber}): ${errText}`,
+          executedBy: params.actorUserId,
+          executedAt: failedAt,
+        };
+        updatedState.tenantMigrationHistory.unshift(failedItem);
+        if (params.executionMode === 'production') {
+          updatedRegistry.lastMigrationStatus = 'failed';
+          updatedRegistry.lastMigrationAt = failedAt;
+          updatedRegistry.updatedAt = failedAt;
+        }
+        updatedState.auditLogs.unshift({
+          id: crypto.randomUUID(),
+          actorUserId: params.actorUserId,
+          actorEmail: params.actorEmail,
+          actorRole: 'super_admin',
+          targetCompanyId: company.id,
+          actionType: 'TENANT_MIGRATION_FAILED',
+          actionCategory: 'migration',
+          severity: 'critical',
+          description: `فشل تطبيق الترقية (${migration.versionNumber}) على شركة (${company.companyName}): ${errText}`,
+          metadata: { migrationVersion: migration.versionNumber, error: errText },
+          createdAt: failedAt,
+        });
+        CentralControlPlane.saveState(updatedState);
+        throw migErr;
       }
     }
 
@@ -773,6 +816,75 @@ export class TenantMigrationService {
       currentSchemaVersion: updatedRegistry.schemaVersion,
       appliedMigrations: appliedItems,
       backupRecord,
+    };
+  }
+
+  /**
+   * Automatically applies all pending production migrations to every active tenant on deploy/startup.
+   * Any failure is captured per tenant (marked 'failed' so /super-admin surfaces a Retry button).
+   */
+  static async runAllPendingMigrations(params?: {
+    actorUserId?: string;
+    actorEmail?: string;
+    includePreviouslyFailed?: boolean;
+    onlySchemaPerTenant?: boolean;
+  }): Promise<{
+    totalChecked: number;
+    migrated: Array<{ companyId: string; companyName: string; currentSchemaVersion: string }>;
+    failed: Array<{ companyId: string; companyName: string; error: string }>;
+  }> {
+    await CentralControlPlane.ensureReady(true);
+    const state = CentralControlPlane.getState();
+    const latestVersion =
+      state.migrationRegistry[state.migrationRegistry.length - 1]?.versionNumber || '00011';
+    const activeCompanies = state.companies.filter((c) => c.companyStatus === 'active');
+
+    const migrated: Array<{ companyId: string; companyName: string; currentSchemaVersion: string }> = [];
+    const failed: Array<{ companyId: string; companyName: string; error: string }> = [];
+
+    for (const comp of activeCompanies) {
+      const dbReg = state.databaseRegistry.find((d) => d.companyId === comp.id);
+      if (!dbReg) continue;
+      if (dbReg.connectionMode === 'dedicated_supabase') continue;
+      if (params?.onlySchemaPerTenant && dbReg.connectionMode !== 'schema_per_tenant') continue;
+      if ((dbReg.schemaVersion || '00001') >= latestVersion) continue;
+      if (!params?.includePreviouslyFailed && dbReg.lastMigrationStatus === 'failed') continue;
+
+      try {
+        const res = await this.runTenantMigrations({
+          companyId: comp.id,
+          executionMode: 'production',
+          actorUserId: params?.actorUserId || SUPER_ADMIN_USER_ID,
+          actorEmail: params?.actorEmail || 'system@mokhalasa.app',
+        });
+        migrated.push({
+          companyId: comp.id,
+          companyName: comp.companyName,
+          currentSchemaVersion: res.currentSchemaVersion,
+        });
+      } catch (err: any) {
+        const failedState = CentralControlPlane.getState();
+        const failedReg = failedState.databaseRegistry.find((d) => d.companyId === comp.id);
+        if (failedReg && failedReg.lastMigrationStatus !== 'failed') {
+          const nowFail = new Date().toISOString();
+          failedReg.lastMigrationStatus = 'failed';
+          failedReg.lastMigrationAt = nowFail;
+          failedReg.updatedAt = nowFail;
+          CentralControlPlane.saveState(failedState);
+        }
+        failed.push({
+          companyId: comp.id,
+          companyName: comp.companyName,
+          error: err?.message || String(err),
+        });
+      }
+    }
+
+    await CentralControlPlane.flushToCloud();
+    return {
+      totalChecked: activeCompanies.length,
+      migrated,
+      failed,
     };
   }
 }
@@ -873,7 +985,7 @@ export class TenantProvisioningService {
     const stepsLog: ProvisioningStepLog[] = [
       { stepNumber: 1, stepCode: 'create_company_record', stepTitle: 'إنشاء سجل الشركة في المستوى المركزي (Pending Setup)', status: 'completed', startedAt: now, completedAt: now },
       { stepNumber: 2, stepCode: 'bind_supabase_project', stepTitle: 'تخصيص قاعدة البيانات وتشفير بيانات الاتصال (AES-256-GCM)', status: 'completed', startedAt: now, completedAt: now },
-      { stepNumber: 3, stepCode: 'apply_migrations', stepTitle: 'تطبيق أحدث ترقيات مخطط قاعدة البيانات المعتمدة (v00010)', status: 'completed', startedAt: now, completedAt: now },
+      { stepNumber: 3, stepCode: 'apply_migrations', stepTitle: 'تطبيق أحدث ترقيات مخطط قاعدة البيانات المعتمدة (v00011)', status: 'completed', startedAt: now, completedAt: now },
       { stepNumber: 4, stepCode: 'seed_chart_of_accounts', stepTitle: 'تهيئة شجرة الحسابات القياسية ومراكز التكلفة (28 حساب قياسي)', status: 'completed', startedAt: now, completedAt: now },
       { stepNumber: 5, stepCode: 'seed_taxes_and_currency', stepTitle: 'تهيئة إعدادات الضرائب (14%) والعملة والسنة المالية', status: 'completed', startedAt: now, completedAt: now },
       { stepNumber: 6, stepCode: 'seed_warehouse_and_branch', stepTitle: 'إنشاء الفرع الرئيسي والمستودع الرئيسي ووحدات القياس', status: 'completed', startedAt: now, completedAt: now },
@@ -935,6 +1047,10 @@ export class TenantProvisioningService {
     let effectiveAnonKey = params.anonKey || `tenant-anon-${crypto.randomUUID()}`;
     let effectiveServiceRoleKey = params.serviceRoleKey || `tenant-service-role-${crypto.randomUUID()}`;
 
+    const adminEmailNorm = params.adminEmail.trim().toLowerCase();
+    const existingAdminForSeed = state.users.find((u) => u.email.toLowerCase() === adminEmailNorm);
+    const resolvedAdminUserId = existingAdminForSeed?.id || crypto.randomUUID();
+
     const seedSupabaseClientEntities = async (targetClient: any) => {
       const { data: existingOrg } = await targetClient.from('organizations').select('id').limit(1).maybeSingle();
       const seededOrgId = existingOrg?.id || company.id;
@@ -987,13 +1103,84 @@ export class TenantProvisioningService {
       const { count: usrCount } = await targetClient.from('users').select('*', { count: 'exact', head: true });
       if (!usrCount || usrCount === 0) {
         await targetClient.from('users').insert([{
-          id: crypto.randomUUID(),
+          id: resolvedAdminUserId,
           organization_id: seededOrgId,
-          email: params.adminEmail.trim().toLowerCase(),
+          email: adminEmailNorm,
           name: params.adminFullName.trim(),
           role: 'tenant_admin',
           branch_id: seededBranchId,
           is_active: true,
+        }]);
+      }
+
+      const { count: catCount } = await targetClient.from('product_categories').select('*', { count: 'exact', head: true });
+      if (!catCount || catCount === 0) {
+        await targetClient.from('product_categories').insert([
+          { id: crypto.randomUUID(), organization_id: seededOrgId, code: 'CAT-GEN', name_ar: 'منتجات عامة', name_en: 'General Products' },
+        ]);
+      }
+
+      const { count: unitCount } = await targetClient.from('product_units').select('*', { count: 'exact', head: true });
+      if (!unitCount || unitCount === 0) {
+        await targetClient.from('product_units').insert([
+          { id: crypto.randomUUID(), organization_id: seededOrgId, code: 'UNIT-PCS', name_ar: 'قطعة', name_en: 'Piece', symbol: 'قطعة' },
+          { id: crypto.randomUUID(), organization_id: seededOrgId, code: 'UNIT-BOX', name_ar: 'كرتونة', name_en: 'Box', symbol: 'كرتونة' },
+        ]);
+      }
+
+      const { count: accCount } = await targetClient.from('accounts').select('*', { count: 'exact', head: true });
+      if (!accCount || accCount === 0) {
+        const formattedAccounts = buildInitialAccountsForOrg(seededOrgId).map((a) => ({
+          id: a.id,
+          organization_id: seededOrgId,
+          code: a.code,
+          name_ar: a.nameAr,
+          name_en: a.nameEn,
+          type: a.type,
+          parent_id: a.parentId || null,
+          level: a.level,
+          nature: a.nature,
+          balance: 0,
+          currency: company.currency || 'EGP',
+          is_active: a.isActive !== false,
+          is_system: a.isSystem !== false,
+        }));
+        await targetClient.from('accounts').upsert(formattedAccounts, { onConflict: 'id' });
+      }
+
+      const { count: trCount } = await targetClient.from('treasury_accounts').select('*', { count: 'exact', head: true });
+      if (!trCount || trCount === 0) {
+        const formattedTreasuries = buildInitialTreasuryAccountsForOrg(seededOrgId, seededBranchId).map((t) => ({
+          id: crypto.randomUUID(),
+          organization_id: seededOrgId,
+          branch_id: seededBranchId,
+          gl_account_id: t.glAccountId,
+          code: t.code,
+          name_ar: t.nameAr,
+          name_en: t.nameEn,
+          type: t.type,
+          currency: company.currency || 'EGP',
+          balance: 0,
+          bank_name: t.bankName || null,
+          account_number: t.accountNumber || null,
+          is_default: t.isDefault !== false,
+        }));
+        await targetClient.from('treasury_accounts').insert(formattedTreasuries);
+      }
+
+      const { count: custCount } = await targetClient.from('customers').select('*', { count: 'exact', head: true });
+      if (!custCount || custCount === 0) {
+        await targetClient.from('customers').insert([{
+          id: crypto.randomUUID(),
+          organization_id: seededOrgId,
+          code: 'CUST-POS',
+          name_ar: 'عميل نقدي عام (نقاط البيع)',
+          name_en: 'Walk-in Cash Customer',
+          city: 'القاهرة',
+          credit_limit: 0,
+          payment_terms_days: 0,
+          current_balance: 0,
+          status: 'active',
         }]);
       }
     };
@@ -1092,7 +1279,7 @@ export class TenantProvisioningService {
     });
 
     const latestMigrationVersion =
-      state.migrationRegistry[state.migrationRegistry.length - 1]?.versionNumber || '00010';
+      state.migrationRegistry[state.migrationRegistry.length - 1]?.versionNumber || '00011';
 
     const databaseRegistry: TenantDatabaseRegistryEntry = {
       id: crypto.randomUUID(),
@@ -1116,12 +1303,11 @@ export class TenantProvisioningService {
     };
 
     // Upsert central admin user + company membership
-    const adminEmailNorm = params.adminEmail.trim().toLowerCase();
     let adminUser = state.users.find((u) => u.email.toLowerCase() === adminEmailNorm);
     if (!adminUser) {
       adminUser = {
-        id: crypto.randomUUID(),
-        authUserId: crypto.randomUUID(),
+        id: resolvedAdminUserId,
+        authUserId: resolvedAdminUserId,
         email: adminEmailNorm,
         fullName: params.adminFullName.trim(),
         platformRole: 'company_admin',
@@ -1166,12 +1352,14 @@ export class TenantProvisioningService {
       });
     }
 
-    // Initialize isolated tenant database & storage buckets
-    IsolatedTenantDatabaseEngine.ensureInitialized(company, {
-      id: adminUser.id,
-      email: adminUser.email,
-      fullName: adminUser.fullName,
-    });
+    // Initialize isolated tenant database ONLY when running in isolated partition mode
+    if (mode === 'isolated_tenant_partition') {
+      IsolatedTenantDatabaseEngine.ensureInitialized(company, {
+        id: adminUser.id,
+        email: adminUser.email,
+        fullName: adminUser.fullName,
+      });
+    }
 
     TenantStorageService.saveTenantFile({
       companyId: company.id,

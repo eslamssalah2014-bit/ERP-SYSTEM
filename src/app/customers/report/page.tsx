@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import { useERP } from "@/context/erp-context";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, formatCustomerBalance } from "@/lib/utils";
 import TableSkeleton from "@/components/ui/TableSkeleton";
 import { DateRangePicker } from "@/components/ui/primitives";
 import {
@@ -24,12 +24,17 @@ import {
 export default function CustomerBalancesReportPage() {
   const {
     customers, customerCategories, getCustomerBalancesReport,
-    organization, locale, isLoadingData
+    organization, locale, fiscalPeriod, isLoadingData
   } = useERP();
 
   const isAr = locale === "ar";
-  const [fromDate, setFromDate] = useState("2026-01-01");
+  const fiscalYearStart = `${Number(fiscalPeriod) || new Date().getFullYear()}-01-01`;
+  const [fromDate, setFromDate] = useState(fiscalYearStart);
   const [toDate, setToDate] = useState(new Date().toISOString().split("T")[0]);
+
+  useEffect(() => {
+    setFromDate(fiscalYearStart);
+  }, [fiscalYearStart]);
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -246,8 +251,11 @@ export default function CustomerBalancesReportPage() {
                   <td className="p-3 text-center font-mono font-bold text-[var(--positive)] print:text-[var(--positive)]">
                     {r.creditMovements > 0 ? formatCurrency(r.creditMovements, organization.currency, locale) : "-"}
                   </td>
-                  <td className="p-3 text-left font-mono font-black text-[var(--warning)] print:text-[var(--warning)]">
-                    {formatCurrency(r.currentBalance, organization.currency, locale)}
+                  <td className="p-3 text-left font-mono font-bold">
+                    {(() => {
+                      const bal = formatCustomerBalance(r.currentBalance, organization.currency, locale);
+                      return <span className={bal.colorClass}>{bal.label}</span>;
+                    })()}
                   </td>
                   <td className="p-3 text-center print:hidden">
                     <Link

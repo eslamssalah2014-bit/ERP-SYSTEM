@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import { useERP } from "@/context/erp-context";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { exportTableToExcel } from "@/lib/excel-export";
 import { ReportPrintHeader } from "@/components/ui/ReportPrintHeader";
 import { DateRangePicker } from "@/components/ui/primitives";
+import TableSkeleton from "@/components/ui/TableSkeleton";
 import {
   ShoppingBag,
   FileXls as FileSpreadsheet,
@@ -34,18 +35,30 @@ export default function PurchaseReportsPage() {
     products,
     categories,
     organization,
-    locale
+    locale,
+    fiscalPeriod,
   } = useERP();
 
   const isAr = locale === "ar";
-  const todayStr = new Date().toISOString().split("T")[0];
-  const currentFiscalYear = new Date().getFullYear();
-  const defaultFromDate = `${currentFiscalYear}-01-01`;
+  const [mounted, setMounted] = useState(false);
+  const selectedYear = Number(fiscalPeriod) || 2026;
+  const defaultFromDate = `${selectedYear}-01-01`;
+  const [todayStr, setTodayStr] = useState(`${selectedYear}-12-31`);
 
-  // Filters State
+  // Filters State (deterministic initial values prevent SSR Hydration mismatch #418)
   const [activeReport, setActiveReport] = useState<ReportType>("monthly");
   const [dateFrom, setDateFrom] = useState(defaultFromDate);
-  const [dateTo, setDateTo] = useState(todayStr);
+  const [dateTo, setDateTo] = useState(`${selectedYear}-12-31`);
+
+  useEffect(() => {
+    setMounted(true);
+    const now = new Date();
+    const today = now.toISOString().split("T")[0];
+    const targetEnd = selectedYear === now.getFullYear() ? today : `${selectedYear}-12-31`;
+    setTodayStr(targetEnd);
+    setDateFrom(`${selectedYear}-01-01`);
+    setDateTo(targetEnd);
+  }, [selectedYear]);
   const [selectedSupplierId, setSelectedSupplierId] = useState<string>("all");
   const [selectedProductId, setSelectedProductId] = useState<string>("all");
   const [selectedGroupId, setSelectedGroupId] = useState<string>("all");
@@ -366,6 +379,10 @@ export default function PurchaseReportsPage() {
     setSelectedGroupId("all");
     setSearchQuery("");
   };
+
+  if (!mounted) {
+    return <TableSkeleton rows={6} columns={6} summaryCards={5} isAr={isAr} />;
+  }
 
   return (
     <div className="space-y-6">

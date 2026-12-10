@@ -1,8 +1,12 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { useERP } from "@/context/erp-context";
-import { computeStockBalanceReport, computeIncomeStatement } from "@/lib/accounting-engine";
+import {
+  computeStockBalanceReport,
+  computeIncomeStatement,
+  computeInventoryGLReconciliation,
+} from "@/lib/accounting-engine";
 import { formatDate, formatNumber, getCurrencyLabel } from "@/lib/utils";
 import { formatCompactNumber, formatRelativeDate } from "@/lib/format-human";
 import Modal from "@/components/ui/Modal";
@@ -26,7 +30,7 @@ import {
 } from "@/components/ui/charts/ErpCharts";
 import { MagnifyingGlass, LockKey } from "@phosphor-icons/react";
 
-type ReportTab = "stock_balance" | "inventory" | "vat" | "change_history" | "period_closing";
+type ReportTab = "stock_balance" | "inventory" | "reconciliation" | "vat" | "change_history" | "period_closing";
 
 export default function ReportsPage() {
   const {
@@ -45,18 +49,20 @@ export default function ReportsPage() {
     organization,
     currentUser,
     locale,
+    fiscalPeriod,
     hasPermission,
     showToast,
     isLoadingData,
   } = useERP();
 
   const isAr = locale === "ar";
+  const fiscalYearStart = `${Number(fiscalPeriod) || new Date().getFullYear()}-01-01`;
   const currLabel = getCurrencyLabel(organization.currency, locale);
 
   const [selectedReport, setSelectedReport] = useState<ReportTab>("stock_balance");
 
   // Stock Balance filters
-  const [sbDateFrom, setSbDateFrom] = useState("");
+  const [sbDateFrom, setSbDateFrom] = useState(fiscalYearStart);
   const [sbDateTo, setSbDateTo] = useState("");
   const [sbWarehouseId, setSbWarehouseId] = useState("all");
   const [sbCategoryId, setSbCategoryId] = useState("all");
@@ -65,8 +71,13 @@ export default function ReportsPage() {
   // Change History filters
   const [chProductId, setChProductId] = useState("all");
   const [chChangeType, setChChangeType] = useState("all");
-  const [chDateFrom, setChDateFrom] = useState("");
+  const [chDateFrom, setChDateFrom] = useState(fiscalYearStart);
   const [chDateTo, setChDateTo] = useState("");
+
+  useEffect(() => {
+    setSbDateFrom(fiscalYearStart);
+    setChDateFrom(fiscalYearStart);
+  }, [fiscalYearStart]);
 
   // Inventory Valuation filters
   const [invSearchQuery, setInvSearchQuery] = useState("");
@@ -327,6 +338,17 @@ export default function ReportsPage() {
     }
   };
 
+  const invReconciliation = useMemo(
+    () =>
+      computeInventoryGLReconciliation({
+        products,
+        accounts,
+        journalEntries,
+        categories,
+      }),
+    [products, accounts, journalEntries, categories]
+  );
+
   const canManageClosing = hasPermission(["super_admin", "tenant_admin", "accountant"]);
 
   // Inventory Valuation Columns
@@ -479,10 +501,10 @@ export default function ReportsPage() {
               {(selectedReport === "stock_balance" ||
                 selectedReport === "inventory" ||
                 selectedReport === "change_history") && (
-                <Button variant="secondary" onClick={handleExportCurrent}>
-                  {isAr ? "تصدير CSV" : "Export CSV"}
-                </Button>
-              )}
+                  <Button variant="secondary" onClick={handleExportCurrent}>
+                    {isAr ? "تصدير CSV" : "Export CSV"}
+                  </Button>
+                )}
               <Button variant="secondary" onClick={() => window.print()}>
                 {isAr ? "طباعة" : "Print"}
               </Button>
@@ -512,6 +534,10 @@ export default function ReportsPage() {
               value: "inventory",
               label: isAr ? "تقييم المخزون" : "Inventory Valuation",
               count: filteredInventoryProducts.length,
+            },
+            {
+              value: "reconciliation",
+              label: isAr ? "مطابقة المخزون بالأستاذ العام" : "Inventory vs GL",
             },
             { value: "vat", label: isAr ? "إقرار ضريبة القيمة المضافة" : "VAT Return" },
             {
@@ -1041,6 +1067,102 @@ export default function ReportsPage() {
                     ))
                   )}
                 </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================================================================= */}
+      {/* TAB: INVENTORY VS GL RECONCILIATION                               */}
+      {/* ================================================================= */}
+      {selectedReport === "reconciliation" && (
+        <div className="space-y-4">
+          <SummaryStrip
+            locale={locale}
+            metrics={[
+              {
+                id: "item-stock-val",
+                label: isAr ? "تقييم المخزون (الأصناف)" : "Item Stock Valuation",
+                value: invReconciliation.totalItemValue,
+                unitSuffix: currLabel,
+              },
+              {
+                id: "gl-inv-bal",
+                label: isAr
+                  ? `رصيد الأستاذ العام (${invReconciliation.inventoryAccountCode})`
+                  : `GL Balance (${invReconciliation.inventoryAccountCode})`,
+                value: invReconciliation.glInventoryBalance,
+                unitSuffix: currLabel,
+              },
+              {
+                id: "inv-gl-diff",
+                label: isAr ? "الفرق بين المخزون والدفاتر" : "Difference",
+                value: invReconciliation.difference,
+                unitSuffix: currLabel,
+                caption:
+                  Math.abs(invReconciliation.difference) < 0.01
+                    ? (isAr ? "متطابق تماماً ✓" : "Reconciled ✓")
+                    : (isAr ? "يوجد فرق يحتاج مراجعة" : "Mismatch detected"),
+              },
+            ]}
+          />
+
+          {invReconciliation.unlinkedManualLines.length > 0 && (
+            <div className="bg-[var(--warning-subtle)] border border-[var(--border-strong)] rounded-[var(--radius-md)] p-4 space-y-2">
+              <div className="text-[13px] font-semibold text-[var(--warning)]">
+                {isAr
+                  ? `تنبيه: يوجد (${invReconciliation.unlinkedManualLines.length}) سطور قيود على حساب المخزون (${invReconciliation.inventoryAccountCode}) غير مرتبطة بأصناف:`
+                  : `Warning: ${invReconciliation.unlinkedManualLines.length} unlinked GL lines on Inventory (${invReconciliation.inventoryAccountCode}):`}
+              </div>
+              <div className="space-y-1 text-[12px] text-[var(--text-primary)]">
+                {invReconciliation.unlinkedManualLines.map((u, idx) => (
+                  <div key={`${u.entryId}-${idx}`} className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)]/60 pt-1">
+                    <span>
+                      <BdiCode className="font-semibold">{u.entryNumber}</BdiCode> ({formatDate(u.date, locale)}) — {u.description}
+                    </span>
+                    <span className="font-mono">
+                      {u.debit > 0 ? `+${formatNumber(u.debit, 2)}` : `-${formatNumber(u.credit, 2)}`} {currLabel}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] overflow-hidden">
+            <div className="overflow-auto max-h-[60vh]">
+              <table className="w-full border-collapse text-[13px]">
+                <thead className="sticky top-0 z-20 bg-[var(--bg-subtle)]">
+                  <tr className="h-10 border-b border-[var(--border)] text-[12px] font-medium text-[var(--text-secondary)]">
+                    <th className="sticky top-0 z-20 bg-[var(--bg-subtle)] px-3 py-2 text-start">{isAr ? "الكود" : "SKU"}</th>
+                    <th className="sticky top-0 z-20 bg-[var(--bg-subtle)] px-3 py-2 text-start">{isAr ? "الصنف" : "Product"}</th>
+                    <th className="sticky top-0 z-20 bg-[var(--bg-subtle)] px-3 py-2 text-start">{isAr ? "التصنيف" : "Category"}</th>
+                    <th className="sticky top-0 z-20 bg-[var(--bg-subtle)] px-3 py-2 text-end">{isAr ? "الكمية" : "Qty"}</th>
+                    <th className="sticky top-0 z-20 bg-[var(--bg-subtle)] px-3 py-2 text-end">{isAr ? `متوسط التكلفة (${currLabel})` : `Unit Cost (${currLabel})`}</th>
+                    <th className="sticky top-0 z-20 bg-[var(--bg-subtle)] px-3 py-2 text-end">{isAr ? `إجمالي القيمة (${currLabel})` : `Total Value (${currLabel})`}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border)]">
+                  {invReconciliation.items.map((row) => (
+                    <tr key={row.productId} className="h-10 hover:bg-[var(--bg-subtle)]/60">
+                      <td className="px-3 py-2 text-[var(--text-secondary)]"><BdiCode>{row.sku}</BdiCode></td>
+                      <td className="px-3 py-2 font-medium text-[var(--text-primary)]">{isAr ? row.nameAr : row.nameEn}</td>
+                      <td className="px-3 py-2 text-[var(--text-secondary)]">{row.categoryNameAr}</td>
+                      <td className="px-3 py-2 text-end"><Qty value={row.quantity} /></td>
+                      <td className="px-3 py-2 text-end"><Amount value={row.costPrice} /></td>
+                      <td className="px-3 py-2 text-end font-semibold"><Amount value={row.totalValue} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr className="h-11 bg-[var(--bg-subtle)] border-t-2 border-[var(--border-strong)] font-semibold text-[var(--text-primary)]">
+                    <td colSpan={3} className="px-3 py-2">{isAr ? "إجمالي تقييم الأصناف" : "Total Item Valuation"}</td>
+                    <td className="px-3 py-2 text-end"><Qty value={invReconciliation.totalItemQuantity} /></td>
+                    <td className="px-3 py-2 text-end text-[var(--text-muted)]">—</td>
+                    <td className="px-3 py-2 text-end"><Amount value={invReconciliation.totalItemValue} /></td>
+                  </tr>
+                </tfoot>
               </table>
             </div>
           </div>

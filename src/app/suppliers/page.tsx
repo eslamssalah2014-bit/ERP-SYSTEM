@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo } from "react";
 import { useERP } from "@/context/erp-context";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, formatDate } from "@/lib/utils";
 import Modal from "@/components/ui/Modal";
 import TableSkeleton from "@/components/ui/TableSkeleton";
 import { Supplier } from "@/types/erp";
@@ -345,18 +345,18 @@ export default function SuppliersPage() {
                     <div className="font-bold text-[var(--text-primary)]">{isAr ? s.nameAr : s.nameEn}</div>
                     <div className="text-[10px] text-[var(--text-secondary)] flex items-center gap-1 mt-0.5">
                       <MapPin className="w-3 h-3" />
-                      <span>{s.address || "---"}</span>
+                      <span>{s.address || "—"}</span>
                     </div>
                   </td>
                   <td className="p-3.5 text-[var(--text-secondary)] font-mono">
-                    <div>{s.mobile || "---"}</div>
-                    <div className="text-[10px] text-[var(--text-secondary)]">{s.email || "---"}</div>
+                    <div>{s.mobile || "—"}</div>
+                    <div className="text-[10px] text-[var(--text-secondary)]">{s.email || "—"}</div>
                   </td>
-                  <td className="p-3.5 font-mono text-[var(--text-primary)]">{s.taxNumber || "---"}</td>
+                  <td className="p-3.5 font-mono text-[var(--text-primary)]">{s.taxNumber || "—"}</td>
                   <td className="p-3.5 text-center font-mono text-[var(--text-secondary)]">
                     {formatCurrency(s.openingBalance || 0, organization.currency, locale)}
                   </td>
-                  <td className="p-3.5 text-center font-mono font-black text-[var(--negative)]">
+                  <td className={`p-3.5 text-center font-mono font-black ${Math.abs(Number(s.currentBalance) || 0) <= 0.005 ? "text-[var(--text-muted)]" : (Number(s.currentBalance) || 0) < 0 ? "text-[var(--text-secondary)]" : "text-[var(--text-primary)]"}`}>
                     {formatCurrency(s.currentBalance, organization.currency, locale)}
                   </td>
                   <td className="p-3.5 text-center">
@@ -624,19 +624,19 @@ export default function SuppliersPage() {
               <div className="grid grid-cols-2 gap-3 pt-3 border-t border-[var(--border)]">
                 <div>
                   <span className="text-[var(--text-secondary)] block">{isAr ? "الهاتف" : "Phone"}</span>
-                  <span className="text-[var(--text-primary)] font-mono">{viewSupplier.mobile || "---"}</span>
+                  <span className="text-[var(--text-primary)] font-mono">{viewSupplier.mobile || "—"}</span>
                 </div>
                 <div>
                   <span className="text-[var(--text-secondary)] block">{isAr ? "البريد" : "Email"}</span>
-                  <span className="text-[var(--text-primary)]">{viewSupplier.email || "---"}</span>
+                  <span className="text-[var(--text-primary)]">{viewSupplier.email || "—"}</span>
                 </div>
                 <div>
                   <span className="text-[var(--text-secondary)] block">{isAr ? "العنوان" : "Address"}</span>
-                  <span className="text-[var(--text-primary)]">{viewSupplier.address || "---"}</span>
+                  <span className="text-[var(--text-primary)]">{viewSupplier.address || "—"}</span>
                 </div>
                 <div>
                   <span className="text-[var(--text-secondary)] block">{isAr ? "الرقم الضريبي" : "Tax No"}</span>
-                  <span className="text-[var(--text-primary)] font-mono">{viewSupplier.taxNumber || "---"}</span>
+                  <span className="text-[var(--text-primary)] font-mono">{viewSupplier.taxNumber || "—"}</span>
                 </div>
               </div>
             </div>
@@ -650,7 +650,13 @@ export default function SuppliersPage() {
               </div>
               <div className="p-3 bg-[var(--bg-subtle)] rounded-[var(--radius-md)] border border-[var(--border)]">
                 <span className="text-[var(--text-secondary)] block text-[11px]">{isAr ? "الرصيد القائم المستحق للمورد" : "Current Payable"}</span>
-                <span className="text-xs font-mono font-black text-[var(--negative)]">
+                <span
+                  className={`text-xs font-mono font-black ${
+                    Math.abs(Number(viewSupplier.currentBalance) || 0) <= 0.005
+                      ? "text-[var(--text-muted)]"
+                      : "text-[var(--text-primary)]"
+                  }`}
+                >
                   {formatCurrency(viewSupplier.currentBalance, organization.currency, locale)}
                 </span>
               </div>

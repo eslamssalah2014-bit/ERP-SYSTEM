@@ -1,71 +1,74 @@
 import { NextResponse } from "next/server";
-import { TenantConnectionManager } from "@/lib/saas/tenant-connection-manager";
-import { COMPANY_001_ID, CentralControlPlane } from "@/lib/saas/control-plane";
+import { CentralControlPlane } from "@/lib/saas/control-plane";
+import { getCentralSupabaseClient, isCentralSupabaseConfigured } from "@/lib/saas/control-plane-cloud";
 
 export const dynamic = "force-dynamic";
 
 const startTime = Date.now();
 
 export async function GET() {
-  let dbStatus = "unconfigured";
+  let dbStatus = isCentralSupabaseConfigured() ? "checking" : "local_registry";
   let dbLatencyMs = 0;
-  let activeTenantSlug = "company-001";
-  let activeSchemaVersion = "00009";
 
   try {
-    await CentralControlPlane.ensureReady();
+    await CentralControlPlane.ensureReady(true);
     const t0 = Date.now();
-    const company001 = CentralControlPlane.getCompanyById(COMPANY_001_ID);
-    const registry001 = CentralControlPlane.getDatabaseRegistryForCompany(COMPANY_001_ID);
-    activeTenantSlug = company001?.companySlug || "company-001";
-    activeSchemaVersion = registry001?.schemaVersion || "00009";
-
-    const client = TenantConnectionManager.getClientForCompany(COMPANY_001_ID);
-    const { error } = await client.from("organizations").select("id").limit(1);
-    dbLatencyMs = Date.now() - t0;
-
-    if (error) {
-      dbStatus = `error: ${error.message}`;
+    const centralClient = getCentralSupabaseClient();
+    if (centralClient) {
+      const { error } = await centralClient.from("subscription_plans").select("id").limit(1);
+      dbLatencyMs = Date.now() - t0;
+      dbStatus = error ? `error: ${error.message}` : "connected";
     } else {
-      dbStatus = "connected";
+      dbStatus = "local_registry";
     }
   } catch (err: any) {
-    dbStatus = `exception: ${err.message || String(err)}`;
+    dbStatus = `exception: ${err?.message || String(err)}`;
   }
 
   const state = CentralControlPlane.getState();
   const storageDiagnostics = CentralControlPlane.getStorageDiagnostics();
-  const isHealthy = dbStatus === "connected" || dbStatus === "unconfigured";
+  const isHealthy =
+    (dbStatus === "connected" || dbStatus === "local_registry") &&
+    !storageDiagnostics.lastCloudError;
 
-  const payload = {
-    status: isHealthy ? "healthy" : "degraded",
-    service: "sanad-erp-multi-tenant-saas",
-    architecture: "database-per-tenant",
-    environment: process.env.NODE_ENV || "production",
-    uptimeSeconds: Math.floor((Date.now() - startTime) / 1000),
-    timestamp: new Date().toISOString(),
-    controlPlane: {
-      storageMode: storageDiagnostics.mode,
-      centralSupabaseConfigured: storageDiagnostics.centralSupabaseConfigured,
-      lastCloudError: storageDiagnostics.lastCloudError,
-      totalCompanies: state.companies.length,
-      activeCompanies: state.companies.filter((c) => c.companyStatus === "active").length,
-      suspendedCompanies: state.companies.filter((c) => c.companyStatus === "suspended").length,
-      currentAppVersion: "2.5.0",
-    },
-    tenantDatabase: {
-      companySlug: activeTenantSlug,
-      schemaVersion: activeSchemaVersion,
-      status: dbStatus,
-      latencyMs: dbLatencyMs,
-    },
-    version: "2.5.0",
-  };
+  const latestSchemaVersion =
+    state.migrationRegistry[state.migrationRegistry.length - 1]?.versionNumber || "00011";
+  const currentAppVersion =
+    state.applicationVersions.find((v) => v.releaseStatus === "current")?.versionNumber || "2.5.0";
 
-  return NextResponse.json(payload, {
-    status: isHealthy ? 200 : 503,
-    headers: {
-      "Cache-Control": "no-store, max-age=0",
+  return NextResponse.json(
+    {
+      status: isHealthy ? "healthy" : "degraded",
+      service: "mokhalasa-multi-tenant-saas",
+      architecture: "schema-per-tenant",
+      environment: process.env.NODE_ENV || "production",
+      uptimeSeconds: Math.floor((Date.now() - startTime) / 1000),
+      timestamp: new Date().toISOString(),
+      controlPlane: {
+        storageMode: storageDiagnostics.mode,
+        centralSupabaseConfigured: storageDiagnostics.centralSupabaseConfigured,
+        lastCloudError: storageDiagnostics.lastCloudError,
+        dbStatus,
+        latencyMs: dbLatencyMs,
+        totalCompanies: state.companies.length,
+        activeCompanies: state.companies.filter((c) => c.companyStatus === "active").length,
+        suspendedCompanies: state.companies.filter((c) => c.companyStatus === "suspended").length,
+        behindLatestMigration: state.databaseRegistry.filter(
+          (d) => (d.schemaVersion || "00001") < latestSchemaVersion
+        ).length,
+        failedMigrations: state.databaseRegistry.filter(
+          (d) => d.lastMigrationStatus === "failed"
+        ).length,
+        currentAppVersion,
+        latestSchemaVersion,
+      },
+      version: currentAppVersion,
     },
-  });
+    {
+      status: isHealthy ? 200 : 503,
+      headers: {
+        "Cache-Control": "no-store, max-age=0",
+      },
+    }
+  );
 }

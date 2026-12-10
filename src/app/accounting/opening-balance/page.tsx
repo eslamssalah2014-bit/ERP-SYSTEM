@@ -133,7 +133,7 @@ export default function OpeningBalancePage() {
   };
 
   // Compute live totals across all leaf accounts
-  const { totalDebit, totalCredit, difference, isBalanced, nonZeroCount } = useMemo(() => {
+  const { totalDebit, totalCredit, difference, isBalanced, hasAmounts, isUnbalanced, nonZeroCount } = useMemo(() => {
     let totDr = 0;
     let totCr = 0;
     let count = 0;
@@ -147,13 +147,17 @@ export default function OpeningBalancePage() {
     });
 
     const diff = Math.abs(totDr - totCr);
+    const hasAmt = totDr > 0 || totCr > 0;
     const balanced = diff < 0.01 && totDr > 0;
+    const unbalanced = hasAmt && diff >= 0.01;
 
     return {
       totalDebit: totDr,
       totalCredit: totCr,
       difference: diff,
       isBalanced: balanced,
+      hasAmounts: hasAmt,
+      isUnbalanced: unbalanced,
       nonZeroCount: count,
     };
   }, [balances]);
@@ -449,16 +453,26 @@ export default function OpeningBalancePage() {
         </div>
 
         <div className={"p-4 rounded-[var(--radius-md)] border flex flex-col justify-center " + (
-          isBalanced
-            ? "bg-[var(--positive-subtle)] border-[var(--border-strong)] text-[var(--positive)]"
-            : "bg-[var(--negative-subtle)] border-[var(--negative)] text-[var(--negative)]"
+          !hasAmounts
+            ? "bg-[var(--bg-subtle)] border-[var(--border)] text-[var(--text-secondary)]"
+            : isBalanced
+              ? "bg-[var(--positive-subtle)] border-[var(--border-strong)] text-[var(--positive)]"
+              : "bg-[var(--negative-subtle)] border-[var(--negative)] text-[var(--negative)]"
         )}>
           <div className="flex items-center gap-2">
-            {isBalanced ? <CheckCircle2 className="w-5 h-5 flex-shrink-0" /> : <AlertTriangle className="w-5 h-5 flex-shrink-0" />}
+            {!hasAmounts ? (
+              <Info className="w-5 h-5 flex-shrink-0 text-[var(--text-muted)]" />
+            ) : isBalanced ? (
+              <CheckCircle2 className="w-5 h-5 flex-shrink-0" />
+            ) : (
+              <AlertTriangle className="w-5 h-5 flex-shrink-0" />
+            )}
             <span className="font-bold text-xs">
-              {isBalanced
-                ? (isAr ? "✓ القيد متزن محاسبياً تماماً" : "✓ Perfectly Balanced")
-                : (isAr ? "⚠️ القيد غير متزن" : "⚠️ Not Balanced")}
+              {!hasAmounts
+                ? (isAr ? "لا توجد أرصدة مسجلة بعد" : "No balances entered yet")
+                : isBalanced
+                  ? (isAr ? "✓ القيد متزن محاسبياً تماماً" : "✓ Perfectly Balanced")
+                  : (isAr ? "⚠️ القيد غير متزن" : "⚠️ Not Balanced")}
             </span>
           </div>
           <span className="text-[10px] text-[var(--text-secondary)] mt-1">
@@ -641,7 +655,9 @@ export default function OpeningBalancePage() {
                   {formatCurrency(totalCredit, organization.currency, locale)}
                 </td>
                 <td className="p-4 text-center">
-                  {isBalanced ? (
+                  {!hasAmounts ? (
+                    <span className="text-[var(--text-muted)] font-normal">—</span>
+                  ) : isBalanced ? (
                     <span className="text-[var(--positive)] font-bold flex items-center justify-center gap-1">
                       <Check className="w-4 h-4" />
                       <span>{isAr ? "متزن" : "Balanced"}</span>

@@ -6,6 +6,7 @@ import { formatCurrency, formatDate, generateId } from "@/lib/utils";
 import Modal from "@/components/ui/Modal";
 import TableSkeleton from "@/components/ui/TableSkeleton";
 import { DateInput } from "@/components/ui/primitives";
+import { PageHeader } from "@/components/ui/primitives/BrandMotifs";
 import SearchableSelect, { SearchableOption } from "@/components/ui/SearchableSelect";
 import DocumentPrintViewModal from "@/components/ui/DocumentPrintViewModal";
 import { PurchaseInvoice, PurchaseInvoiceItem } from "@/types/erp";
@@ -279,7 +280,7 @@ export default function PurchaseOrdersPage() {
           supplierName: supp.nameAr,
           supplierTaxNumber: supp.taxNumber,
           supplierInvoiceRef: supplierInvoiceRef || undefined,
-          warehouseId: warehouseId || warehouses[0]?.id || "00000000-0000-0000-0000-000000000004",
+          warehouseId: warehouseId || warehouses[0]?.id || "",
           date,
           dueDate,
           items: items.map(item => ({ ...item, id: generateId() })),
@@ -311,7 +312,7 @@ export default function PurchaseOrdersPage() {
           supplierId: supp.id,
           supplierName: supp.nameAr,
           supplierTaxNumber: supp.taxNumber,
-          warehouseId: warehouseId || warehouses[0]?.id || "00000000-0000-0000-0000-000000000004",
+          warehouseId: warehouseId || warehouses[0]?.id || "",
           status: "unpaid",
           items: items.map(item => ({ ...item, id: generateId() })),
           subtotal: itemsSubtotal,
@@ -371,27 +372,23 @@ export default function PurchaseOrdersPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-[var(--bg-surface)] p-6 rounded-[var(--radius-md)] border border-[var(--border)]">
-        <div>
-          <h1 className="text-xl font-bold text-[var(--text-primary)] flex items-center gap-2.5">
-            <ShoppingBag className="w-6 h-6 text-[var(--brand)]" />
-            <span>{isAr ? "أوامر الشراء والتوريد (Purchase Orders)" : "Purchase Orders"}</span>
-          </h1>
-          <p className="text-xs text-[var(--text-secondary)] mt-1">
-            {isAr ? "واجهة مخصصة ومستقلة لإنشاء وتتبع أوامر الشراء الصادرة للموردين ومطابقتها قبل إصدار فواتير الشراء" : "Standalone purchase orders workflow without altering stock or accounts payable balances"}
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3">
+      <PageHeader
+        title={isAr ? "أوامر الشراء والتوريد" : "Purchase Orders"}
+        subtitle={
+          isAr
+            ? "واجهة مخصصة ومستقلة لإنشاء وتتبع أوامر الشراء الصادرة للموردين ومطابقتها قبل إصدار فواتير الشراء"
+            : "Standalone purchase orders workflow without altering stock or accounts payable balances"
+        }
+        actions={
           <button
             onClick={handleOpenAddModal}
-            className="flex items-center gap-2 px-4 py-2.5 bg-[var(--brand)] hover:opacity-95 text-[var(--brand-on)] text-xs font-bold rounded-[var(--radius-sm)] transition-all cursor-pointer"
+            className="flex items-center gap-2 px-4 py-2 bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-[var(--brand-on)] text-xs font-bold rounded-[var(--radius-md)] transition-all cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>{isAr ? "إنشاء أمر شراء جديد" : "New Purchase Order"}</span>
           </button>
-        </div>
-      </div>
+        }
+      />
 
       {/* Metrics */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

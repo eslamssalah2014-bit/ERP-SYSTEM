@@ -537,6 +537,18 @@ export default function JournalPage() {
             </div>
           </div>
 
+          {lines.some((l) => {
+            const acc = accounts.find((a) => a.id === l.accountId);
+            const c = String(acc?.code || l.accountCode || "");
+            return (c === "1103001" || c === "1103" || c === "1130") && (l.debit > 0 || l.credit > 0);
+          }) && (
+            <div className="px-3 py-2.5 rounded-[var(--radius-md)] bg-[var(--warning-subtle)] border border-[var(--border-strong)] text-[var(--warning)] text-xs font-medium">
+              {isAr
+                ? "تنبيه: لا يُسمح بعمل قيود يدوية مباشرة على حساب مراقبة المخزون (1103001) بدون ربطها بالأصناف. استخدم شاشة المخزون أو التسويات الجردية لضمان مطابقة الأستاذ العام."
+                : "Warning: Manual journal entries directly hitting Inventory control account (1103001) without item links are blocked."}
+            </div>
+          )}
+
           {/* Balance Validator Box */}
           <div className="bg-[var(--bg-subtle)] p-4 rounded-[var(--radius-md)] border border-[var(--border)] flex items-center justify-between">
             <div className="flex items-center gap-2">

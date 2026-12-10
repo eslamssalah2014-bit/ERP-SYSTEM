@@ -70,9 +70,7 @@ function getControlPlaneFile(): string {
   return path.join(getControlPlaneDir(), 'central_registry.json');
 }
 
-export const COMPANY_001_ID = '00000000-0000-0000-0000-000000000001';
 export const SUPER_ADMIN_USER_ID = '00000000-0000-0000-0000-000000000003';
-export const ACCOUNTANT_USER_ID = 'b2365972-a362-4638-8bf2-12887fa65c5e';
 
 const STARTER_PLAN_ID = LEGACY_STARTER_PLAN_ID;
 
@@ -161,6 +159,13 @@ function buildDefaultMigrationRegistry(): MigrationRegistryItem[] {
       sqlFilename: '00010_tenant_metadata_and_storage_isolation.sql',
       isDestructive: false,
     },
+    {
+      versionNumber: '00011',
+      migrationName: 'Business Rules, Fiscal Sequences & POS Shifts',
+      description: 'Adds allow_negative_stock, allow_negative_treasury, default_vat_rate, pos_shifts, and sequential document_sequences.',
+      sqlFilename: '00011_business_rules_and_sequences.sql',
+      isDestructive: false,
+    },
   ];
 
   return definitions.map((def, idx) => {
@@ -182,39 +187,7 @@ function buildDefaultMigrationRegistry(): MigrationRegistryItem[] {
 
 function createInitialControlPlaneState(): CentralControlPlaneState {
   const now = new Date().toISOString();
-  const prodUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://gcsyqxnzflvhtprsfelr.supabase.co';
-  const prodAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
-  const prodServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || prodAnonKey;
-  const projectRef = prodUrl.replace('https://', '').split('.')[0] || 'gcsyqxnzflvhtprsfelr';
-
-  const encryptedSecret = TenantSecretVault.encryptCredentials(
-    COMPANY_001_ID,
-    {
-      supabaseUrl: prodUrl,
-      anonKey: prodAnonKey,
-      serviceRoleKey: prodServiceKey,
-      projectReference: projectRef,
-    },
-    '30000000-0000-0000-0000-000000000001'
-  );
-
   const migrations = buildDefaultMigrationRegistry();
-  const appliedMigrationsForCompany001: TenantMigrationHistoryItem[] = migrations
-    .filter((m) => Number(m.versionNumber) <= 9)
-    .map((m, idx) => ({
-      id: `40000000-0000-0000-0000-0000000000${String(idx + 1).padStart(2, '0')}`,
-      companyId: COMPANY_001_ID,
-      migrationVersion: m.versionNumber,
-      migrationName: m.migrationName,
-      executionMode: 'baseline_seed',
-      status: 'succeeded',
-      backupId: '50000000-0000-0000-0000-000000000001',
-      executionTimeMs: 120 + idx * 15,
-      checksumSha256: m.checksumSha256,
-      logs: `[BASELINE VERIFIED] Migration ${m.versionNumber} (${m.sqlFilename}) verified active on production project ${projectRef}.`,
-      executedBy: SUPER_ADMIN_USER_ID,
-      executedAt: '2026-10-25T06:38:02.056Z',
-    }));
 
   return {
     schemaVersion: '00001',
@@ -287,58 +260,9 @@ function createInitialControlPlaneState(): CentralControlPlaneState {
     plans: [
       ...OFFICIAL_SUBSCRIPTION_PLANS.map((p) => ({ ...p, enabledModules: [...p.enabledModules] })),
     ],
-    companies: [
-      {
-        id: COMPANY_001_ID,
-        companyCode: 'company-001',
-        companyName: 'شركة زاد للخدمات التكنولوجيه (Existing Sanad Company)',
-        companySlug: 'company-001',
-        legalName: 'شركة زاد للخدمات التكنولوجيه - ZAD ERP',
-        taxNumber: '1320054332167',
-        commercialRegister: '1010987654',
-        companyEmail: 'admin@sanaderp.com',
-        companyPhone: '+201000000001',
-        companyAddress: 'المعادي القاهرة',
-        currency: 'EGP',
-        timezone: 'Africa/Cairo',
-        fiscalYearStart: '01-01',
-        language: 'ar',
-        companyStatus: 'active',
-        subscriptionPlanId: ENTERPRISE_PLAN_ID,
-        subscriptionStartDate: '2026-08-24T19:27:49.599Z',
-        subscriptionEndDate: '2027-12-31T23:59:59.000Z',
-        isPrimaryProductionTenant: true,
-        metadata: {
-          preservedFromLegacyProduction: true,
-          originalOrganizationId: COMPANY_001_ID,
-          defaultVatRate: 14,
-        },
-        createdAt: '2026-08-24T19:27:49.599Z',
-        updatedAt: now,
-      },
-    ],
-    databaseRegistry: [
-      {
-        id: '60000000-0000-0000-0000-000000000001',
-        companyId: COMPANY_001_ID,
-        supabaseProjectReference: projectRef,
-        supabaseUrl: prodUrl,
-        databaseRegion: 'eu-central-1 (Frankfurt)',
-        databaseStatus: 'connected',
-        schemaVersion: '00009',
-        applicationCompatibilityVersion: '2.5.0',
-        storageBucketPrefix: 'tenant-company-001',
-        encryptedSecretId: encryptedSecret.id,
-        connectionMode: 'dedicated_supabase',
-        lastHealthCheck: now,
-        lastHealthLatencyMs: 42,
-        lastMigrationStatus: 'succeeded',
-        lastMigrationAt: '2026-10-25T06:38:02.056Z',
-        createdAt: '2026-08-24T19:27:49.599Z',
-        updatedAt: now,
-      },
-    ],
-    encryptedSecrets: [encryptedSecret],
+    companies: [],
+    databaseRegistry: [],
+    encryptedSecrets: [],
     users: [
       {
         id: SUPER_ADMIN_USER_ID,
@@ -350,82 +274,13 @@ function createInitialControlPlaneState(): CentralControlPlaneState {
         accountStatus: 'active',
         passwordHash: TenantSecretVault.hashPassword('Sanad@2026'),
         lastLoginAt: now,
-        defaultCompanyId: COMPANY_001_ID,
         createdAt: '2026-08-24T19:29:47.783Z',
         updatedAt: now,
       },
-      {
-        id: ACCOUNTANT_USER_ID,
-        authUserId: ACCOUNTANT_USER_ID,
-        email: 'salah.hosny@gmail.com',
-        fullName: 'صلاح حسني',
-        phone: '+201000000002',
-        platformRole: 'standard_user',
-        accountStatus: 'active',
-        passwordHash: TenantSecretVault.hashPassword('Sanad@2026'),
-        lastLoginAt: now,
-        defaultCompanyId: COMPANY_001_ID,
-        createdAt: '2026-10-16T23:30:39.599Z',
-        updatedAt: now,
-      },
     ],
-    memberships: [
-      {
-        id: '70000000-0000-0000-0000-000000000001',
-        userId: SUPER_ADMIN_USER_ID,
-        companyId: COMPANY_001_ID,
-        roleCode: 'company_admin',
-        tenantUserId: SUPER_ADMIN_USER_ID,
-        membershipStatus: 'active',
-        isDefaultCompany: true,
-        joinedAt: '2026-08-24T19:29:47.783Z',
-        createdAt: '2026-08-24T19:29:47.783Z',
-        updatedAt: now,
-      },
-      {
-        id: '70000000-0000-0000-0000-000000000002',
-        userId: ACCOUNTANT_USER_ID,
-        companyId: COMPANY_001_ID,
-        roleCode: 'accountant',
-        tenantUserId: ACCOUNTANT_USER_ID,
-        membershipStatus: 'active',
-        isDefaultCompany: true,
-        joinedAt: '2026-10-16T23:30:39.599Z',
-        createdAt: '2026-10-16T23:30:39.599Z',
-        updatedAt: now,
-      },
-    ],
-    subscriptions: [
-      {
-        id: '80000000-0000-0000-0000-000000000001',
-        companyId: COMPANY_001_ID,
-        planId: ENTERPRISE_PLAN_ID,
-        status: 'active',
-        billingCycle: 'annual',
-        currentPeriodStart: '2026-08-24T19:27:49.599Z',
-        currentPeriodEnd: '2027-12-31T23:59:59.000Z',
-        autoRenew: true,
-        usageMetrics: {
-          activeUsers: 2,
-          monthlyInvoices: 20,
-          storageUsedMb: 18.4,
-        },
-        createdAt: '2026-08-24T19:27:49.599Z',
-        updatedAt: now,
-      },
-    ],
-    subscriptionHistory: [
-      {
-        id: '85000000-0000-0000-0000-000000000001',
-        companyId: COMPANY_001_ID,
-        subscriptionId: '80000000-0000-0000-0000-000000000001',
-        eventType: 'created',
-        newStatus: 'active',
-        notes: 'تم تسجيل الشركة الإنتاجية الأساسية (company-001) على الباقة المؤسسية الكاملة مع الحفاظ الكامل على قاعدة البيانات الحالية.',
-        performedBy: SUPER_ADMIN_USER_ID,
-        createdAt: '2026-08-24T19:27:49.599Z',
-      },
-    ],
+    memberships: [],
+    subscriptions: [],
+    subscriptionHistory: [],
     applicationVersions: [
       {
         id: '90000000-0000-0000-0000-000000000001',
@@ -442,111 +297,19 @@ function createInitialControlPlaneState(): CentralControlPlaneState {
         id: '90000000-0000-0000-0000-000000000002',
         versionNumber: '2.5.0',
         releaseTitle: 'Sanad ERP – Enterprise Multi-Tenant SaaS Architecture',
-        releaseNotes: 'Central Authentication, Dedicated Database-per-Tenant Connection Manager, Encrypted Secret Vault, Super Admin Portal, and Centralized Migration Engine.',
-        requiredSchemaVersion: '00009',
-        minCompatibleSchemaVersion: '00009',
+        releaseNotes: 'Central Authentication, Schema-per-Tenant Engine, Encrypted Secret Vault, Super Admin Portal, and Automated Migrations.',
+        requiredSchemaVersion: '00011',
+        minCompatibleSchemaVersion: '00011',
         releaseStatus: 'current',
         releasedAt: now,
         releasedBy: 'Sanad Platform Engineering',
       },
     ],
     migrationRegistry: migrations,
-    tenantMigrationHistory: appliedMigrationsForCompany001,
-    backups: [
-      {
-        id: '50000000-0000-0000-0000-000000000001',
-        companyId: COMPANY_001_ID,
-        backupType: 'pre_migration',
-        schemaVersion: '00009',
-        backupPath: 'backups/production_backup_2026-11-06T18-00-42-473Z.json',
-        fileSizeBytes: 189420,
-        tableCounts: {
-          organizations: 1,
-          branches: 1,
-          users: 2,
-          product_categories: 7,
-          product_units: 5,
-          warehouses: 2,
-          products: 8,
-          product_warehouse_stock: 11,
-          customers: 5,
-          suppliers: 2,
-          cost_centers: 23,
-          accounts: 81,
-          treasury_accounts: 2,
-          cash_receipts: 2,
-          cash_payments: 5,
-          check_records: 7,
-          sales_invoices: 13,
-          sales_invoice_items: 16,
-          purchase_invoices: 7,
-          purchase_invoice_items: 11,
-          journal_entries: 41,
-          journal_lines: 138,
-          stock_movements: 33,
-          audit_logs: 53,
-        },
-        controlTotals: {
-          totalCustomers: 5,
-          totalSuppliers: 2,
-          totalProducts: 8,
-          totalSalesInvoices: 13,
-          totalPurchaseInvoices: 7,
-          totalJournalEntries: 41,
-          totalJournalDebit: 2555349.9997,
-          totalJournalCredit: 2555349.9997,
-          totalStockQuantity: 290,
-          totalTreasuryBalance: 198500,
-        },
-        verificationStatus: 'verified',
-        createdBy: SUPER_ADMIN_USER_ID,
-        createdAt: '2026-11-06T18:00:42.473Z',
-      },
-    ],
-    provisioningJobs: [
-      {
-        id: '95000000-0000-0000-0000-000000000001',
-        companyId: COMPANY_001_ID,
-        idempotencyKey: 'legacy-production-company-001-onboarding',
-        overallStatus: 'completed',
-        currentStep: 9,
-        totalSteps: 9,
-        stepsLog: [
-          { stepNumber: 1, stepCode: 'create_company_record', stepTitle: 'إنشاء سجل الشركة في المستوى المركزي (Pending Setup)', status: 'completed', completedAt: now },
-          { stepNumber: 2, stepCode: 'bind_supabase_project', stepTitle: 'ربط مشروع Supabase المخصص وتشفير بيانات الاتصال (AES-256-GCM)', status: 'completed', completedAt: now },
-          { stepNumber: 3, stepCode: 'verify_schema_migrations', stepTitle: 'التحقق من توافق مخطط قاعدة البيانات (Schema v00009)', status: 'completed', completedAt: now },
-          { stepNumber: 4, stepCode: 'verify_chart_of_accounts', stepTitle: 'التحقق من شجرة الحسابات ومراكز التكلفة (81 حساب / 23 مركز)', status: 'completed', completedAt: now },
-          { stepNumber: 5, stepCode: 'verify_taxes_and_currency', stepTitle: 'التحقق من إعدادات العملة (EGP) والضريبة (14%)', status: 'completed', completedAt: now },
-          { stepNumber: 6, stepCode: 'verify_warehouse_and_branches', stepTitle: 'التحقق من الفروع والمستودعات وأرصدة المخزون (290 وحدة)', status: 'completed', completedAt: now },
-          { stepNumber: 7, stepCode: 'configure_storage_isolation', stepTitle: 'تخصيص حاويات التخزين المعزولة (tenant-company-001)', status: 'completed', completedAt: now },
-          { stepNumber: 8, stepCode: 'bind_company_memberships', stepTitle: 'ربط المستخدمين الحاليين بالهوية المركزية وصلاحيات الشركة', status: 'completed', completedAt: now },
-          { stepNumber: 9, stepCode: 'activate_company', stepTitle: 'تفعيل الشركة واعتماد لقطة المطابقة المرجعية (Active)', status: 'completed', completedAt: now },
-        ],
-        startedAt: '2026-11-06T18:00:42.473Z',
-        completedAt: now,
-        triggeredBy: SUPER_ADMIN_USER_ID,
-      },
-    ],
-    auditLogs: [
-      {
-        id: '99000000-0000-0000-0000-000000000001',
-        actorUserId: SUPER_ADMIN_USER_ID,
-        actorEmail: 'admin@sanaderp.com',
-        actorRole: 'super_admin',
-        targetCompanyId: COMPANY_001_ID,
-        actionType: 'PRODUCTION_COMPANY_REGISTERED',
-        actionCategory: 'company_lifecycle',
-        severity: 'info',
-        description:
-          'تم تسجيل شركة الإنتاج الحالية (شركة زاد للخدمات التكنولوجيه - company-001) كأول مستأجر في منظومة Sanad SaaS دون أي مساس بالبيانات التشغيلية أو المحاسبية.',
-        metadata: {
-          projectRef,
-          schemaVersion: '00009',
-          verifiedBackup: 'backups/production_backup_2026-11-06T18-00-42-473Z.json',
-        },
-        createdAt: now,
-      },
-    ],
+    tenantMigrationHistory: [],
+    backups: [],
+    provisioningJobs: [],
+    auditLogs: [],
   };
 }
 
@@ -557,39 +320,7 @@ export class CentralControlPlane {
   private static lastCloudError: string | null = null;
   private static readonly CLOUD_CACHE_TTL_MS = 15 * 1000; // 15s cache per serverless instance
 
-  private static syncCompany001EnvSecret(state: CentralControlPlaneState): CentralControlPlaneState {
-    const company001SecretIdx = state.encryptedSecrets.findIndex((s) => s.companyId === COMPANY_001_ID);
-    const prodUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://gcsyqxnzflvhtprsfelr.supabase.co';
-    const prodAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
-    const prodServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || prodAnonKey;
-    const projectRef = prodUrl.replace('https://', '').split('.')[0] || 'gcsyqxnzflvhtprsfelr';
-
-    if (prodAnonKey || prodServiceKey) {
-      const refreshedSecret = TenantSecretVault.encryptCredentials(
-        COMPANY_001_ID,
-        {
-          supabaseUrl: prodUrl,
-          anonKey: prodAnonKey,
-          serviceRoleKey: prodServiceKey,
-          projectReference: projectRef,
-        },
-        company001SecretIdx >= 0
-          ? state.encryptedSecrets[company001SecretIdx].id
-          : '30000000-0000-0000-0000-000000000001'
-      );
-      if (company001SecretIdx >= 0) {
-        state.encryptedSecrets[company001SecretIdx] = refreshedSecret;
-      } else {
-        state.encryptedSecrets.push(refreshedSecret);
-      }
-    }
-
-    const dbReg = state.databaseRegistry.find((d) => d.companyId === COMPANY_001_ID);
-    if (dbReg && prodUrl) {
-      dbReg.supabaseUrl = prodUrl;
-      dbReg.supabaseProjectReference = projectRef;
-    }
-
+  private static syncBuiltInCatalogs(state: CentralControlPlaneState): CentralControlPlaneState {
     // Ensure official 3-tier Mokhalasa plans (Free + Pro + Enterprise) always exist & stay synchronized
     if (!Array.isArray(state.plans)) {
       state.plans = [];
@@ -614,6 +345,21 @@ export class CentralControlPlane {
     // Sort official active plans in clean order: Free -> Pro -> Enterprise
     const planOrder: Record<string, number> = { free: 1, professional: 2, enterprise: 3 };
     state.plans.sort((a, b) => (planOrder[a.planCode] ?? 99) - (planOrder[b.planCode] ?? 99));
+
+    // Sync built-in migrations into saved state so newly released versions (e.g. 00011) appear automatically
+    const defaultMigrations = buildDefaultMigrationRegistry();
+    if (!Array.isArray(state.migrationRegistry)) {
+      state.migrationRegistry = [];
+    }
+    for (const dm of defaultMigrations) {
+      const existingIdx = state.migrationRegistry.findIndex((m) => m.versionNumber === dm.versionNumber);
+      if (existingIdx >= 0) {
+        state.migrationRegistry[existingIdx] = { ...state.migrationRegistry[existingIdx], ...dm };
+      } else {
+        state.migrationRegistry.push(dm);
+      }
+    }
+    state.migrationRegistry.sort((a, b) => a.versionNumber.localeCompare(b.versionNumber));
 
     return state;
   }
@@ -655,7 +401,7 @@ export class CentralControlPlane {
 
     const now = Date.now();
     if (!forceRefresh && this.memoryState && now - this.lastCloudHydrateAt < this.CLOUD_CACHE_TTL_MS) {
-      return this.syncCompany001EnvSecret(this.memoryState);
+      return this.syncBuiltInCatalogs(this.memoryState);
     }
 
     const { state: cloudState, error } = await loadControlPlaneFromSupabase(localOrInitial);
@@ -667,14 +413,14 @@ export class CentralControlPlane {
 
     if (cloudState) {
       this.lastCloudError = null;
-      this.memoryState = this.syncCompany001EnvSecret(cloudState);
+      this.memoryState = this.syncBuiltInCatalogs(cloudState);
       this.lastCloudHydrateAt = now;
       safeWriteFile(getControlPlaneFile(), JSON.stringify(this.memoryState, null, 2));
       return this.memoryState;
     }
 
     // Central Supabase DB is configured & reachable, but brand-new (0 companies) -> auto-seed!
-    const seeded = this.syncCompany001EnvSecret(localOrInitial);
+    const seeded = this.syncBuiltInCatalogs(localOrInitial);
     const syncRes = await syncControlPlaneToSupabase(seeded);
     if (syncRes.ok) {
       this.lastCloudError = null;
@@ -713,7 +459,7 @@ export class CentralControlPlane {
    */
   static getState(): CentralControlPlaneState {
     if (this.memoryState) {
-      return this.syncCompany001EnvSecret(this.memoryState);
+      return this.syncBuiltInCatalogs(this.memoryState);
     }
 
     const filePath = getControlPlaneFile();
@@ -723,14 +469,14 @@ export class CentralControlPlane {
       if (fs.existsSync(filePath)) {
         const raw = fs.readFileSync(filePath, 'utf8');
         const parsed = JSON.parse(raw) as CentralControlPlaneState;
-        this.memoryState = this.syncCompany001EnvSecret(parsed);
+        this.memoryState = this.syncBuiltInCatalogs(parsed);
         return this.memoryState;
       }
     } catch {
       // Fall through to fresh initial state
     }
 
-    const initial = this.syncCompany001EnvSecret(createInitialControlPlaneState());
+    const initial = this.syncBuiltInCatalogs(createInitialControlPlaneState());
     this.memoryState = initial;
     safeWriteFile(filePath, JSON.stringify(initial, null, 2));
     return initial;
@@ -738,7 +484,7 @@ export class CentralControlPlane {
 
   static saveState(state: CentralControlPlaneState): void {
     state.updatedAt = new Date().toISOString();
-    this.memoryState = this.syncCompany001EnvSecret(state);
+    this.memoryState = this.syncBuiltInCatalogs(state);
     this.lastCloudHydrateAt = Date.now();
     safeWriteFile(getControlPlaneFile(), JSON.stringify(this.memoryState, null, 2));
 

@@ -45,15 +45,20 @@ function KardexContent() {
   const {
     products, warehouses, stockMovements, customers, suppliers,
     updateStockMovement, deleteStockMovement, locale, organization,
-    currentUser, hasPermission, showToast, isLoadingData
+    currentUser, hasPermission, showToast, fiscalPeriod, isLoadingData
   } = useERP();
 
   const isAr = locale === "ar";
+  const fiscalYearStart = `${Number(fiscalPeriod) || new Date().getFullYear()}-01-01`;
 
   const [selectedProductId, setSelectedProductId] = useState<string>("");
   const [selectedWarehouseId, setSelectedWarehouseId] = useState<string>("all");
-  const [dateFrom, setDateFrom] = useState<string>("");
+  const [dateFrom, setDateFrom] = useState<string>(fiscalYearStart);
   const [dateTo, setDateTo] = useState<string>("");
+
+  useEffect(() => {
+    setDateFrom(fiscalYearStart);
+  }, [fiscalYearStart]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 

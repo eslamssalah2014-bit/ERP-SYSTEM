@@ -50,6 +50,8 @@ export default function SettingsPage() {
   const [defaultVatRate, setDefaultVatRate] = useState(organization.defaultVatRate);
   const [address, setAddress] = useState(organization.address || "");
   const [logoUrl, setLogoUrl] = useState(organization.logoUrl || "");
+  const [allowNegativeStock, setAllowNegativeStock] = useState(Boolean(organization.allowNegativeStock));
+  const [allowNegativeTreasury, setAllowNegativeTreasury] = useState(Boolean(organization.allowNegativeTreasury));
   const [saved, setSaved] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -164,6 +166,8 @@ export default function SettingsPage() {
     setDefaultVatRate(organization.defaultVatRate);
     setAddress(organization.address || "");
     setLogoUrl(organization.logoUrl || "");
+    setAllowNegativeStock(Boolean(organization.allowNegativeStock));
+    setAllowNegativeTreasury(Boolean(organization.allowNegativeTreasury));
   }, [organization]);
 
   const handleSave = async (e: React.FormEvent) => {
@@ -179,6 +183,8 @@ export default function SettingsPage() {
         country: country as any,
         currency,
         defaultVatRate,
+        allowNegativeStock,
+        allowNegativeTreasury,
         address: address.trim(),
         logoUrl: logoUrl.trim() || undefined,
       });
@@ -729,6 +735,46 @@ export default function SettingsPage() {
                 className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-3 py-2.5 text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--brand)]"
               />
             </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-[var(--border)]">
+            <label className="flex items-start gap-2.5 p-3 rounded-[var(--radius-sm)] bg-[var(--bg-subtle)] border border-[var(--border)] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={allowNegativeStock}
+                onChange={(e) => setAllowNegativeStock(e.target.checked)}
+                className="mt-0.5 rounded accent-[var(--brand)]"
+              />
+              <div>
+                <div className="text-xs font-semibold text-[var(--text-primary)]">
+                  {isAr ? "السماح بالبيع عند عدم كفاية المخزون (الرصيد السالب)" : "Allow Negative Stock Sales"}
+                </div>
+                <div className="text-[11px] text-[var(--text-secondary)]">
+                  {isAr
+                    ? "عند تعطيله يتم منع ترحيل فواتير البيع إذا تجاوزت الكمية الرصيد المتاح بالمستودع."
+                    : "When disabled, sales exceeding warehouse stock are blocked."}
+                </div>
+              </div>
+            </label>
+
+            <label className="flex items-start gap-2.5 p-3 rounded-[var(--radius-sm)] bg-[var(--bg-subtle)] border border-[var(--border)] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={allowNegativeTreasury}
+                onChange={(e) => setAllowNegativeTreasury(e.target.checked)}
+                className="mt-0.5 rounded accent-[var(--brand)]"
+              />
+              <div>
+                <div className="text-xs font-semibold text-[var(--text-primary)]">
+                  {isAr ? "السماح بسندات الصرف عند تجاوز رصيد الخزينة/البنك" : "Allow Negative Treasury Balance"}
+                </div>
+                <div className="text-[11px] text-[var(--text-secondary)]">
+                  {isAr
+                    ? "عند تعطيله يتم منع الصرف بمبلغ أكبر من الرصيد الفعلي بالخزينة أو البنك."
+                    : "When disabled, payments exceeding current safe/bank balance are blocked."}
+                </div>
+              </div>
+            </label>
           </div>
 
           <div className="flex items-center justify-between pt-4 border-t border-[var(--border)]">

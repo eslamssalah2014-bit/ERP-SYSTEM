@@ -3,7 +3,7 @@
 import React, { useState, useMemo } from "react";
 import { useSearchParams } from "next/navigation";
 import { useERP } from "@/context/erp-context";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { formatCurrency, formatCustomerBalance, formatDate } from "@/lib/utils";
 import TableSkeleton from "@/components/ui/TableSkeleton";
 import { DateRangePicker } from "@/components/ui/primitives";
 import {
@@ -14,14 +14,19 @@ import {
 } from "@phosphor-icons/react";
 
 export function CustomerStatementContent({ paramId }: { paramId?: string }) {
-  const { customers, getCustomerStatement, organization, locale, isLoadingData } = useERP();
+  const { customers, getCustomerStatement, organization, locale, fiscalPeriod, isLoadingData } = useERP();
   const isAr = locale === "ar";
   const searchParams = useSearchParams();
+  const fiscalYearStart = `${Number(fiscalPeriod) || new Date().getFullYear()}-01-01`;
 
   const queryId = paramId || searchParams.get("id") || searchParams.get("customerId") || searchParams.get("code") || "";
   const [selectedCustomerId, setSelectedCustomerId] = useState(queryId || customers[0]?.id || "");
-  const [fromDate, setFromDate] = useState("2026-01-01");
+  const [fromDate, setFromDate] = useState(fiscalYearStart);
   const [toDate, setToDate] = useState(new Date().toISOString().split("T")[0]);
+
+  React.useEffect(() => {
+    setFromDate(fiscalYearStart);
+  }, [fiscalYearStart]);
 
   React.useEffect(() => {
     if (queryId) {
@@ -210,9 +215,15 @@ export function CustomerStatementContent({ paramId }: { paramId?: string }) {
             </div>
             <div className="p-4 bg-[var(--bg-subtle)] print:bg-[var(--bg-subtle)] rounded-[var(--radius-md)] border border-[var(--border)] print:border-[var(--border)]">
               <span className="text-[var(--text-secondary)] print:text-[var(--text-secondary)] block text-[11px] mb-1">{isAr ? "الرصيد الختامي المستحق" : "Closing Due"}</span>
-              <span className="text-base font-black font-mono text-[var(--warning)] print:text-[var(--warning)]">
-                {formatCurrency(statement.closingBalance, organization.currency, locale)}
-              </span>
+              {(() => {
+                const closingVal = Number(selectedCustomer.currentBalance ?? statement.closingBalance) || 0;
+                const bal = formatCustomerBalance(closingVal, organization.currency, locale);
+                return (
+                  <span className={`text-base font-black font-mono ${bal.colorClass}`}>
+                    {bal.label}
+                  </span>
+                );
+              })()}
             </div>
           </div>
 
@@ -259,7 +270,7 @@ export function CustomerStatementContent({ paramId }: { paramId?: string }) {
                       {tx.credit > 0 ? formatCurrency(tx.credit, organization.currency, locale) : "-"}
                     </td>
                     <td className="p-3 text-left font-mono font-black text-[var(--text-primary)] print:text-[var(--text-primary)]">
-                      {formatCurrency(tx.balance, organization.currency, locale)}
+                      {formatCustomerBalance(tx.balance, organization.currency, locale).label}
                     </td>
                   </tr>
                 ))}
@@ -276,7 +287,7 @@ export function CustomerStatementContent({ paramId }: { paramId?: string }) {
                   <td colSpan={5} className="p-3 text-right">{isAr ? "إجمالي الحركات والرصيد الختامي المستحق:" : "Totals & Closing Balance:"}</td>
                   <td className="p-3 text-center font-mono text-[var(--negative)] print:text-[var(--negative)]">{formatCurrency(statement.totalDebit, organization.currency, locale)}</td>
                   <td className="p-3 text-center font-mono text-[var(--positive)] print:text-[var(--positive)]">{formatCurrency(statement.totalCredit, organization.currency, locale)}</td>
-                  <td className="p-3 text-left font-mono text-[var(--warning)] print:text-[var(--warning)]">{formatCurrency(statement.closingBalance, organization.currency, locale)}</td>
+                  <td className="p-3 text-left font-mono">{formatCustomerBalance(Number(selectedCustomer.currentBalance ?? statement.closingBalance) || 0, organization.currency, locale).label}</td>
                 </tr>
               </tfoot>
             </table>

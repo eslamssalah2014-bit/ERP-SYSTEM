@@ -62,7 +62,7 @@ require.extensions[".ts"] = function (module, filename) {
   module._compile(outputText, filename);
 };
 
-const { CentralControlPlane, COMPANY_001_ID, SUPER_ADMIN_USER_ID, ACCOUNTANT_USER_ID } = require("../src/lib/saas/control-plane.ts");
+const { CentralControlPlane, SUPER_ADMIN_USER_ID } = require("../src/lib/saas/control-plane.ts");
 const { TenantSecretVault } = require("../src/lib/saas/secret-vault.ts");
 const {
   TenantConnectionManager,
@@ -112,10 +112,24 @@ async function runVerificationSuite() {
     !rawRegistryJson.includes(serviceKey),
     "tenant_database_registry contains ZERO plaintext service_role keys"
   );
-  const decrypted001 = CentralControlPlane.getDecryptedCredentialsForCompany(COMPANY_001_ID);
+  // Provision Company A for isolated dual-tenant security & isolation checks (clean slate has 0 pre-seeded companies)
+  const provARes = await TenantProvisioningService.provisionNewCompany({
+    companyName: "شركة ألف للتجارة",
+    companySlug: "company-a-verify",
+    companyEmail: "info@company-a.local",
+    connectionMode: "isolated_tenant_partition",
+    adminFullName: "مدير شركة ألف",
+    adminEmail: "ceo@company-a.local",
+    adminPassword: "Alpha@2026",
+    idempotencyKey: "verify-suite-company-a",
+    actorUserId: SUPER_ADMIN_USER_ID,
+    actorEmail: "admin@sanaderp.com",
+  });
+  const companyA = provARes.company;
+  const decryptedA = CentralControlPlane.getDecryptedCredentialsForCompany(companyA.id);
   assertCondition(
-    decrypted001.supabaseUrl.includes("gcsyqxnzflvhtprsfelr"),
-    "AES-256-GCM Secret Vault decrypts Company 001 Supabase URL in server memory"
+    Boolean(decryptedA.supabaseUrl),
+    "AES-256-GCM Secret Vault decrypts Company A credentials in server memory"
   );
 
   // ---------------------------------------------------------------------------
@@ -270,21 +284,21 @@ async function runVerificationSuite() {
   assertCondition(loginAdminData.success && Boolean(loginAdminData.token), "Super Admin authenticated centrally with signed HMAC-SHA256 token");
   const tokenAdmin = loginAdminData.token;
 
-  // 4. Hydrate Company A (`company-001`) with signed Super Admin token and verify it sees ZERO records from Company B
+  // 4. Hydrate Company A with signed Super Admin token and verify it sees ZERO records from Company B
   const getARes = await erpRoute.GET(
     makeRequest("http://localhost:3000/api/erp/data", "GET", {
       "x-sanad-session-token": tokenAdmin,
-      "x-sanad-company-id": COMPANY_001_ID,
+      "x-sanad-company-id": companyA.id,
     })
   );
   const getAJson = await getARes.json();
   assertCondition(
     getAJson.success &&
-      getAJson.data.tenantContext.companyId === COMPANY_001_ID &&
+      getAJson.data.tenantContext.companyId === companyA.id &&
       getAJson.data.authenticatedUser.email === "admin@sanaderp.com" &&
       !getAJson.data.customers.some((c) => c.code === "CUST-B-001") &&
       !getAJson.data.products.some((p) => p.sku === "PRD-B-999"),
-    "Company A (company-001) GET /api/erp/data has ZERO leakage from Company B"
+    "Company A GET /api/erp/data has ZERO leakage from Company B"
   );
 
   // Server-side RBAC: Create a 'viewer' user in Company B and verify write mutations are blocked (HTTP 403)
@@ -321,11 +335,11 @@ async function runVerificationSuite() {
     "Server-side RBAC blocks read-only 'viewer' role from write mutations (HTTP 403)"
   );
 
-  // 5. Unauthorized Cross-Tenant Access Attempt: Company B Admin tries to query Company A (`company-001`)
+  // 5. Unauthorized Cross-Tenant Access Attempt: Company B Admin tries to query Company A
   const crossTenantRes = await erpRoute.GET(
     makeRequest("http://localhost:3000/api/erp/data", "GET", {
       "x-sanad-session-token": tokenB,
-      "x-sanad-company-id": COMPANY_001_ID,
+      "x-sanad-company-id": companyA.id,
     })
   );
   const crossTenantJson = await crossTenantRes.json();
@@ -363,13 +377,13 @@ async function runVerificationSuite() {
   const switchToARes = await authRoute.POST(
     makeRequest("http://localhost:3000/api/saas/auth", "POST", { "x-sanad-session-token": tokenAdmin }, {
       action: "switch_company",
-      companyId: COMPANY_001_ID,
+      companyId: companyA.id,
     })
   );
   const switchToAJson = await switchToARes.json();
   assertCondition(
-    switchToAJson.success && switchToAJson.activeCompany.id === COMPANY_001_ID,
-    "Super Admin switched active company context back to Company 001"
+    switchToAJson.success && switchToAJson.activeCompany.id === companyA.id,
+    "Super Admin switched active company context back to Company A"
   );
 
   // ---------------------------------------------------------------------------
@@ -425,32 +439,31 @@ async function runVerificationSuite() {
   // ---------------------------------------------------------------------------
   console.log("\n--- [TEST E] Central Migration Runner (Dry-Run & Production) ---");
   const dryRunRes = await TenantMigrationService.runTenantMigrations({
-    companyId: COMPANY_001_ID,
+    companyId: companyA.id,
     executionMode: "dry_run",
     actorUserId: SUPER_ADMIN_USER_ID,
     actorEmail: "admin@sanaderp.com",
   });
   assertCondition(
-    (dryRunRes.appliedMigrations.length >= 1 && dryRunRes.previousSchemaVersion === "00009") ||
-      (dryRunRes.appliedMigrations.length === 0 && dryRunRes.currentSchemaVersion === "00010"),
-    `Dry-run migration verified Company 001 cleanly (schemaVersion=${dryRunRes.currentSchemaVersion}, pending=${dryRunRes.appliedMigrations.length})`
+    dryRunRes.currentSchemaVersion === "00011",
+    `Dry-run migration verified Company A cleanly (schemaVersion=${dryRunRes.currentSchemaVersion}, pending=${dryRunRes.appliedMigrations.length})`
   );
 
   const prodMigRes = await TenantMigrationService.runTenantMigrations({
-    companyId: COMPANY_001_ID,
+    companyId: companyA.id,
     executionMode: "production",
     actorUserId: SUPER_ADMIN_USER_ID,
     actorEmail: "admin@sanaderp.com",
   });
   assertCondition(
-    prodMigRes.currentSchemaVersion === "00010",
-    `Production migration verified Company 001 at latest schema version (${prodMigRes.currentSchemaVersion})`
+    prodMigRes.currentSchemaVersion === "00011",
+    `Production migration verified Company A at latest schema version (${prodMigRes.currentSchemaVersion})`
   );
 
   // ---------------------------------------------------------------------------
-  // TEST D: Existing Production Company (company-001) Control Totals Verification
+  // TEST D: Provisioned Company A Baseline Verification
   // ---------------------------------------------------------------------------
-  console.log("\n--- [TEST D] Production Database Preservation & Control Totals Comparison ---");
+  console.log("\n--- [TEST D] Provisioned Database Baseline Verification ---");
   const postData = getAJson.data;
   const totalJournalDebit = postData.journalEntries
     .flatMap((je) => je.lines || [])
@@ -458,46 +471,15 @@ async function runVerificationSuite() {
   const totalJournalCredit = postData.journalEntries
     .flatMap((je) => je.lines || [])
     .reduce((s, l) => s + Number(l.credit || 0), 0);
-  const totalStockQty = postData.products.reduce(
-    (s, p) => s + Object.values(p.warehouseStock || {}).reduce((ws, q) => ws + Number(q || 0), 0),
-    0
-  );
-  const totalTreasuryBal = postData.treasuryAccounts.reduce(
-    (s, t) => s + Number(t.balance || 0),
-    0
-  );
 
-  const comparison = {
-    customers: { before: 5, after: postData.customers.length },
-    suppliers: { before: 2, after: postData.suppliers.length },
-    products: { before: 8, after: postData.products.length },
-    salesInvoices: { before: 13, after: postData.salesInvoices.length },
-    purchaseInvoices: { before: 7, after: postData.purchaseInvoices.length },
-    journalEntries: { before: 41, after: postData.journalEntries.length },
-    checks: { before: 7, after: postData.checks.length },
-    totalJournalDebit: { before: 2555349.9997, after: Number(totalJournalDebit.toFixed(4)) },
-    totalJournalCredit: { before: 2555349.9997, after: Number(totalJournalCredit.toFixed(4)) },
-    totalStockQuantity: { before: 290, after: totalStockQty },
-    totalTreasuryBalance: { before: 198500, after: totalTreasuryBal },
-  };
-
-  console.log("Control Totals Before vs After:", JSON.stringify(comparison, null, 2));
-
-  assertCondition(comparison.customers.after >= comparison.customers.before, `Customers preserved (${comparison.customers.after} >= ${comparison.customers.before})`);
-  assertCondition(comparison.suppliers.after >= comparison.suppliers.before, `Suppliers preserved (${comparison.suppliers.after} >= ${comparison.suppliers.before})`);
-  assertCondition(comparison.products.after >= comparison.products.before, `Products preserved (${comparison.products.after} >= ${comparison.products.before})`);
-  assertCondition(comparison.salesInvoices.after >= comparison.salesInvoices.before, `Sales Invoices preserved (${comparison.salesInvoices.after} >= ${comparison.salesInvoices.before})`);
-  assertCondition(comparison.purchaseInvoices.after >= comparison.purchaseInvoices.before, `Purchase Invoices preserved (${comparison.purchaseInvoices.after} >= ${comparison.purchaseInvoices.before})`);
-  assertCondition(comparison.journalEntries.after >= comparison.journalEntries.before, `Journal Entries preserved (${comparison.journalEntries.after} >= ${comparison.journalEntries.before})`);
-  assertCondition(comparison.checks.after >= comparison.checks.before, `Checks preserved (${comparison.checks.after} >= ${comparison.checks.before})`);
+  assertCondition(postData.accounts.length > 0, `Accounts initialized (${postData.accounts.length})`);
+  assertCondition(postData.treasuryAccounts.length > 0, `Treasuries initialized (${postData.treasuryAccounts.length})`);
   assertCondition(
-    Math.abs(comparison.totalJournalDebit.after - comparison.totalJournalCredit.after) < 0.01,
-    `Double-entry ledger 100% balanced (Debit=${comparison.totalJournalDebit.after} === Credit=${comparison.totalJournalCredit.after})`
+    Math.abs(totalJournalDebit - totalJournalCredit) < 0.01,
+    `Double-entry ledger 100% balanced (Debit=${totalJournalDebit} === Credit=${totalJournalCredit})`
   );
-  assertCondition(comparison.totalStockQuantity.after > 0, `Warehouse stock intact (${comparison.totalStockQuantity.after} units)`);
-  assertCondition(comparison.totalTreasuryBalance.after > 0, `Treasury balance intact (${comparison.totalTreasuryBalance.after} EGP)`);
 
-  console.log("\n🎉 ALL SAAS MULTI-TENANT SECURITY, ISOLATION, PROVISIONING & PRESERVATION TESTS PASSED 100%!");
+  console.log("\n🎉 ALL SAAS MULTI-TENANT SECURITY, ISOLATION & PROVISIONING TESTS PASSED 100%!");
 }
 
 runVerificationSuite().catch((err) => {

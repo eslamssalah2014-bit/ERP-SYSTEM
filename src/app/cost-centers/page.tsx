@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { useERP } from "@/context/erp-context";
 import Modal from "@/components/ui/Modal";
 import TableSkeleton from "@/components/ui/TableSkeleton";
+import { EmptyState } from "@/components/ui/primitives";
 import { CostCenter, CostCenterType } from "@/types/erp";
 import {
   Stack as Layers,
@@ -449,6 +450,24 @@ export default function CostCentersPage() {
                   </tr>
                 );
               })}
+              {filteredCostCenters.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="p-8">
+                    <EmptyState
+                      message={
+                        searchQuery || typeFilter !== "all"
+                          ? (isAr ? "لا توجد مراكز تكلفة مطابقة للبحث" : "No matching cost centers found")
+                          : (isAr ? "لا توجد مراكز تكلفة مسجلة حتى الآن" : "No cost centers recorded yet")
+                      }
+                      detail={
+                        isAr
+                          ? "يمكنك إنشاء مراكز تكلفة رئيسية أو فرعية لتتبع المصروفات والإيرادات بدقة."
+                          : "Create cost centers to allocate revenues and expenses."
+                      }
+                    />
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>

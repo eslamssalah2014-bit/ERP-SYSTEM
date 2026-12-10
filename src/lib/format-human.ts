@@ -7,24 +7,37 @@ import { formatDate, formatNumber } from "@/lib/utils";
  *      26,200    -> "26.2 ألف"   (ar) / "26.2K" (en)
  * Always uses Western digits (0-9). Exact value should be shown in tooltips.
  */
-export function formatCompactNumber(value: number, locale: Language = "ar"): string {
+export function formatCompactNumberParts(
+  value: number,
+  locale: Language = "ar"
+): { numberText: string; suffix: string } {
   const safe = Number.isFinite(Number(value)) ? Number(value) : 0;
   const abs = Math.abs(safe);
   const sign = safe < 0 ? "-" : "";
 
   if (abs >= 1_000_000_000) {
     const n = (abs / 1_000_000_000).toFixed(abs >= 10_000_000_000 ? 1 : 2).replace(/\.0+$/, "");
-    return locale === "ar" ? `${sign}${n} مليار` : `${sign}${n}B`;
+    return { numberText: `${sign}${n}`, suffix: locale === "ar" ? "مليار" : "B" };
   }
   if (abs >= 1_000_000) {
     const n = (abs / 1_000_000).toFixed(abs >= 10_000_000 ? 1 : 2).replace(/\.0+$/, "");
-    return locale === "ar" ? `${sign}${n} مليون` : `${sign}${n}M`;
+    return { numberText: `${sign}${n}`, suffix: locale === "ar" ? "مليون" : "M" };
   }
   if (abs >= 1_000) {
     const n = (abs / 1_000).toFixed(abs >= 100_000 ? 0 : 1).replace(/\.0$/, "");
-    return locale === "ar" ? `${sign}${n} ألف` : `${sign}${n}K`;
+    return { numberText: `${sign}${n}`, suffix: locale === "ar" ? "ألف" : "K" };
   }
-  return `${sign}${formatNumber(abs, abs % 1 === 0 ? 0 : 2)}`;
+  return { numberText: `${sign}${formatNumber(abs, abs % 1 === 0 ? 0 : 2)}`, suffix: "" };
+}
+
+export function formatCompactNumber(value: number, locale: Language = "ar"): string {
+  const { numberText, suffix } = formatCompactNumberParts(value, locale);
+  if (!suffix) return `\u2066${numberText}\u2069`;
+  if (locale === "ar") {
+    // Isolate LTR number inside RTL bidi frame so "3.6 ألف" never flips to "ألف 3.6"
+    return `\u2067\u2066${numberText}\u2069 ${suffix}\u2069`;
+  }
+  return `${numberText}${suffix}`;
 }
 
 /**

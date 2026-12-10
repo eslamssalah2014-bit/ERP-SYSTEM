@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { isSupabaseConfigured } from "@/lib/supabase";
 import {
   requestScopedSupabaseAdmin as supabaseAdmin,
   runWithTenantContext,
@@ -10,7 +9,12 @@ import {
   TenantAccessError,
 } from "@/lib/saas/request-context";
 import { TenantStorageService } from "@/lib/saas/tenant-connection-manager";
-import { initialAccounts, initialTreasuryAccounts } from "@/lib/seed-data";
+import { buildInitialAccountsForOrg, buildInitialTreasuryAccountsForOrg } from "@/lib/seed-data";
+import { ArabicBusinessError, mapDatabaseErrorToArabic } from "@/lib/server/erp-errors";
+import { ensureUserInTenantUsersTable, resolveValidTenantUserId } from "@/lib/server/tenant-user-sync";
+import { roundMoney, addMoney, subMoney } from "@/lib/money";
+import { syncStoredBalancesFromJournal, computeAllBalancesFromLedger } from "@/lib/server/ledger-balances";
+import { parseModuleQueryParams, queryERPModule } from "@/lib/server/module-query";
 import fs from "fs";
 import path from "path";
 
@@ -18,13 +22,48 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 export const fetchCache = "force-no-store";
 
-const DEFAULT_ORG_ID = "00000000-0000-0000-0000-000000000001";
-const DEFAULT_BRANCH_ID = "00000000-0000-0000-0000-000000000002";
-const DEFAULT_WAREHOUSE_ID = "00000000-0000-0000-0000-000000000004";
-const DEFAULT_POS_CUSTOMER_ID = "00000000-0000-0000-0000-000000000099";
-const DEFAULT_CATEGORY_ID = "00000000-0000-0000-0000-000000000021";
-const DEFAULT_UNIT_ID = "00000000-0000-0000-0000-000000000011";
-const DEFAULT_TREASURY_ID = "00000000-0000-0000-0000-000000000301";
+const getTenantOrgIdFallback = () => getActiveTenantDefaults().organizationId;
+const getTenantBranchIdFallback = () => getActiveTenantDefaults().branchId || null;
+const getTenantWarehouseIdFallback = () => getActiveTenantDefaults().warehouseId || null;
+const getTenantCategoryIdFallback = () => getActiveTenantDefaults().categoryId || null;
+const getTenantUnitIdFallback = () => getActiveTenantDefaults().unitId || null;
+const getTenantTreasuryIdFallback = () => getActiveTenantDefaults().treasuryId || null;
+
+async function resolveDefaultPosCustomerId(supabase: any, orgId: string): Promise<string> {
+  const { data: posCust } = await supabase
+    .from("customers")
+    .select("id")
+    .eq("organization_id", orgId)
+    .in("code", ["CUST-POS", "CUST-POS-CASH"])
+    .limit(1)
+    .maybeSingle();
+  if (posCust?.id) return posCust.id;
+
+  const { data: anyCust } = await supabase
+    .from("customers")
+    .select("id")
+    .eq("organization_id", orgId)
+    .limit(1)
+    .maybeSingle();
+  if (anyCust?.id) return anyCust.id;
+
+  const walkInId = generateId();
+  await supabase.from("customers").insert([{
+    id: walkInId,
+    organization_id: orgId,
+    code: "CUST-POS",
+    name_ar: "عميل نقدي نقاط البيع",
+    name_en: "Walk-in POS Customer",
+    mobile: "",
+    city: "",
+    tax_number: "",
+    credit_limit: 0,
+    payment_terms_days: 0,
+    current_balance: 0,
+    status: "active",
+  }]);
+  return walkInId;
+}
 
 // Persistent tenant-scoped dual-layer storage for Fixed Assets, Depreciation Settings & User Permissions
 const DATA_DIR = path.join(process.cwd(), "data");
@@ -33,7 +72,7 @@ function ensureDataDir() {
   if (!fs.existsSync(DATA_DIR)) {
     try {
       fs.mkdirSync(DATA_DIR, { recursive: true });
-    } catch (_) {}
+    } catch (_) { }
   }
 }
 
@@ -48,7 +87,7 @@ function loadLocalFixedAssets(): any[] {
       const content = fs.readFileSync(readPath, "utf-8");
       return JSON.parse(content) || [];
     }
-  } catch (_) {}
+  } catch (_) { }
   return [];
 }
 
@@ -76,7 +115,7 @@ function loadLocalDepreciationSettings(): any[] {
       const content = fs.readFileSync(readPath, "utf-8");
       return JSON.parse(content) || [];
     }
-  } catch (_) {}
+  } catch (_) { }
   return [];
 }
 
@@ -104,7 +143,7 @@ function loadLocalUserPermissions(): Record<string, string[]> {
       const content = fs.readFileSync(readPath, "utf-8");
       return JSON.parse(content) || {};
     }
-  } catch (_) {}
+  } catch (_) { }
   return {};
 }
 
@@ -326,6 +365,132 @@ function sanitizeRowForTable<T = any>(tableName: string, row: Record<string, any
   return sanitized as T;
 }
 
+function extractPosPayFromNotes(rawNotes: string | null | undefined): {
+  paymentMethod?: "cash" | "card" | "credit" | "split";
+  treasuryAccountId?: string;
+  paymentSplits?: Array<{ method: "cash" | "card" | "credit"; amount: number; treasuryAccountId?: string }>;
+} {
+  if (!rawNotes) return {};
+  const m = /\[POSPAY:(\{[^\]]*\})\]/.exec(rawNotes);
+  if (!m) return {};
+  try {
+    return JSON.parse(m[1]);
+  } catch {
+    return {};
+  }
+}
+
+function isCashTreasuryType(t: any): boolean {
+  return t?.type === "cash" || t?.type === "cash_box";
+}
+
+function isBankTreasuryType(t: any): boolean {
+  return t?.type === "bank" || t?.type === "bank_account";
+}
+
+function resolveSalesPaymentSplits(params: {
+  paymentMethod?: string;
+  treasuryAccountId?: string;
+  cardTreasuryId?: string;
+  paymentSplits?: any[];
+  status?: string;
+  grandTotal: number;
+  paidAmount: number;
+  dueAmount: number;
+  treasuries: any[];
+  fallbackCashTreasuryId?: string | null;
+}): {
+  paymentMethod: "cash" | "card" | "credit" | "split";
+  treasuryAccountId?: string;
+  paymentSplits: Array<{ method: "cash" | "card" | "credit"; amount: number; treasuryAccountId?: string }>;
+} {
+  const {
+    paymentMethod,
+    treasuryAccountId,
+    cardTreasuryId,
+    paymentSplits,
+    status,
+    grandTotal,
+    paidAmount,
+    dueAmount,
+    treasuries,
+    fallbackCashTreasuryId,
+  } = params;
+
+  const defaultCash =
+    treasuries.find((t) => isCashTreasuryType(t) && t.is_default) ||
+    treasuries.find(isCashTreasuryType) ||
+    (fallbackCashTreasuryId ? treasuries.find((t) => t.id === fallbackCashTreasuryId) : undefined);
+  const defaultBank =
+    treasuries.find((t) => isBankTreasuryType(t) && t.is_default) ||
+    treasuries.find(isBankTreasuryType);
+
+  const resolveTreasury = (candId: string | undefined, kind: "cash" | "card"): string | undefined => {
+    if (candId) {
+      const exact = treasuries.find((t) => t.id === candId);
+      if (exact) return exact.id;
+    }
+    if (kind === "card") return defaultBank?.id || defaultCash?.id || undefined;
+    return defaultCash?.id || undefined;
+  };
+
+  if (Array.isArray(paymentSplits) && paymentSplits.length > 0) {
+    const normalizedSplits: Array<{ method: "cash" | "card" | "credit"; amount: number; treasuryAccountId?: string }> = [];
+    for (const sp of paymentSplits) {
+      const amt = Number(sp?.amount) || 0;
+      if (amt <= 0) continue;
+      const m = sp?.method === "card" ? "card" : sp?.method === "cash" ? "cash" : "credit";
+      if (m === "credit") {
+        normalizedSplits.push({ method: "credit", amount: amt });
+      } else {
+        const tid = resolveTreasury(sp?.treasuryAccountId || (m === "card" ? cardTreasuryId : treasuryAccountId), m);
+        normalizedSplits.push({ method: m, amount: amt, treasuryAccountId: tid });
+      }
+    }
+    if (normalizedSplits.length > 0) {
+      const splitSum = normalizedSplits.reduce((s, x) => s + x.amount, 0);
+      if (Math.abs(splitSum - grandTotal) > 0.05) {
+        throw new ArabicBusinessError("مجموع مبالغ الدفع المقسم لا يساوي إجمالي الفاتورة.", 400, "INVALID_SPLIT_TOTAL");
+      }
+      const primaryMethod =
+        paymentMethod === "split" || normalizedSplits.length > 1
+          ? "split"
+          : normalizedSplits[0].method;
+      return {
+        paymentMethod: primaryMethod,
+        treasuryAccountId: normalizedSplits.find((s) => s.treasuryAccountId)?.treasuryAccountId,
+        paymentSplits: normalizedSplits,
+      };
+    }
+  }
+
+  const paid = Math.min(grandTotal, Math.max(0, Number(paidAmount) || 0));
+  const effPaid = status === "paid" && paid <= 0 ? grandTotal : paid;
+  const effDue = Math.max(0, grandTotal - effPaid);
+
+  if (paymentMethod === "cash" || ((status === "paid" || status === "partially_paid") && effPaid > 0 && paymentMethod !== "card" && paymentMethod !== "credit")) {
+    const cashTid = resolveTreasury(treasuryAccountId, "cash");
+    const splits: Array<{ method: "cash" | "card" | "credit"; amount: number; treasuryAccountId?: string }> = [];
+    if (effPaid > 0) splits.push({ method: "cash", amount: effPaid, treasuryAccountId: cashTid });
+    if (effDue > 0.005) splits.push({ method: "credit", amount: effDue });
+    return { paymentMethod: effDue > 0.005 ? "split" : "cash", treasuryAccountId: cashTid, paymentSplits: splits };
+  }
+
+  if (paymentMethod === "card") {
+    const cardTid = resolveTreasury(cardTreasuryId || treasuryAccountId, "card");
+    const splits: Array<{ method: "cash" | "card" | "credit"; amount: number; treasuryAccountId?: string }> = [];
+    if (effPaid > 0) splits.push({ method: "card", amount: effPaid, treasuryAccountId: cardTid });
+    if (effDue > 0.005) splits.push({ method: "credit", amount: effDue });
+    return { paymentMethod: effDue > 0.005 ? "split" : "card", treasuryAccountId: cardTid, paymentSplits: splits };
+  }
+
+  const creditAmt = grandTotal > 0 ? grandTotal : Number(dueAmount) || 0;
+  return {
+    paymentMethod: "credit",
+    paymentSplits: creditAmt > 0 ? [{ method: "credit", amount: creditAmt }] : [],
+  };
+}
+
 // ==========================================
 // AUTOMATIC JOURNAL POSTING HELPER (GL / TRIAL BALANCE PERSISTENCE)
 // ==========================================
@@ -334,12 +499,17 @@ async function autoPostDocumentJournal(
   doc: any,
   items: any[],
   validOrgId: string,
-  validBranchId: string
+  validBranchId: string,
+  salesPaymentSplits?: Array<{ method: "cash" | "card" | "credit"; amount: number; treasuryAccountId?: string }>
 ) {
   if (!supabaseAdmin) return;
   try {
-    const { data: accountsList } = await supabaseAdmin.from("accounts").select("*");
+    const [{ data: accountsList }, { data: treasuriesList }] = await Promise.all([
+      supabaseAdmin.from("accounts").select("*"),
+      supabaseAdmin.from("treasury_accounts").select("*"),
+    ]);
     const accounts = accountsList || [];
+    const treasuries = treasuriesList || [];
 
     let entryNumber = "";
     if (docType === "sales_invoice") {
@@ -402,14 +572,84 @@ async function autoPostDocumentJournal(
     if (docType === "sales_invoice") {
       description = `إثبات مبيعات ومخزون فاتورة ${doc.invoice_number} للعميل ${doc.customer_name}`;
 
-      lines.push({
-        account_id: arAcc.id,
-        account_code: arAcc.code,
-        account_name: arAcc.name_ar,
-        debit: grandTotal,
-        credit: 0,
-        description: `استحقاق فاتورة مبيعات ${doc.invoice_number} - ${doc.customer_name}`
-      });
+      const parsedPay = extractPosPayFromNotes(doc.notes);
+      const splits =
+        salesPaymentSplits && salesPaymentSplits.length > 0
+          ? salesPaymentSplits
+          : parsedPay.paymentSplits && parsedPay.paymentSplits.length > 0
+            ? parsedPay.paymentSplits
+            : resolveSalesPaymentSplits({
+              paymentMethod: parsedPay.paymentMethod,
+              treasuryAccountId: parsedPay.treasuryAccountId,
+              status: doc.status,
+              grandTotal,
+              paidAmount: Number(doc.paid_amount) || 0,
+              dueAmount: Number(doc.due_amount) || 0,
+              treasuries,
+            }).paymentSplits;
+
+      const findTreasuryGlAcc = (treasuryId: string | undefined, kind: "cash" | "card") => {
+        const chosen =
+          (treasuryId ? treasuries.find((t: any) => t.id === treasuryId) : undefined) ||
+          (kind === "cash"
+            ? treasuries.find((t: any) => isCashTreasuryType(t) && t.is_default) || treasuries.find(isCashTreasuryType)
+            : treasuries.find((t: any) => isBankTreasuryType(t) && t.is_default) || treasuries.find(isBankTreasuryType));
+        if (chosen?.gl_account_id) {
+          const gl = accounts.find((a: any) => a.id === chosen.gl_account_id);
+          if (gl) return gl;
+        }
+        if (kind === "card") {
+          return findAccByCodeOrder(["1101002", "1101", "1115"], "assets") || treasuryAcc;
+        }
+        return findAccByCodeOrder(["1101001", "1101", "1110"], "assets") || treasuryAcc;
+      };
+
+      if (splits.length > 0) {
+        for (const sp of splits) {
+          const amt = Number(sp.amount) || 0;
+          if (amt <= 0) continue;
+          if (sp.method === "cash") {
+            const cashGl = findTreasuryGlAcc(sp.treasuryAccountId, "cash");
+            lines.push({
+              account_id: cashGl.id,
+              account_code: cashGl.code,
+              account_name: cashGl.name_ar,
+              debit: amt,
+              credit: 0,
+              description: `تحصيل نقدي فاتورة مبيعات ${doc.invoice_number} - ${doc.customer_name}`,
+            });
+          } else if (sp.method === "card") {
+            const cardGl = findTreasuryGlAcc(sp.treasuryAccountId, "card");
+            lines.push({
+              account_id: cardGl.id,
+              account_code: cardGl.code,
+              account_name: cardGl.name_ar,
+              debit: amt,
+              credit: 0,
+              description: `تحصيل شبكة/بطاقة فاتورة مبيعات ${doc.invoice_number} - ${doc.customer_name}`,
+            });
+          } else {
+            lines.push({
+              account_id: arAcc.id,
+              account_code: arAcc.code,
+              account_name: arAcc.name_ar,
+              debit: amt,
+              credit: 0,
+              description: `استحقاق فاتورة مبيعات ${doc.invoice_number} - ${doc.customer_name}`,
+            });
+          }
+        }
+      } else {
+        lines.push({
+          account_id: arAcc.id,
+          account_code: arAcc.code,
+          account_name: arAcc.name_ar,
+          debit: grandTotal,
+          credit: 0,
+          description: `استحقاق فاتورة مبيعات ${doc.invoice_number} - ${doc.customer_name}`
+        });
+      }
+
       lines.push({
         account_id: salesAcc.id,
         account_code: salesAcc.code,
@@ -589,7 +829,11 @@ async function autoPostDocumentJournal(
       .select()
       .single();
 
-    if (!jeErr && createdJE && lines.length > 0) {
+    if (jeErr) {
+      throw jeErr;
+    }
+
+    if (createdJE && lines.length > 0) {
       const lineRows = lines.map((l: any) => ({
         id: generateId(),
         journal_entry_id: createdJE.id,
@@ -600,14 +844,608 @@ async function autoPostDocumentJournal(
         credit: Number(l.credit) || 0,
         description: l.description
       }));
-      await supabaseAdmin.from("journal_lines").insert(lineRows);
+      const { error: jlErr } = await supabaseAdmin.from("journal_lines").insert(lineRows);
+      if (jlErr) {
+        throw jlErr;
+      }
     }
   } catch (err) {
     console.error("autoPostDocumentJournal error:", err);
+    throw err;
   }
 }
 
+async function postVoucherJournal(
+  kind: "cash_receipt" | "cash_payment",
+  doc: any,
+  validOrgId: string,
+  validBranchId: string
+): Promise<any | null> {
+  if (!supabaseAdmin || !doc?.id) return null;
+
+  const [{ data: accountsList }, { data: treasuriesList }] = await Promise.all([
+    supabaseAdmin.from("accounts").select("*"),
+    supabaseAdmin.from("treasury_accounts").select("*"),
+  ]);
+  const accounts = accountsList || [];
+  const treasuries = treasuriesList || [];
+
+  const chosenTreasury = treasuries.find((t: any) => t.id === doc.treasury_account_id) || treasuries[0];
+  if (!chosenTreasury) {
+    throw new ArabicBusinessError("لم يتم العثور على الخزينة أو الحساب البنكي المختار.", 400, "TREASURY_NOT_FOUND");
+  }
+  const isBankTreasury = chosenTreasury.type === "bank" || chosenTreasury.type === "bank_account";
+  const treasuryGlAcc =
+    (chosenTreasury.gl_account_id && accounts.find((a: any) => a.id === chosenTreasury.gl_account_id)) ||
+    accounts.find((a: any) => a.code === (isBankTreasury ? "1101002" : "1101001")) ||
+    accounts.find((a: any) => a.code === "1101001") ||
+    accounts[0];
+
+  const treasTag = `[SUB:treas_${chosenTreasury.id}]`;
+
+  const counterId = kind === "cash_receipt" ? doc.credit_account_id : doc.debit_account_id;
+  const partyCodeFallback = kind === "cash_receipt" ? "1102001" : "2101001";
+  const counterAcc =
+    (counterId && accounts.find((a: any) => a.id === counterId)) ||
+    accounts.find((a: any) => a.code === partyCodeFallback) ||
+    accounts[0];
+
+  if (!treasuryGlAcc || !counterAcc) return null;
+
+  const entryNumber = kind === "cash_receipt" ? `JV-RCP-${doc.receipt_number}` : `JV-PAY-${doc.payment_number}`;
+  const amount = Number(doc.amount) || 0;
+
+  // Idempotent clean of previous JE with same reference_id or entry_number
+  const { data: existingJEs } = await supabaseAdmin
+    .from("journal_entries")
+    .select("id")
+    .or(`reference_id.eq.${doc.id},entry_number.eq.${entryNumber}`);
+
+  if (existingJEs && existingJEs.length > 0) {
+    const jeIds = existingJEs.map((j: any) => j.id);
+    await supabaseAdmin.from("journal_lines").delete().in("journal_entry_id", jeIds);
+    await supabaseAdmin.from("journal_entries").delete().in("id", jeIds);
+  }
+
+  const partySubTag =
+    kind === "cash_receipt" && doc.customer_id
+      ? `[SUB:cust_${doc.customer_id}] `
+      : kind === "cash_payment" && doc.supplier_id
+        ? `[SUB:supp_${doc.supplier_id}] `
+        : "";
+
+  const desc =
+    kind === "cash_receipt"
+      ? `قيد سند قبض ${doc.receipt_number} من ${doc.received_from}`
+      : `قيد سند صرف ${doc.payment_number} إلى ${doc.paid_to}`;
+
+  const { data: createdJE, error: jeErr } = await supabaseAdmin
+    .from("journal_entries")
+    .insert([{
+      organization_id: validOrgId,
+      branch_id: validBranchId,
+      entry_number: entryNumber,
+      date: doc.date || new Date().toISOString().split("T")[0],
+      reference_type: kind,
+      reference_id: doc.id,
+      description: desc,
+      total_debit: amount,
+      total_credit: amount,
+      is_balanced: true,
+      status: "posted",
+      created_by: doc.created_by || "النظام",
+    }])
+    .select()
+    .single();
+
+  if (jeErr || !createdJE) throw jeErr || new Error("Failed to create voucher journal entry");
+
+  const lineRows =
+    kind === "cash_receipt"
+      ? [
+        {
+          id: generateId(),
+          journal_entry_id: createdJE.id,
+          account_id: treasuryGlAcc.id,
+          account_code: treasuryGlAcc.code,
+          account_name: treasuryGlAcc.name_ar,
+          debit: amount,
+          credit: 0,
+          cost_center_id: null,
+          description: `${treasTag} سند قبض ${doc.receipt_number} - ${chosenTreasury.name_ar} من ${doc.received_from}`,
+        },
+        {
+          id: generateId(),
+          journal_entry_id: createdJE.id,
+          account_id: counterAcc.id,
+          account_code: counterAcc.code,
+          account_name: counterAcc.name_ar,
+          debit: 0,
+          credit: amount,
+          cost_center_id: cleanUUID(doc.cost_center_id, null),
+          description: `${partySubTag}سداد وسند قبض ${doc.receipt_number} - ${doc.received_from}`,
+        },
+      ]
+      : [
+        {
+          id: generateId(),
+          journal_entry_id: createdJE.id,
+          account_id: counterAcc.id,
+          account_code: counterAcc.code,
+          account_name: counterAcc.name_ar,
+          debit: amount,
+          credit: 0,
+          cost_center_id: cleanUUID(doc.cost_center_id, null),
+          description: `${partySubTag}سند صرف ${doc.payment_number} لصالح ${doc.paid_to}`,
+        },
+        {
+          id: generateId(),
+          journal_entry_id: createdJE.id,
+          account_id: treasuryGlAcc.id,
+          account_code: treasuryGlAcc.code,
+          account_name: treasuryGlAcc.name_ar,
+          debit: 0,
+          credit: amount,
+          cost_center_id: null,
+          description: `${treasTag} صرف نقدي سند رقم ${doc.payment_number} من ${chosenTreasury.name_ar}`,
+        },
+      ];
+
+  const { error: jlErr } = await supabaseAdmin.from("journal_lines").insert(lineRows);
+  if (jlErr) {
+    await supabaseAdmin.from("journal_entries").delete().eq("id", createdJE.id);
+    throw jlErr;
+  }
+
+  return mapJournalEntry(
+    createdJE,
+    lineRows.map((l) => ({
+      id: l.id,
+      accountId: l.account_id,
+      accountCode: l.account_code,
+      accountName: l.account_name,
+      debit: l.debit,
+      credit: l.credit,
+      costCenterId: l.cost_center_id || undefined,
+      description: l.description,
+    }))
+  );
+}
+
 // ==========================================
+// STEP 7: BUSINESS RULE HELPERS (POLICIES, POS SHIFTS, ALLOCATIONS, KARDEX RUNNING BALANCES)
+// ==========================================
+
+function isMissingRelationErr(err: any): boolean {
+  const msg = String(err?.message || err || "");
+  return msg.includes("schema cache") || msg.includes("does not exist") || err?.code === "PGRST205" || err?.code === "42P01";
+}
+
+async function getTenantBusinessPolicies(orgId: string | null): Promise<{ allowNegativeStock: boolean; allowNegativeTreasury: boolean }> {
+  const safeOrgId = orgId || getTenantOrgIdFallback();
+  if (!supabaseAdmin || !safeOrgId) return { allowNegativeStock: false, allowNegativeTreasury: false };
+  let allowNegativeStock = false;
+  let allowNegativeTreasury = false;
+  try {
+    const { data: org } = await supabaseAdmin.from("organizations").select("*").eq("id", safeOrgId).maybeSingle();
+    if (org) {
+      if (org.allow_negative_stock !== undefined) allowNegativeStock = Boolean(org.allow_negative_stock);
+      if (org.allow_negative_treasury !== undefined) allowNegativeTreasury = Boolean(org.allow_negative_treasury);
+    }
+    const { data: policyAudits } = await supabaseAdmin
+      .from("audit_logs")
+      .select("details,created_at")
+      .eq("entity_type", "tenant_business_policies")
+      .eq("entity_id", safeOrgId)
+      .order("created_at", { ascending: false })
+      .limit(1);
+    if (policyAudits && policyAudits[0]?.details) {
+      const parsed = JSON.parse(policyAudits[0].details);
+      if (parsed.allowNegativeStock !== undefined) allowNegativeStock = Boolean(parsed.allowNegativeStock);
+      if (parsed.allowNegativeTreasury !== undefined) allowNegativeTreasury = Boolean(parsed.allowNegativeTreasury);
+    }
+  } catch {
+    // defaults false
+  }
+  return { allowNegativeStock, allowNegativeTreasury };
+}
+
+async function saveTenantBusinessPolicies(
+  orgId: string | null,
+  policies: { allowNegativeStock?: boolean; allowNegativeTreasury?: boolean },
+  userName?: string
+) {
+  const safeOrgId = orgId || getTenantOrgIdFallback();
+  if (!supabaseAdmin || !safeOrgId) return;
+  const current = await getTenantBusinessPolicies(safeOrgId);
+  const next = {
+    allowNegativeStock: policies.allowNegativeStock !== undefined ? Boolean(policies.allowNegativeStock) : current.allowNegativeStock,
+    allowNegativeTreasury: policies.allowNegativeTreasury !== undefined ? Boolean(policies.allowNegativeTreasury) : current.allowNegativeTreasury,
+  };
+  try {
+    await supabaseAdmin.from("organizations").update({
+      allow_negative_stock: next.allowNegativeStock,
+      allow_negative_treasury: next.allowNegativeTreasury,
+    } as any).eq("id", safeOrgId);
+  } catch {
+    // Older Postgres schema falls back cleanly to audit_logs policy record
+  }
+  await supabaseAdmin.from("audit_logs").insert([{
+    id: generateId(),
+    organization_id: safeOrgId,
+    user_name: userName || "النظام",
+    action: "save_policy",
+    entity_type: "tenant_business_policies",
+    entity_id: safeOrgId,
+    details: JSON.stringify(next),
+    created_at: new Date().toISOString(),
+  }]);
+}
+
+async function listPosShifts(orgId: string): Promise<any[]> {
+  if (!supabaseAdmin) return [];
+  try {
+    const res = await supabaseAdmin.from("pos_shifts").select("*").eq("organization_id", orgId).order("opened_at", { ascending: false });
+    if (!res.error && Array.isArray(res.data)) {
+      return res.data;
+    }
+    if (res.error && !isMissingRelationErr(res.error)) throw res.error;
+  } catch (e: any) {
+    if (!isMissingRelationErr(e)) throw e;
+  }
+  // Fallback storage via audit_logs for legacy tenant DBs without pos_shifts table
+  const { data: logs } = await supabaseAdmin
+    .from("audit_logs")
+    .select("*")
+    .eq("entity_type", "pos_shift_record")
+    .order("created_at", { ascending: false });
+  const latestById = new Map<string, any>();
+  for (const row of logs || []) {
+    try {
+      const parsed = JSON.parse(row.details || "{}");
+      const sid = parsed.id || row.entity_id;
+      if (sid && !latestById.has(sid) && (!parsed.organization_id || parsed.organization_id === orgId)) {
+        latestById.set(sid, parsed);
+      }
+    } catch { }
+  }
+  return Array.from(latestById.values());
+}
+
+function getFiscalYearOpeningDate(fiscalYearStart?: string, refDate?: string): string {
+  const year = (refDate || new Date().toISOString().split("T")[0]).slice(0, 4);
+  const mmdd = fiscalYearStart && /^\d{2}-\d{2}$/.test(fiscalYearStart) ? fiscalYearStart : "01-01";
+  return `${year}-${mmdd}`;
+}
+
+async function recalculateProductStockMovementRunningBalances(productId: string, warehouseId?: string | null) {
+  if (!supabaseAdmin || !productId) return;
+  let query = supabaseAdmin.from("stock_movements").select("*").eq("product_id", productId);
+  if (warehouseId) query = query.eq("warehouse_id", warehouseId);
+  const { data: movs } = await query;
+  if (!movs || movs.length === 0) return;
+
+  // Group by warehouse_id so each warehouse maintains exact running balance
+  const byWh = new Map<string, any[]>();
+  for (const m of movs) {
+    const k = m.warehouse_id || "default";
+    const list = byWh.get(k) || [];
+    list.push(m);
+    byWh.set(k, list);
+  }
+
+  for (const [, list] of byWh.entries()) {
+    list.sort((a, b) => {
+      const da = String(a.date || "");
+      const db = String(b.date || "");
+      if (da !== db) return da.localeCompare(db);
+      if (a.movement_type === "opening_balance" && b.movement_type !== "opening_balance") return -1;
+      if (b.movement_type === "opening_balance" && a.movement_type !== "opening_balance") return 1;
+      return String(a.created_at || "").localeCompare(String(b.created_at || ""));
+    });
+
+    let running = 0;
+    for (const m of list) {
+      running = Math.round((running + (Number(m.quantity) || 0)) * 10000) / 10000;
+      if (Math.abs((Number(m.balance_quantity) || 0) - running) > 0.0001) {
+        await supabaseAdmin
+          .from("stock_movements")
+          .update({ balance_quantity: running })
+          .eq("id", m.id);
+      }
+    }
+  }
+}
+
+export interface InvoiceAllocationEntry {
+  invoiceId: string;
+  amount: number;
+}
+
+function extractAllocationsFromNotes(notes?: string | null): InvoiceAllocationEntry[] {
+  if (!notes) return [];
+  const m = /\[ALLOC:(\[[^\]]*\])\]/.exec(notes);
+  if (!m) return [];
+  try {
+    const parsed = JSON.parse(m[1]);
+    return Array.isArray(parsed)
+      ? parsed.filter((x: any) => x?.invoiceId && Number(x.amount) > 0).map((x: any) => ({ invoiceId: String(x.invoiceId), amount: Number(x.amount) }))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function encodeAllocationsInNotes(rawNotes: string | null | undefined, allocations?: InvoiceAllocationEntry[]): string | null {
+  const clean = String(rawNotes || "").replace(/\[ALLOC:\[[^\]]*\]\]/g, "").trim();
+  const valid = (allocations || []).filter((a) => a?.invoiceId && Number(a.amount) > 0);
+  if (valid.length === 0) return clean || null;
+  return `${clean} [ALLOC:${JSON.stringify(valid)}]`.trim();
+}
+
+async function applyInvoiceAllocations(
+  kind: "sales" | "purchase",
+  allocations: InvoiceAllocationEntry[],
+  sign: 1 | -1
+) {
+  if (!supabaseAdmin || !allocations || allocations.length === 0) return;
+  const table = kind === "sales" ? "sales_invoices" : "purchase_invoices";
+  for (const alloc of allocations) {
+    if (!alloc.invoiceId || !alloc.amount) continue;
+    const { data: inv } = await supabaseAdmin
+      .from(table)
+      .select("id, grand_total, paid_amount, due_amount, status")
+      .eq("id", alloc.invoiceId)
+      .maybeSingle();
+    if (!inv) continue;
+
+    const grand = roundMoney(inv.grand_total);
+    const prevPaid = roundMoney(inv.paid_amount);
+    const nextPaid = Math.min(grand, Math.max(0, addMoney(prevPaid, sign * roundMoney(alloc.amount))));
+    const nextDue = Math.max(0, subMoney(grand, nextPaid));
+    const nextStatus = nextDue <= 0.01 ? "paid" : nextPaid > 0.01 ? "partially_paid" : "unpaid";
+
+    const { error: updErr } = await supabaseAdmin
+      .from(table)
+      .update({
+        paid_amount: nextPaid,
+        due_amount: nextDue,
+        status: nextStatus,
+      })
+      .eq("id", inv.id);
+    if (updErr) throw updErr;
+  }
+}
+
+async function resolveInventoryGlAccount(accounts: any[]) {
+  return (
+    accounts.find((a: any) => a.code === "1103001") ||
+    accounts.find((a: any) => a.code === "1103" || a.code === "1130") ||
+    accounts.find((a: any) => a.type === "assets" && String(a.name_ar || "").includes("مخزون"))
+  );
+}
+
+async function ensureOrFindInventoryCounterAccount(
+  accounts: any[],
+  kind: "opening_equity" | "inv_gain" | "inv_loss",
+  orgId: string
+) {
+  if (!supabaseAdmin) return null;
+  if (kind === "opening_equity") {
+    return (
+      accounts.find((a: any) => a.code === "3102001" || a.code === "3102") ||
+      accounts.find((a: any) => a.code === "3101002" || a.code === "3101001" || a.code === "3101") ||
+      accounts.find((a: any) => a.type === "equity") ||
+      null
+    );
+  }
+
+  if (kind === "inv_gain") {
+    const existingGain =
+      accounts.find((a: any) => a.code === "4201002") ||
+      accounts.find((a: any) => a.code === "4201001" || a.code === "4201") ||
+      accounts.find(
+        (a: any) =>
+          a.type === "revenue" &&
+          String(a.name_ar || "").includes("مخزون") &&
+          a.code !== "5101001"
+      ) ||
+      accounts.find((a: any) => a.type === "revenue" && String(a.code || "").startsWith("42"));
+    if (existingGain) return existingGain;
+
+    const revParent = accounts.find((a: any) => a.code === "4200" || a.code === "4201" || a.code === "4000" || a.type === "revenue");
+    const { data: createdGain } = await supabaseAdmin
+      .from("accounts")
+      .insert([{
+        id: generateId(),
+        organization_id: orgId,
+        code: "4201002",
+        name_ar: "أرباح وفروق جرد المخزون",
+        name_en: "Inventory Adjustment Gains",
+        type: "revenue",
+        parent_id: revParent?.id || null,
+        level: 4,
+        balance: 0,
+        is_active: true,
+      }])
+      .select()
+      .single();
+    if (createdGain) return createdGain;
+    return accounts.find((a: any) => a.type === "revenue") || null;
+  }
+
+  // kind === "inv_loss" — NEVER COGS 5101001
+  const existingLoss =
+    accounts.find((a: any) => a.code === "5203001" || a.code === "5203") ||
+    accounts.find(
+      (a: any) =>
+        a.type === "expense" &&
+        !String(a.code || "").startsWith("5101") &&
+        (String(a.name_ar || "").includes("عجز") || String(a.name_ar || "").includes("تلف") || String(a.name_ar || "").includes("خسائر مخزون"))
+    );
+  if (existingLoss) return existingLoss;
+
+  const expParent = accounts.find((a: any) => a.code === "5200" || a.code === "5202" || a.code === "5000" || (a.type === "expense" && !String(a.code || "").startsWith("5101")));
+  const { data: createdLoss } = await supabaseAdmin
+    .from("accounts")
+    .insert([{
+      id: generateId(),
+      organization_id: orgId,
+      code: "5203001",
+      name_ar: "خسائر وعجز وتلف المخزون",
+      name_en: "Inventory Shrinkage & Adjustment Losses",
+      type: "expense",
+      parent_id: expParent?.id || null,
+      level: 4,
+      balance: 0,
+      is_active: true,
+    }])
+    .select()
+    .single();
+  if (createdLoss) return createdLoss;
+  return accounts.find((a: any) => a.type === "expense" && !String(a.code || "").startsWith("5101")) || null;
+}
+
+async function postInventoryJournal(params: {
+  kind: "opening_balance" | "adjustment";
+  referenceId: string;
+  referenceNumber: string;
+  date: string;
+  productId: string;
+  productName: string;
+  sku: string;
+  quantityDelta: number;
+  unitCost: number;
+  organizationId: string;
+  branchId: string;
+  createdBy?: string | null;
+  notes?: string | null;
+}): Promise<any | null> {
+  if (!supabaseAdmin) return null;
+  const totalAmount = Math.round(Math.abs(params.quantityDelta) * Math.abs(params.unitCost) * 100) / 100;
+  if (totalAmount <= 0) return null;
+
+  const { data: accountsList } = await supabaseAdmin.from("accounts").select("*");
+  const accounts = accountsList || [];
+  const invAcc = await resolveInventoryGlAccount(accounts);
+  if (!invAcc) return null;
+
+  const isAddition = params.kind === "opening_balance" || params.quantityDelta > 0;
+  const counterKind =
+    params.kind === "opening_balance" ? "opening_equity" : isAddition ? "inv_gain" : "inv_loss";
+  const counterAcc = await ensureOrFindInventoryCounterAccount(accounts, counterKind, params.organizationId);
+  if (!counterAcc) return null;
+
+  // Idempotency check per referenceType + referenceId
+  const { data: existingJE } = await supabaseAdmin
+    .from("journal_entries")
+    .select("id")
+    .eq("reference_type", params.kind)
+    .eq("reference_id", params.referenceId)
+    .maybeSingle();
+  if (existingJE?.id) return null;
+
+  const prefix = params.kind === "opening_balance" ? "JV-OB" : "JV-ADJ";
+  const entryNumber = `${prefix}-${params.sku || "PRD"}-${Date.now().toString().slice(-4)}`;
+  const description =
+    params.kind === "opening_balance"
+      ? `قيد إثبات رصيد مخزون أول المدة للصنف ${params.productName} (${params.sku})`
+      : `تسوية جردية (${isAddition ? "زيادة" : "عجز"}) للصنف ${params.productName}: ${params.notes || ""}`.trim();
+
+  const { data: createdJE, error: jeErr } = await supabaseAdmin
+    .from("journal_entries")
+    .insert([{
+      id: generateId(),
+      organization_id: params.organizationId,
+      branch_id: params.branchId,
+      entry_number: entryNumber,
+      date: params.date || new Date().toISOString().split("T")[0],
+      reference_type: params.kind,
+      reference_id: params.referenceId,
+      description,
+      total_debit: totalAmount,
+      total_credit: totalAmount,
+      is_balanced: true,
+      status: "posted",
+      created_by: params.createdBy || "النظام",
+    }])
+    .select()
+    .single();
+
+  if (jeErr || !createdJE) throw jeErr || new Error("Failed to create inventory journal entry");
+
+  const itemTag = `[ITEM:${params.productId}]`;
+  const lineRows = isAddition
+    ? [
+      {
+        id: generateId(),
+        journal_entry_id: createdJE.id,
+        account_id: invAcc.id,
+        account_code: invAcc.code,
+        account_name: invAcc.name_ar,
+        debit: totalAmount,
+        credit: 0,
+        cost_center_id: null,
+        description: `${itemTag} ${params.kind === "opening_balance" ? "إثبات مخزون أول المدة" : "زيادة جردية للمخزون"} - ${params.productName} (${params.sku})`,
+      },
+      {
+        id: generateId(),
+        journal_entry_id: createdJE.id,
+        account_id: counterAcc.id,
+        account_code: counterAcc.code,
+        account_name: counterAcc.name_ar,
+        debit: 0,
+        credit: totalAmount,
+        cost_center_id: null,
+        description: `${itemTag} ${params.kind === "opening_balance" ? "مقابل أرصدة افتتاحية للمخزون" : "أرباح وفروق جرد المخزون"} (${params.sku})`,
+      },
+    ]
+    : [
+      {
+        id: generateId(),
+        journal_entry_id: createdJE.id,
+        account_id: counterAcc.id,
+        account_code: counterAcc.code,
+        account_name: counterAcc.name_ar,
+        debit: totalAmount,
+        credit: 0,
+        cost_center_id: null,
+        description: `${itemTag} خسائر وعجز جردي للمخزون - ${params.productName} (${params.sku})`,
+      },
+      {
+        id: generateId(),
+        journal_entry_id: createdJE.id,
+        account_id: invAcc.id,
+        account_code: invAcc.code,
+        account_name: invAcc.name_ar,
+        debit: 0,
+        credit: totalAmount,
+        cost_center_id: null,
+        description: `${itemTag} تخفيض أصل المخزون بالتسوية (${params.sku})`,
+      },
+    ];
+
+  const { error: jlErr } = await supabaseAdmin.from("journal_lines").insert(lineRows);
+  if (jlErr) {
+    await supabaseAdmin.from("journal_entries").delete().eq("id", createdJE.id);
+    throw jlErr;
+  }
+
+  return mapJournalEntry(
+    createdJE,
+    lineRows.map((l) => ({
+      id: l.id,
+      accountId: l.account_id,
+      accountCode: l.account_code,
+      accountName: l.account_name,
+      debit: l.debit,
+      credit: l.credit,
+      costCenterId: l.cost_center_id || undefined,
+      description: l.description,
+    }))
+  );
+}
+
 // SYSTEM ENTITY MAPPERS (SNAKE_CASE -> CAMELCASE)
 // ==========================================
 
@@ -622,6 +1460,8 @@ function mapOrganization(o: any) {
     country: o.country || "EG",
     currency: o.currency || "EGP",
     defaultVatRate: (o.default_vat_rate !== null && o.default_vat_rate !== undefined && !isNaN(Number(o.default_vat_rate))) ? Number(o.default_vat_rate) : 14,
+    allowNegativeStock: Boolean(o.allow_negative_stock),
+    allowNegativeTreasury: Boolean(o.allow_negative_treasury),
     address: o.address || undefined,
     logoUrl: o.logo_url || undefined,
     planTier: o.plan_tier || "enterprise",
@@ -696,40 +1536,30 @@ function mapCustomerCategory(c: any) {
 function mapCustomer(c: any, categoryName?: string) {
   if (!c) return null;
 
-  const isCompany001 = getActiveTenantCompanyId() === DEFAULT_ORG_ID;
-  const knownOpenings: Record<string, number> = isCompany001
-    ? {
-        "CUST-0002": 10000,
-        "CUST-0003": 10000,
-        "CUST-POS-CASH": 0,
-        "59203276-12b3-4b22-83bf-fcbdca07d64c": 10000,
-        "07c54749-8b2c-468d-8896-d382844f0dff": 10000,
-      }
-    : {};
-  const resolvedOpening = c.opening_balance !== undefined
-    ? Number(c.opening_balance)
-    : (knownOpenings[c.code] !== undefined ? knownOpenings[c.code] : (knownOpenings[c.id] !== undefined ? knownOpenings[c.id] : 0));
+  const resolvedOpening = c.opening_balance !== undefined && c.opening_balance !== null
+    ? Number(c.opening_balance) || 0
+    : 0;
 
   return {
-      id: c.id,
-      organizationId: c.organization_id,
-      code: c.code,
-      nameAr: c.name_ar,
-      nameEn: c.name_en || c.name_ar,
-      mobile: c.mobile || "",
-      email: c.email || "",
-      address: c.address || "",
-      city: c.city || "",
-      taxNumber: c.tax_number || "",
-      commercialRegister: c.commercial_register || "",
-      creditLimit: Number(c.credit_limit) || 0,
-      paymentTermsDays: Number(c.payment_terms_days) || 30,
-      openingBalance: resolvedOpening,
-      currentBalance: Number(c.current_balance) || 0,
-      categoryId: c.category_id || undefined,
-      categoryName: categoryName || c.category_name || undefined,
-      status: c.status || "active",
-    };
+    id: c.id,
+    organizationId: c.organization_id,
+    code: c.code,
+    nameAr: c.name_ar,
+    nameEn: c.name_en || c.name_ar,
+    mobile: c.mobile || "",
+    email: c.email || "",
+    address: c.address || "",
+    city: c.city || "",
+    taxNumber: c.tax_number || "",
+    commercialRegister: c.commercial_register || "",
+    creditLimit: Number(c.credit_limit) || 0,
+    paymentTermsDays: Number(c.payment_terms_days) || 30,
+    openingBalance: resolvedOpening,
+    currentBalance: Number(c.current_balance) || 0,
+    categoryId: c.category_id || undefined,
+    categoryName: categoryName || c.category_name || undefined,
+    status: c.status || "active",
+  };
 }
 
 function mapSupplier(s: any) {
@@ -863,6 +1693,7 @@ function mapCashReceipt(r: any) {
     creditAccountId: r.credit_account_id,
     costCenterId: r.cost_center_id || undefined,
     notes: r.notes || "",
+    invoiceAllocations: extractAllocationsFromNotes(r.notes),
     createdBy: r.created_by || "",
     createdAt: r.created_at,
   };
@@ -884,6 +1715,7 @@ function mapCashPayment(p: any) {
     debitAccountId: p.debit_account_id,
     costCenterId: p.cost_center_id || undefined,
     notes: p.notes || "",
+    invoiceAllocations: extractAllocationsFromNotes(p.notes),
     createdBy: p.created_by || "",
     createdAt: p.created_at,
   };
@@ -950,7 +1782,12 @@ function mapSalesInvoice(inv: any, items: any[] = []) {
     discountType = "fixed";
   }
 
-  const displayNotes = rawNotes.replace(/\[TYPE:[^\]]+\]/g, "").replace(/\[DISC:[^\]]+\]/g, "").trim();
+  const parsedPosPay = extractPosPayFromNotes(rawNotes);
+  const displayNotes = rawNotes
+    .replace(/\[TYPE:[^\]]+\]/g, "")
+    .replace(/\[DISC:[^\]]+\]/g, "")
+    .replace(/\[POSPAY:\{[^\]]*\}\]/g, "")
+    .trim();
 
   return {
     id: inv.id,
@@ -967,6 +1804,9 @@ function mapSalesInvoice(inv: any, items: any[] = []) {
     salesRepName: inv.sales_rep_name || "",
     warehouseId: inv.warehouse_id,
     status: inv.status,
+    paymentMethod: parsedPosPay.paymentMethod,
+    treasuryAccountId: parsedPosPay.treasuryAccountId,
+    paymentSplits: parsedPosPay.paymentSplits,
     items: items,
     subtotal: Number(inv.subtotal) || 0,
     discountType,
@@ -1156,7 +1996,7 @@ function mapProductChangeLog(log: any) {
   if (!log) return null;
   return {
     id: log.id,
-    organizationId: log.organization_id || DEFAULT_ORG_ID,
+    organizationId: log.organization_id || getTenantOrgIdFallback(),
     productId: log.product_id || log.productId,
     productName: log.product_name || log.productName,
     changeType: log.change_type || log.changeType,
@@ -1172,7 +2012,7 @@ function mapPeriodClosing(closing: any) {
   if (!closing) return null;
   return {
     id: closing.id,
-    organizationId: closing.organization_id || DEFAULT_ORG_ID,
+    organizationId: closing.organization_id || getTenantOrgIdFallback(),
     periodName: closing.period_name || closing.periodName,
     closingDate: closing.closing_date || closing.closingDate,
     totalInventoryValue: Number(closing.total_inventory_value ?? closing.totalInventoryValue) || 0,
@@ -1189,8 +2029,8 @@ function mapFixedAsset(fa: any) {
   const assetId = fa.id || generateId();
   return {
     id: assetId,
-    organizationId: fa.organization_id || fa.organizationId || DEFAULT_ORG_ID,
-    branchId: fa.branch_id || fa.branchId || DEFAULT_BRANCH_ID,
+    organizationId: fa.organization_id || fa.organizationId || getTenantOrgIdFallback(),
+    branchId: fa.branch_id || fa.branchId || getTenantBranchIdFallback() || "",
     code: fa.code || fa.asset_code || `AST-${String(assetId).slice(0, 8).toUpperCase()}`,
     name: fa.name,
     assetType: fa.asset_type || fa.assetType || "purchased",
@@ -1213,7 +2053,7 @@ function mapDepreciationSetting(ds: any) {
   if (!ds) return null;
   return {
     id: ds.id || ds.accountId || generateId(),
-    organizationId: ds.organization_id || ds.organizationId || DEFAULT_ORG_ID,
+    organizationId: ds.organization_id || ds.organizationId || getTenantOrgIdFallback(),
     accountId: ds.account_id || ds.accountId,
     accountCode: ds.account_code || ds.accountCode || "",
     accountNameAr: ds.account_name_ar || ds.accountNameAr || "",
@@ -1229,241 +2069,96 @@ async function ensureBaselineEntities(supabase: any, tenantStore?: any) {
   const activeCompanyId = getActiveTenantCompanyId();
   if (seededTenantIds.has(activeCompanyId)) return;
 
-  // For newly provisioned dedicated Supabase tenants (other than Company 001),
-  // automatically seed baseline Organization, Branch, Admin User, Warehouse, Units, Categories, COA & Treasuries if empty.
-  if (activeCompanyId !== DEFAULT_ORG_ID) {
-    try {
-      const company = tenantStore?.context?.company;
-      const user = tenantStore?.context?.user;
-      const { data: existingOrg } = await supabase.from("organizations").select("id").limit(1).maybeSingle();
-      const orgId = existingOrg?.id || activeCompanyId;
-      if (!existingOrg) {
-        await supabase.from("organizations").insert([{
-          id: orgId,
-          name_ar: company?.companyName || "شركة جديدة",
-          name_en: company?.legalName || company?.companyName || "New Company",
-          tax_number: company?.taxNumber || "",
-          commercial_register: company?.commercialRegister || "",
-          country: "EG",
-          currency: company?.currency || "EGP",
-          default_vat_rate: 14,
-          address: company?.companyAddress || "القاهرة، مصر",
-          plan_tier: "enterprise",
-        }]);
-      }
-
-      const { data: existingBranch } = await supabase.from("branches").select("id").limit(1).maybeSingle();
-      const branchId = existingBranch?.id || generateId();
-      if (!existingBranch) {
-        await supabase.from("branches").insert([{
-          id: branchId,
-          organization_id: orgId,
-          code: "HQ-01",
-          name_ar: "الفرع الرئيسي",
-          name_en: "Main Branch",
-          city: "القاهرة",
-          address: company?.companyAddress || "القاهرة",
-          phone: company?.companyPhone || "",
-          is_headquarters: true,
-        }]);
-      }
-
-      const { count: userCount } = await supabase.from("users").select("*", { count: "exact", head: true });
-      if (!userCount || userCount === 0) {
-        await supabase.from("users").insert([{
-          id: user?.id || generateId(),
-          organization_id: orgId,
-          email: user?.email || company?.companyEmail || "admin@company.com",
-          name: user?.fullName || "مدير النظام",
-          role: "tenant_admin",
-          branch_id: branchId,
-          is_active: true,
-        }]);
-      }
-
-      const { count: whCount } = await supabase.from("warehouses").select("*", { count: "exact", head: true });
-      if (!whCount || whCount === 0) {
-        await supabase.from("warehouses").insert([{
-          id: generateId(),
-          organization_id: orgId,
-          branch_id: branchId,
-          code: "WH-01",
-          name_ar: "المستودع الرئيسي",
-          name_en: "Main Warehouse",
-          location: company?.companyAddress || "المقر الرئيسي",
-          manager_name: user?.fullName || "أمين المخزن",
-          is_default: true,
-        }]);
-      }
-
-      const { count: catCount } = await supabase.from("product_categories").select("*", { count: "exact", head: true });
-      if (!catCount || catCount === 0) {
-        await supabase.from("product_categories").insert([
-          { id: generateId(), organization_id: orgId, code: "CAT-GEN", name_ar: "منتجات عامة", name_en: "General Products" },
-        ]);
-      }
-
-      const { count: unitCount } = await supabase.from("product_units").select("*", { count: "exact", head: true });
-      if (!unitCount || unitCount === 0) {
-        await supabase.from("product_units").insert([
-          { id: generateId(), organization_id: orgId, code: "UNIT-PCS", name_ar: "قطعة", name_en: "Piece", symbol: "قطعة" },
-          { id: generateId(), organization_id: orgId, code: "UNIT-BOX", name_ar: "كرتونة", name_en: "Box", symbol: "كرتونة" },
-        ]);
-      }
-
-      const { count: accCount } = await supabase.from("accounts").select("*", { count: "exact", head: true });
-      if (!accCount || accCount === 0) {
-        const formattedAccounts = initialAccounts.map((a) => ({
-          id: a.id,
-          organization_id: orgId,
-          code: a.code,
-          name_ar: a.nameAr,
-          name_en: a.nameEn,
-          type: a.type,
-          parent_id: a.parentId || null,
-          level: a.level,
-          nature: a.nature,
-          balance: 0,
-          currency: company?.currency || "EGP",
-          is_active: a.isActive !== false,
-          is_system: a.isSystem !== false,
-        }));
-        await supabase.from("accounts").upsert(formattedAccounts, { onConflict: "id" });
-      }
-
-      const { count: trCount } = await supabase.from("treasury_accounts").select("*", { count: "exact", head: true });
-      if (!trCount || trCount === 0) {
-        const formattedTreasuries = initialTreasuryAccounts.map((t) => ({
-          id: generateId(),
-          organization_id: orgId,
-          branch_id: branchId,
-          gl_account_id: t.glAccountId,
-          code: t.code,
-          name_ar: t.nameAr,
-          name_en: t.nameEn,
-          type: t.type,
-          currency: company?.currency || "EGP",
-          balance: 0,
-          bank_name: t.bankName || null,
-          account_number: t.accountNumber || null,
-          is_default: t.isDefault !== false,
-        }));
-        await supabase.from("treasury_accounts").insert(formattedTreasuries);
-      }
-
-      if (tenantStore) {
-        tenantStore.defaults = await resolveTenantEntityDefaults(supabase, activeCompanyId, true);
-      }
-      seededTenantIds.add(activeCompanyId);
-    } catch (err) {
-      console.warn("Non-primary tenant baseline ensure notice:", err);
-    }
-    return;
-  }
-
   try {
-    // 1. Ensure default Organization only if missing (never overwrite saved settings)
-    const { data: existingOrg } = await supabase.from("organizations").select("id").eq("id", DEFAULT_ORG_ID).maybeSingle();
+    const company = tenantStore?.context?.company;
+    const user = tenantStore?.context?.user;
+    const { data: existingOrg } = await supabase.from("organizations").select("id").limit(1).maybeSingle();
+    const orgId = existingOrg?.id || activeCompanyId;
     if (!existingOrg) {
       await supabase.from("organizations").insert([{
-        id: DEFAULT_ORG_ID,
-        name_ar: "شركة سند الدولية للحلول التكنولوجية",
-        name_en: "Sanad International Tech Solutions",
-        tax_number: "300123456700003",
-        commercial_register: "1010987654",
+        id: orgId,
+        name_ar: company?.companyName || "شركة جديدة",
+        name_en: company?.legalName || company?.companyName || "New Company",
+        tax_number: company?.taxNumber || "",
+        commercial_register: company?.commercialRegister || "",
         country: "EG",
-        currency: "EGP",
+        currency: company?.currency || "EGP",
         default_vat_rate: 14,
-        address: "مبنى 4، القرية الذكية، طريق مصر الإسكندرية الصحراوي، الجيزة، مصر",
+        address: company?.companyAddress || "القاهرة، مصر",
         plan_tier: "enterprise",
       }]);
     }
 
-    // 2. Ensure default Branch only if missing
-    const { data: existingBranch } = await supabase.from("branches").select("id").eq("id", DEFAULT_BRANCH_ID).maybeSingle();
+    const { data: existingBranch } = await supabase.from("branches").select("id").limit(1).maybeSingle();
+    const branchId = existingBranch?.id || generateId();
     if (!existingBranch) {
       await supabase.from("branches").insert([{
-        id: DEFAULT_BRANCH_ID,
-        organization_id: DEFAULT_ORG_ID,
+        id: branchId,
+        organization_id: orgId,
         code: "HQ-01",
-        name_ar: "الفرع الرئيسي - القاهرة",
-        name_en: "Cairo Headquarters",
+        name_ar: "الفرع الرئيسي",
+        name_en: "Main Branch",
         city: "القاهرة",
-        address: "القرية الذكية، الجيزة",
-        phone: "+20 2 35350000",
+        address: company?.companyAddress || "القاهرة",
+        phone: company?.companyPhone || "",
         is_headquarters: true,
       }]);
     }
 
-    // 3. Ensure default User only if missing
-    const { data: existingUser } = await supabase.from("users").select("id").eq("id", "00000000-0000-0000-0000-000000000003").maybeSingle();
-    if (!existingUser) {
+    const { count: userCount } = await supabase.from("users").select("*", { count: "exact", head: true });
+    if (!userCount || userCount === 0) {
       await supabase.from("users").insert([{
-        id: "00000000-0000-0000-0000-000000000003",
-        organization_id: DEFAULT_ORG_ID,
-        email: "admin@sanaderp.com",
-        name: "م. إسلام صلاح حسني",
-        role: "super_admin",
-        branch_id: DEFAULT_BRANCH_ID,
+        id: user?.id || generateId(),
+        organization_id: orgId,
+        email: user?.email || company?.companyEmail || "admin@company.com",
+        name: user?.fullName || "مدير النظام",
+        role: "tenant_admin",
+        branch_id: branchId,
         is_active: true,
       }]);
     }
 
-    // 4. Ensure default Warehouse only if missing
-    const { data: existingWh } = await supabase.from("warehouses").select("id").eq("id", DEFAULT_WAREHOUSE_ID).maybeSingle();
-    if (!existingWh) {
+    const { count: whCount } = await supabase.from("warehouses").select("*", { count: "exact", head: true });
+    if (!whCount || whCount === 0) {
       await supabase.from("warehouses").insert([{
-        id: DEFAULT_WAREHOUSE_ID,
-        organization_id: DEFAULT_ORG_ID,
-        branch_id: DEFAULT_BRANCH_ID,
+        id: generateId(),
+        organization_id: orgId,
+        branch_id: branchId,
         code: "WH-01",
-        name_ar: "المستودع المركزي الرئيسي",
-        name_en: "Main Central Warehouse",
-        location: "المنطقة الصناعية، 6 أكتوبر",
-        manager_name: "المشرف العام",
-        manager_phone: "+20 100 0000000",
+        name_ar: "المستودع الرئيسي",
+        name_en: "Main Warehouse",
+        location: company?.companyAddress || "المقر الرئيسي",
+        manager_name: user?.fullName || "أمين المخزن",
         is_default: true,
       }]);
     }
 
-    // 5. Ensure default Categories
-    const { data: existingCats } = await supabase.from("product_categories").select("id");
-    const existingCatIds = new Set((existingCats || []).map((c: any) => c.id));
-    const initialCats = [
-      { id: DEFAULT_CATEGORY_ID, organization_id: DEFAULT_ORG_ID, code: "CAT-GEN", name_ar: "عام / منتجات رئيسية", name_en: "General Products" },
-      { id: "00000000-0000-0000-0000-000000000022", organization_id: DEFAULT_ORG_ID, code: "CAT-POS", name_ar: "أنظمة نقاط البيع والكاشير", name_en: "POS Systems" },
-      { id: "00000000-0000-0000-0000-000000000023", organization_id: DEFAULT_ORG_ID, code: "CAT-HW", name_ar: "أجهزة كمبيوتر وخوادم", name_en: "Hardware & Servers" },
-      { id: "00000000-0000-0000-0000-000000000024", organization_id: DEFAULT_ORG_ID, code: "CAT-SRV", name_ar: "خدمات ودعم فني", name_en: "Services & Support" },
-    ].filter(c => !existingCatIds.has(c.id));
-    if (initialCats.length > 0) {
-      await supabase.from("product_categories").insert(initialCats);
+    const { count: catCount } = await supabase.from("product_categories").select("*", { count: "exact", head: true });
+    if (!catCount || catCount === 0) {
+      await supabase.from("product_categories").insert([
+        { id: generateId(), organization_id: orgId, code: "CAT-GEN", name_ar: "عام / منتجات رئيسية", name_en: "General Products" },
+      ]);
     }
 
-    // 6. Ensure default Units
-    const { data: existingUnits } = await supabase.from("product_units").select("id");
-    const existingUnitIds = new Set((existingUnits || []).map((u: any) => u.id));
-    const initialUnitsList = [
-      { id: DEFAULT_UNIT_ID, organization_id: DEFAULT_ORG_ID, code: "UNIT-PCS", name_ar: "قطعة", name_en: "Piece", symbol: "قطعة" },
-      { id: "00000000-0000-0000-0000-000000000012", organization_id: DEFAULT_ORG_ID, code: "UNIT-SET", name_ar: "طقم / جهاز كامل", name_en: "Set", symbol: "طقم" },
-      { id: "00000000-0000-0000-0000-000000000013", organization_id: DEFAULT_ORG_ID, code: "UNIT-SRV", name_ar: "خدمة / اشتراك", name_en: "Service", symbol: "خدمة" },
-      { id: "00000000-0000-0000-0000-000000000014", organization_id: DEFAULT_ORG_ID, code: "UNIT-BOX", name_ar: "كرتونة", name_en: "Box", symbol: "كرتونة" },
-    ].filter(u => !existingUnitIds.has(u.id));
-    if (initialUnitsList.length > 0) {
-      await supabase.from("product_units").insert(initialUnitsList);
+    const { count: unitCount } = await supabase.from("product_units").select("*", { count: "exact", head: true });
+    if (!unitCount || unitCount === 0) {
+      await supabase.from("product_units").insert([
+        { id: generateId(), organization_id: orgId, code: "UNIT-PCS", name_ar: "قطعة", name_en: "Piece", symbol: "قطعة" },
+        { id: generateId(), organization_id: orgId, code: "UNIT-BOX", name_ar: "كرتونة", name_en: "Box", symbol: "كرتونة" },
+      ]);
     }
 
-    // 7. Ensure default POS Customer
-    const { data: existingPosCust } = await supabase.from("customers").select("id").eq("id", DEFAULT_POS_CUSTOMER_ID).maybeSingle();
-    if (!existingPosCust) {
+    const { count: custCount } = await supabase.from("customers").select("*", { count: "exact", head: true });
+    if (!custCount || custCount === 0) {
       await supabase.from("customers").insert([{
-        id: DEFAULT_POS_CUSTOMER_ID,
-        organization_id: DEFAULT_ORG_ID,
-        code: "CUST-POS-CASH",
-        name_ar: "عميل نقدي نقاط البيع (POS Cash Customer)",
+        id: generateId(),
+        organization_id: orgId,
+        code: "CUST-POS",
+        name_ar: "عميل نقدي نقاط البيع",
         name_en: "Walk-in POS Customer",
-        mobile: "+20 100 0000000",
+        mobile: "",
         city: "القاهرة",
-        tax_number: "000000000000000",
+        tax_number: "",
         credit_limit: 0,
         payment_terms_days: 0,
         current_balance: 0,
@@ -1471,34 +2166,38 @@ async function ensureBaselineEntities(supabase: any, tenantStore?: any) {
       }]);
     }
 
-    // 8. Ensure default Customer Categories
-    const { data: existingCustCats } = await supabase.from("customer_categories").select("id");
-    const existingCustCatIds = new Set((existingCustCats || []).map((c: any) => c.id));
-    const initialCustCats = [
-      { id: "00000000-0000-0000-0000-000000000031", organization_id: DEFAULT_ORG_ID, code: "CUST-RETAIL", name_ar: "تجزئة / أفراد", name_en: "Retail", description: "العملاء الأفراد والمبيعات المباشرة" },
-      { id: "00000000-0000-0000-0000-000000000032", organization_id: DEFAULT_ORG_ID, code: "CUST-WHOLESALE", name_ar: "جملة وتوزيع", name_en: "Wholesale", description: "تجار الجملة والموزعون المعتمدون" },
-      { id: "00000000-0000-0000-0000-000000000033", organization_id: DEFAULT_ORG_ID, code: "CUST-VIP", name_ar: "عملاء VIP كبار", name_en: "VIP", description: "كبار العملاء والصفوة" },
-      { id: "00000000-0000-0000-0000-000000000034", organization_id: DEFAULT_ORG_ID, code: "CUST-CORP", name_ar: "شركات ومؤسسات", name_en: "Corporate", description: "الشركات والمؤسسات والجهات الحكومية" },
-    ].filter(c => !existingCustCatIds.has(c.id));
-    if (initialCustCats.length > 0) {
-      await supabase.from("customer_categories").insert(initialCustCats);
+    const { count: accCount } = await supabase.from("accounts").select("*", { count: "exact", head: true });
+    if (!accCount || accCount === 0) {
+      const formattedAccounts = buildInitialAccountsForOrg(orgId).map((a) => ({
+        id: a.id,
+        organization_id: a.organizationId,
+        code: a.code,
+        name_ar: a.nameAr,
+        name_en: a.nameEn,
+        type: a.type,
+        parent_id: a.parentId || null,
+        level: a.level,
+        nature: a.nature,
+        balance: 0,
+        currency: company?.currency || a.currency || "EGP",
+        is_active: a.isActive !== false,
+        is_system: a.isSystem !== false,
+      }));
+      await supabase.from("accounts").upsert(formattedAccounts, { onConflict: "id" });
     }
 
-    // 9. Ensure default Treasury Accounts (SAFE-MAIN & BANK-MAIN with 0.00 initial balance)
-    const { data: existingTreasuries } = await supabase.from("treasury_accounts").select("id");
-    const existingTreasuryIds = new Set((existingTreasuries || []).map((t: any) => t.id));
-    const missingTreasuries = initialTreasuryAccounts.filter(t => !existingTreasuryIds.has(t.id));
-    if (missingTreasuries.length > 0) {
-      const formattedTreasuries = missingTreasuries.map(t => ({
-        id: t.id,
-        organization_id: DEFAULT_ORG_ID,
-        branch_id: DEFAULT_BRANCH_ID,
+    const { count: trCount } = await supabase.from("treasury_accounts").select("*", { count: "exact", head: true });
+    if (!trCount || trCount === 0) {
+      const formattedTreasuries = buildInitialTreasuryAccountsForOrg(orgId, branchId).map((t) => ({
+        id: generateId(),
+        organization_id: t.organizationId,
+        branch_id: t.branchId,
         gl_account_id: t.glAccountId,
         code: t.code,
         name_ar: t.nameAr,
         name_en: t.nameEn,
         type: t.type,
-        currency: t.currency || "EGP",
+        currency: company?.currency || t.currency || "EGP",
         balance: 0,
         bank_name: t.bankName || null,
         account_number: t.accountNumber || null,
@@ -1507,30 +2206,12 @@ async function ensureBaselineEntities(supabase: any, tenantStore?: any) {
       await supabase.from("treasury_accounts").insert(formattedTreasuries);
     }
 
-    // 10. Ensure default Report #6 Chart of Accounts
-    const { count: accCount } = await supabase.from("accounts").select("*", { count: "exact", head: true });
-    if (!accCount || accCount === 0) {
-      const formattedAccounts = initialAccounts.map(a => ({
-        id: a.id,
-        organization_id: DEFAULT_ORG_ID,
-        code: a.code,
-        name_ar: a.nameAr,
-        name_en: a.nameEn,
-        type: a.type,
-        parent_id: a.parentId || null,
-        level: a.level,
-        nature: a.nature,
-        balance: Number(a.balance) || 0,
-        currency: a.currency || "EGP",
-        is_active: a.isActive !== false,
-        is_system: a.isSystem !== false,
-      }));
-      await supabase.from("accounts").upsert(formattedAccounts, { onConflict: "id" });
+    if (tenantStore) {
+      tenantStore.defaults = await resolveTenantEntityDefaults(supabase, activeCompanyId, true);
     }
-
     seededTenantIds.add(activeCompanyId);
   } catch (err) {
-    console.error("Baseline entity ensuring notice:", err);
+    console.warn("Tenant baseline ensure notice:", err);
   }
 }
 
@@ -1538,15 +2219,16 @@ async function ensureBaselineEntities(supabase: any, tenantStore?: any) {
 // GET: FULL HYDRATION (ACROSS ALL MODULES)
 // ==========================================
 export async function GET(request: Request) {
-  if (!isSupabaseConfigured || !supabaseAdmin) {
-    return noCacheResponse({ success: false, message: "Supabase not configured" }, 500);
-  }
-
   try {
     return await runWithTenantContext(request, async (tenantStore) => {
       await ensureBaselineEntities(supabaseAdmin, tenantStore);
 
       const reqUrl = new URL(request.url, "http://localhost:3000");
+      const moduleParam = (reqUrl.searchParams.get("module") || "").trim();
+      if (moduleParam) {
+        const result = await queryERPModule(supabaseAdmin, moduleParam, parseModuleQueryParams(reqUrl));
+        return noCacheResponse({ success: true, ...result });
+      }
       const fromDateParam = reqUrl.searchParams.get("fromDate");
       const toDateParam = reqUrl.searchParams.get("toDate");
       const txLimitRaw = Number(reqUrl.searchParams.get("txLimit") || 0);
@@ -1560,419 +2242,473 @@ export async function GET(request: Request) {
         return next;
       };
 
-    const [
-      orgRes,
-      branchesRes,
-      usersRes,
-      customersRes,
-      customerCategoriesRes,
-      suppliersRes,
-      productsRes,
-      warehouseStockRes,
-      salesInvoicesRes,
-      salesItemsRes,
-      salesReturnsRes,
-      salesReturnItemsRes,
-      purchaseInvoicesRes,
-      purchaseItemsRes,
-      purchaseReturnsRes,
-      purchaseReturnItemsRes,
-      warehousesRes,
-      costCentersRes,
-      accountsRes,
-      treasuryRes,
-      cashReceiptsRes,
-      cashPaymentsRes,
-      checksRes,
-      journalEntriesRes,
-      journalLinesRes,
-      stockMovementsRes,
-      auditLogsRes,
-      categoriesRes,
-      unitsRes,
-    ] = await Promise.all([
-      supabaseAdmin.from("organizations").select("*").limit(1).maybeSingle(),
-      supabaseAdmin.from("branches").select("*").order("created_at", { ascending: true }),
-      supabaseAdmin.from("users").select("*").order("created_at", { ascending: true }),
-      supabaseAdmin.from("customers").select("*").order("created_at", { ascending: false }),
-      supabaseAdmin.from("customer_categories").select("*").order("created_at", { ascending: true }),
-      supabaseAdmin.from("suppliers").select("*").order("created_at", { ascending: false }),
-      supabaseAdmin.from("products").select("*").order("created_at", { ascending: false }),
-      supabaseAdmin.from("product_warehouse_stock").select("*"),
-      applyDateWindow(supabaseAdmin.from("sales_invoices").select("*").order("date", { ascending: false })),
-      supabaseAdmin.from("sales_invoice_items").select("*"),
-      supabaseAdmin.from("sales_returns").select("*").order("date", { ascending: false }),
-      supabaseAdmin.from("sales_return_items").select("*"),
-      applyDateWindow(supabaseAdmin.from("purchase_invoices").select("*").order("date", { ascending: false })),
-      supabaseAdmin.from("purchase_invoice_items").select("*"),
-      supabaseAdmin.from("purchase_returns").select("*").order("date", { ascending: false }),
-      supabaseAdmin.from("purchase_return_items").select("*"),
-      supabaseAdmin.from("warehouses").select("*").order("created_at", { ascending: true }),
-      supabaseAdmin.from("cost_centers").select("*").order("created_at", { ascending: true }),
-      supabaseAdmin.from("accounts").select("*").order("code", { ascending: true }),
-      supabaseAdmin.from("treasury_accounts").select("*").order("created_at", { ascending: true }),
-      supabaseAdmin.from("cash_receipts").select("*").order("date", { ascending: false }),
-      supabaseAdmin.from("cash_payments").select("*").order("date", { ascending: false }),
-      supabaseAdmin.from("check_records").select("*").order("created_at", { ascending: false }),
-      applyDateWindow(supabaseAdmin.from("journal_entries").select("*").order("date", { ascending: false })),
-      supabaseAdmin.from("journal_lines").select("*"),
-      applyDateWindow(supabaseAdmin.from("stock_movements").select("*").order("created_at", { ascending: false }), "date"),
-      supabaseAdmin.from("audit_logs").select("*").order("created_at", { ascending: false }).limit(100),
-      supabaseAdmin.from("product_categories").select("*"),
-      supabaseAdmin.from("product_units").select("*"),
-    ]);
+      const [
+        orgRes,
+        branchesRes,
+        usersRes,
+        customersRes,
+        customerCategoriesRes,
+        suppliersRes,
+        productsRes,
+        warehouseStockRes,
+        salesInvoicesRes,
+        salesItemsRes,
+        salesReturnsRes,
+        salesReturnItemsRes,
+        purchaseInvoicesRes,
+        purchaseItemsRes,
+        purchaseReturnsRes,
+        purchaseReturnItemsRes,
+        warehousesRes,
+        costCentersRes,
+        accountsRes,
+        treasuryRes,
+        cashReceiptsRes,
+        cashPaymentsRes,
+        checksRes,
+        journalEntriesRes,
+        journalLinesRes,
+        stockMovementsRes,
+        auditLogsRes,
+        categoriesRes,
+        unitsRes,
+      ] = await Promise.all([
+        supabaseAdmin.from("organizations").select("*").limit(1).maybeSingle(),
+        supabaseAdmin.from("branches").select("*").order("created_at", { ascending: true }),
+        supabaseAdmin.from("users").select("*").order("created_at", { ascending: true }),
+        supabaseAdmin.from("customers").select("*").order("created_at", { ascending: false }),
+        supabaseAdmin.from("customer_categories").select("*").order("created_at", { ascending: true }),
+        supabaseAdmin.from("suppliers").select("*").order("created_at", { ascending: false }),
+        supabaseAdmin.from("products").select("*").order("created_at", { ascending: false }),
+        supabaseAdmin.from("product_warehouse_stock").select("*"),
+        applyDateWindow(supabaseAdmin.from("sales_invoices").select("*").order("date", { ascending: false })),
+        supabaseAdmin.from("sales_invoice_items").select("*"),
+        supabaseAdmin.from("sales_returns").select("*").order("date", { ascending: false }),
+        supabaseAdmin.from("sales_return_items").select("*"),
+        applyDateWindow(supabaseAdmin.from("purchase_invoices").select("*").order("date", { ascending: false })),
+        supabaseAdmin.from("purchase_invoice_items").select("*"),
+        supabaseAdmin.from("purchase_returns").select("*").order("date", { ascending: false }),
+        supabaseAdmin.from("purchase_return_items").select("*"),
+        supabaseAdmin.from("warehouses").select("*").order("created_at", { ascending: true }),
+        supabaseAdmin.from("cost_centers").select("*").order("created_at", { ascending: true }),
+        supabaseAdmin.from("accounts").select("*").order("code", { ascending: true }),
+        supabaseAdmin.from("treasury_accounts").select("*").order("created_at", { ascending: true }),
+        supabaseAdmin.from("cash_receipts").select("*").order("date", { ascending: false }),
+        supabaseAdmin.from("cash_payments").select("*").order("date", { ascending: false }),
+        supabaseAdmin.from("check_records").select("*").order("created_at", { ascending: false }),
+        applyDateWindow(supabaseAdmin.from("journal_entries").select("*").order("date", { ascending: false })),
+        supabaseAdmin.from("journal_lines").select("*"),
+        applyDateWindow(supabaseAdmin.from("stock_movements").select("*").order("created_at", { ascending: false }), "date"),
+        supabaseAdmin.from("audit_logs").select("*").order("created_at", { ascending: false }).limit(300),
+        supabaseAdmin.from("product_categories").select("*"),
+        supabaseAdmin.from("product_units").select("*"),
+      ]);
 
-    // Map Organization
-    const organization = mapOrganization(orgRes.data);
+      // Map Organization
+      const organization = mapOrganization(orgRes.data);
 
-    // Map Branches
-    const branches = (branchesRes.data || []).map(mapBranch).filter(Boolean);
+      // Map Branches
+      const branches = (branchesRes.data || []).map(mapBranch).filter(Boolean);
 
-    // Map Users & Cloud-Persisted User Permissions (Supabase audit_logs primary + legacy local fallback)
-    const mergedUserPermissions: Record<string, string[]> = { ...loadLocalUserPermissions() };
-    try {
-      const { data: permAuditRows } = await supabaseAdmin
-        .from("audit_logs")
-        .select("*")
-        .eq("entity_type", "user_permissions_matrix")
-        .order("created_at", { ascending: false });
-      const seenPermUsers = new Set<string>();
-      for (const row of permAuditRows || []) {
-        if (!row.entity_id || seenPermUsers.has(row.entity_id)) continue;
-        try {
-          const parsed = JSON.parse(row.details || "{}");
-          if (Array.isArray(parsed.permissions)) {
-            mergedUserPermissions[row.entity_id] = parsed.permissions;
-            seenPermUsers.add(row.entity_id);
-          }
-        } catch (_) {}
-      }
-    } catch (_) {}
-    const localUserPermissions = mergedUserPermissions;
-    const users = (usersRes.data || []).map((u: any) =>
-      mapUser(u, localUserPermissions[u.id] || [])
-    ).filter(Boolean);
-
-    // Report 18 Item 5: Build warehouse stock map per product directly from stock_movements (Kardex source of truth)
-    // so that top of Stock Card, bottom of Stock Card, Inventory list, and Reports match 100%.
-    const activeDefaultWhId = getActiveTenantDefaults().warehouseId;
-    const stockMap: { [productId: string]: { [whId: string]: number } } = {};
-    (stockMovementsRes.data || []).forEach((mov: any) => {
-      if (!mov.product_id) return;
-      const whId = mov.warehouse_id || activeDefaultWhId;
-      if (!stockMap[mov.product_id]) stockMap[mov.product_id] = {};
-      stockMap[mov.product_id][whId] = (stockMap[mov.product_id][whId] || 0) + (Number(mov.quantity) || 0);
-    });
-
-    // Map Products
-    const products = (productsRes.data || []).map((p: any) => mapProduct(p, stockMap[p.id] || {})).filter(Boolean);
-
-    // Map Customer Categories
-    const customerCategories = (customerCategoriesRes.data || []).map(mapCustomerCategory).filter(Boolean);
-    const categoryNameMap: { [catId: string]: string } = {};
-    customerCategories.forEach((cat: any) => {
-      if (cat?.id) categoryNameMap[cat.id] = cat.nameAr;
-    });
-
-    // Map Customers
-    const customers = (customersRes.data || []).map((c: any) => mapCustomer(c, c.category_id ? categoryNameMap[c.category_id] : undefined)).filter(Boolean);
-
-    // Map Suppliers
-    const suppliers = (suppliersRes.data || []).map(mapSupplier).filter(Boolean);
-
-    // Map Sales Invoices & Line Items (Report 18 Item 4: Preserve 0% tax rate when tax_amount is 0)
-    const salesItemsMap: { [invoiceId: string]: any[] } = {};
-    (salesItemsRes.data || []).forEach((item: any) => {
-      if (!salesItemsMap[item.sales_invoice_id]) salesItemsMap[item.sales_invoice_id] = [];
-      const taxAmt = Number(item.tax_amount) || 0;
-      const rawRate = (item.tax_rate !== undefined && item.tax_rate !== null && !isNaN(Number(item.tax_rate))) ? Number(item.tax_rate) : 14;
-      salesItemsMap[item.sales_invoice_id].push({
-        id: item.id,
-        productId: item.product_id,
-        productName: item.product_name,
-        warehouseId: item.warehouse_id,
-        quantity: Number(item.quantity) || 1,
-        unitPrice: Number(item.unit_price) || 0,
-        costPrice: Number(item.cost_price) || 0,
-        discountPercent: Number(item.discount_percent) || 0,
-        discountAmount: Number(item.discount_amount) || 0,
-        taxRate: taxAmt === 0 ? 0 : rawRate,
-        taxAmount: taxAmt,
-        total: Number(item.total) || 0,
-      });
-    });
-
-    const salesInvoices = (salesInvoicesRes.data || []).map((inv: any) =>
-      mapSalesInvoice(inv, salesItemsMap[inv.id] || [])
-    ).filter(Boolean);
-
-    // Map Sales Returns & Line Items
-    const salesReturnItemsMap: { [returnId: string]: any[] } = {};
-    (salesReturnItemsRes.data || []).forEach((item: any) => {
-      if (!salesReturnItemsMap[item.sales_return_id]) salesReturnItemsMap[item.sales_return_id] = [];
-      const taxAmt = Number(item.tax_amount) || 0;
-      const rawRate = (item.tax_rate !== undefined && item.tax_rate !== null && !isNaN(Number(item.tax_rate))) ? Number(item.tax_rate) : 14;
-      salesReturnItemsMap[item.sales_return_id].push({
-        id: item.id,
-        productId: item.product_id,
-        productName: item.product_name,
-        warehouseId: item.warehouse_id,
-        quantity: Number(item.quantity) || 1,
-        unitPrice: Number(item.unit_price) || 0,
-        costPrice: Number(item.cost_price) || 0,
-        taxRate: taxAmt === 0 ? 0 : rawRate,
-        taxAmount: taxAmt,
-        total: Number(item.total) || 0,
-      });
-    });
-
-    const salesReturns = (salesReturnsRes.data || []).map((ret: any) =>
-      mapSalesReturn(ret, salesReturnItemsMap[ret.id] || [])
-    ).filter(Boolean);
-
-    // Map Purchase Invoices
-    const purchaseItemsMap: { [invoiceId: string]: any[] } = {};
-    (purchaseItemsRes.data || []).forEach((item: any) => {
-      if (!purchaseItemsMap[item.purchase_invoice_id]) purchaseItemsMap[item.purchase_invoice_id] = [];
-      const taxAmt = Number(item.tax_amount) || 0;
-      const rawRate = (item.tax_rate !== undefined && item.tax_rate !== null && !isNaN(Number(item.tax_rate))) ? Number(item.tax_rate) : 14;
-      purchaseItemsMap[item.purchase_invoice_id].push({
-        id: item.id,
-        productId: item.product_id,
-        productName: item.product_name,
-        warehouseId: item.warehouse_id,
-        quantity: Number(item.quantity) || 1,
-        unitCost: Number(item.unit_cost) || 0,
-        discountPercent: Number(item.discount_percent) || 0,
-        discountAmount: Number(item.discount_amount) || 0,
-        taxRate: taxAmt === 0 ? 0 : rawRate,
-        taxAmount: taxAmt,
-        total: Number(item.total) || 0,
-      });
-    });
-
-    const purchaseInvoices = (purchaseInvoicesRes.data || []).map((inv: any) =>
-      mapPurchaseInvoice(inv, purchaseItemsMap[inv.id] || [])
-    ).filter(Boolean);
-
-    // Map Purchase Returns & Line Items
-    const purchaseReturnItemsMap: { [returnId: string]: any[] } = {};
-    (purchaseReturnItemsRes.data || []).forEach((item: any) => {
-      if (!purchaseReturnItemsMap[item.purchase_return_id]) purchaseReturnItemsMap[item.purchase_return_id] = [];
-      const taxAmt = Number(item.tax_amount) || 0;
-      const rawRate = (item.tax_rate !== undefined && item.tax_rate !== null && !isNaN(Number(item.tax_rate))) ? Number(item.tax_rate) : 14;
-      purchaseReturnItemsMap[item.purchase_return_id].push({
-        id: item.id,
-        productId: item.product_id,
-        productName: item.product_name,
-        warehouseId: item.warehouse_id,
-        quantity: Number(item.quantity) || 1,
-        unitCost: Number(item.unit_cost) || 0,
-        taxRate: taxAmt === 0 ? 0 : rawRate,
-        taxAmount: taxAmt,
-        total: Number(item.total) || 0,
-      });
-    });
-
-    const purchaseReturns = (purchaseReturnsRes.data || []).map((ret: any) =>
-      mapPurchaseReturn(ret, purchaseReturnItemsMap[ret.id] || [])
-    ).filter(Boolean);
-
-    // Map Warehouses
-    const warehouses = (warehousesRes.data || []).map(mapWarehouse).filter(Boolean);
-
-    // Map Cost Centers
-    const costCenters = (costCentersRes.data || []).map(mapCostCenter).filter(Boolean);
-
-    // Map Accounts
-    const accounts = (accountsRes.data || []).map(mapAccount).filter(Boolean);
-
-    // Map Treasury Accounts
-    const treasuryAccounts = (treasuryRes.data || []).map(mapTreasuryAccount).filter(Boolean);
-
-    // Map Cash Receipts
-    const cashReceipts = (cashReceiptsRes.data || []).map(mapCashReceipt).filter(Boolean);
-
-    // Map Cash Payments
-    const cashPayments = (cashPaymentsRes.data || []).map(mapCashPayment).filter(Boolean);
-
-    // Map Checks
-    const checks = (checksRes.data || []).map(mapCheck).filter(Boolean);
-
-    // Map Journal Entries & Lines
-    const linesMap: { [entryId: string]: any[] } = {};
-    (journalLinesRes.data || []).forEach((line: any) => {
-      if (!linesMap[line.journal_entry_id]) linesMap[line.journal_entry_id] = [];
-      linesMap[line.journal_entry_id].push({
-        id: line.id,
-        accountId: line.account_id,
-        accountCode: line.account_code,
-        accountName: line.account_name,
-        debit: Number(line.debit) || 0,
-        credit: Number(line.credit) || 0,
-        costCenterId: line.cost_center_id || undefined,
-        description: line.description || "",
-      });
-    });
-
-    const journalEntries = (journalEntriesRes.data || []).map((je: any) =>
-      mapJournalEntry(je, linesMap[je.id] || [])
-    ).filter(Boolean);
-
-    // Map Stock Movements
-    const stockMovements = (stockMovementsRes.data || []).map(mapStockMovement).filter(Boolean);
-
-    // Map Audit Logs
-    const auditLogs = (auditLogsRes.data || []).map(mapAuditLog).filter(Boolean);
-
-    // Map Categories
-    const categories = (categoriesRes?.data || []).map(mapCategory).filter(Boolean);
-
-    // Map Units
-    const units = (unitsRes?.data || []).map(mapUnit).filter(Boolean);
-
-    // Map Fixed Assets (Report 10 & Addendum - Dual Layer Persistence)
-    let fixedAssets: any[] = [];
-    try {
-      const { data: faData, error: faErr } = await supabaseAdmin
-        .from("fixed_assets")
-        .select("*")
-        .order("created_at", { ascending: false });
-      if (!faErr && faData && faData.length > 0) {
-        fixedAssets = faData.map(mapFixedAsset).filter(Boolean);
-      }
-    } catch (_) {}
-
-    // Fallback/additive: Query physical audit_logs table for entity_type = 'fixed_asset_record'
-    if (fixedAssets.length === 0) {
+      // Map Users & Cloud-Persisted User Permissions (Supabase audit_logs primary + legacy local fallback)
+      const mergedUserPermissions: Record<string, string[]> = { ...loadLocalUserPermissions() };
       try {
-        const { data: auditFaData } = await supabaseAdmin
+        const { data: permAuditRows } = await supabaseAdmin
           .from("audit_logs")
           .select("*")
-          .eq("entity_type", "fixed_asset_record")
+          .eq("entity_type", "user_permissions_matrix")
           .order("created_at", { ascending: false });
-        if (auditFaData && auditFaData.length > 0) {
-          const seenIds = new Set<string>();
-          for (const row of auditFaData) {
-            try {
-              const parsed = JSON.parse(row.details);
-              if (parsed && parsed.id && !seenIds.has(parsed.id)) {
-                seenIds.add(parsed.id);
-                const mapped = mapFixedAsset(parsed);
-                if (mapped) fixedAssets.push(mapped);
-              }
-            } catch (_) {}
+        const seenPermUsers = new Set<string>();
+        for (const row of permAuditRows || []) {
+          if (!row.entity_id || seenPermUsers.has(row.entity_id)) continue;
+          try {
+            const parsed = JSON.parse(row.details || "{}");
+            if (Array.isArray(parsed.permissions)) {
+              mergedUserPermissions[row.entity_id] = parsed.permissions;
+              seenPermUsers.add(row.entity_id);
+            }
+          } catch (_) { }
+        }
+      } catch (_) { }
+      const localUserPermissions = mergedUserPermissions;
+      const users = (usersRes.data || []).map((u: any) =>
+        mapUser(u, localUserPermissions[u.id] || [])
+      ).filter(Boolean);
+
+      // Report 18 Item 5: Build warehouse stock map per product directly from stock_movements (Kardex source of truth)
+      // so that top of Stock Card, bottom of Stock Card, Inventory list, and Reports match 100%.
+      const activeDefaultWhId = getActiveTenantDefaults().warehouseId;
+      const stockMap: { [productId: string]: { [whId: string]: number } } = {};
+      (stockMovementsRes.data || []).forEach((mov: any) => {
+        if (!mov.product_id) return;
+        const whId = mov.warehouse_id || activeDefaultWhId;
+        if (!stockMap[mov.product_id]) stockMap[mov.product_id] = {};
+        stockMap[mov.product_id][whId] = (stockMap[mov.product_id][whId] || 0) + (Number(mov.quantity) || 0);
+      });
+
+      // Map Products
+      const products = (productsRes.data || []).map((p: any) => mapProduct(p, stockMap[p.id] || {})).filter(Boolean);
+
+      // Map Customer Categories
+      const customerCategories = (customerCategoriesRes.data || []).map(mapCustomerCategory).filter(Boolean);
+      const categoryNameMap: { [catId: string]: string } = {};
+      customerCategories.forEach((cat: any) => {
+        if (cat?.id) categoryNameMap[cat.id] = cat.nameAr;
+      });
+
+      // Map Customers
+      const customers = (customersRes.data || []).map((c: any) => mapCustomer(c, c.category_id ? categoryNameMap[c.category_id] : undefined)).filter(Boolean);
+
+      // Map Suppliers
+      const suppliers = (suppliersRes.data || []).map(mapSupplier).filter(Boolean);
+
+      // Map Sales Invoices & Line Items (Report 18 Item 4: Preserve 0% tax rate when tax_amount is 0)
+      const salesItemsMap: { [invoiceId: string]: any[] } = {};
+      (salesItemsRes.data || []).forEach((item: any) => {
+        if (!salesItemsMap[item.sales_invoice_id]) salesItemsMap[item.sales_invoice_id] = [];
+        const taxAmt = Number(item.tax_amount) || 0;
+        const rawRate = (item.tax_rate !== undefined && item.tax_rate !== null && !isNaN(Number(item.tax_rate))) ? Number(item.tax_rate) : 14;
+        salesItemsMap[item.sales_invoice_id].push({
+          id: item.id,
+          productId: item.product_id,
+          productName: item.product_name,
+          warehouseId: item.warehouse_id,
+          quantity: Number(item.quantity) || 1,
+          unitPrice: Number(item.unit_price) || 0,
+          costPrice: Number(item.cost_price) || 0,
+          discountPercent: Number(item.discount_percent) || 0,
+          discountAmount: Number(item.discount_amount) || 0,
+          taxRate: taxAmt === 0 ? 0 : rawRate,
+          taxAmount: taxAmt,
+          total: Number(item.total) || 0,
+        });
+      });
+
+      const salesInvoices = (salesInvoicesRes.data || []).map((inv: any) =>
+        mapSalesInvoice(inv, salesItemsMap[inv.id] || [])
+      ).filter(Boolean);
+
+      // Map Sales Returns & Line Items
+      const salesReturnItemsMap: { [returnId: string]: any[] } = {};
+      (salesReturnItemsRes.data || []).forEach((item: any) => {
+        if (!salesReturnItemsMap[item.sales_return_id]) salesReturnItemsMap[item.sales_return_id] = [];
+        const taxAmt = Number(item.tax_amount) || 0;
+        const rawRate = (item.tax_rate !== undefined && item.tax_rate !== null && !isNaN(Number(item.tax_rate))) ? Number(item.tax_rate) : 14;
+        salesReturnItemsMap[item.sales_return_id].push({
+          id: item.id,
+          productId: item.product_id,
+          productName: item.product_name,
+          warehouseId: item.warehouse_id,
+          quantity: Number(item.quantity) || 1,
+          unitPrice: Number(item.unit_price) || 0,
+          costPrice: Number(item.cost_price) || 0,
+          taxRate: taxAmt === 0 ? 0 : rawRate,
+          taxAmount: taxAmt,
+          total: Number(item.total) || 0,
+        });
+      });
+
+      const salesReturns = (salesReturnsRes.data || []).map((ret: any) =>
+        mapSalesReturn(ret, salesReturnItemsMap[ret.id] || [])
+      ).filter(Boolean);
+
+      // Map Purchase Invoices
+      const purchaseItemsMap: { [invoiceId: string]: any[] } = {};
+      (purchaseItemsRes.data || []).forEach((item: any) => {
+        if (!purchaseItemsMap[item.purchase_invoice_id]) purchaseItemsMap[item.purchase_invoice_id] = [];
+        const taxAmt = Number(item.tax_amount) || 0;
+        const rawRate = (item.tax_rate !== undefined && item.tax_rate !== null && !isNaN(Number(item.tax_rate))) ? Number(item.tax_rate) : 14;
+        purchaseItemsMap[item.purchase_invoice_id].push({
+          id: item.id,
+          productId: item.product_id,
+          productName: item.product_name,
+          warehouseId: item.warehouse_id,
+          quantity: Number(item.quantity) || 1,
+          unitCost: Number(item.unit_cost) || 0,
+          discountPercent: Number(item.discount_percent) || 0,
+          discountAmount: Number(item.discount_amount) || 0,
+          taxRate: taxAmt === 0 ? 0 : rawRate,
+          taxAmount: taxAmt,
+          total: Number(item.total) || 0,
+        });
+      });
+
+      const purchaseInvoices = (purchaseInvoicesRes.data || []).map((inv: any) =>
+        mapPurchaseInvoice(inv, purchaseItemsMap[inv.id] || [])
+      ).filter(Boolean);
+
+      // Map Purchase Returns & Line Items
+      const purchaseReturnItemsMap: { [returnId: string]: any[] } = {};
+      (purchaseReturnItemsRes.data || []).forEach((item: any) => {
+        if (!purchaseReturnItemsMap[item.purchase_return_id]) purchaseReturnItemsMap[item.purchase_return_id] = [];
+        const taxAmt = Number(item.tax_amount) || 0;
+        const rawRate = (item.tax_rate !== undefined && item.tax_rate !== null && !isNaN(Number(item.tax_rate))) ? Number(item.tax_rate) : 14;
+        purchaseReturnItemsMap[item.purchase_return_id].push({
+          id: item.id,
+          productId: item.product_id,
+          productName: item.product_name,
+          warehouseId: item.warehouse_id,
+          quantity: Number(item.quantity) || 1,
+          unitCost: Number(item.unit_cost) || 0,
+          taxRate: taxAmt === 0 ? 0 : rawRate,
+          taxAmount: taxAmt,
+          total: Number(item.total) || 0,
+        });
+      });
+
+      const purchaseReturns = (purchaseReturnsRes.data || []).map((ret: any) =>
+        mapPurchaseReturn(ret, purchaseReturnItemsMap[ret.id] || [])
+      ).filter(Boolean);
+
+      // Map Warehouses
+      const warehouses = (warehousesRes.data || []).map(mapWarehouse).filter(Boolean);
+
+      // Map Cost Centers
+      const costCenters = (costCentersRes.data || []).map(mapCostCenter).filter(Boolean);
+
+      // Map Accounts
+      const accounts = (accountsRes.data || []).map(mapAccount).filter(Boolean);
+
+      // Map Treasury Accounts
+      const treasuryAccounts = (treasuryRes.data || []).map(mapTreasuryAccount).filter(Boolean);
+
+      // Map Cash Receipts
+      const cashReceipts = (cashReceiptsRes.data || []).map(mapCashReceipt).filter(Boolean);
+
+      // Map Cash Payments
+      const cashPayments = (cashPaymentsRes.data || []).map(mapCashPayment).filter(Boolean);
+
+      // Map Checks
+      const checks = (checksRes.data || []).map(mapCheck).filter(Boolean);
+
+      // Map Journal Entries & Lines
+      const linesMap: { [entryId: string]: any[] } = {};
+      (journalLinesRes.data || []).forEach((line: any) => {
+        if (!linesMap[line.journal_entry_id]) linesMap[line.journal_entry_id] = [];
+        linesMap[line.journal_entry_id].push({
+          id: line.id,
+          accountId: line.account_id,
+          accountCode: line.account_code,
+          accountName: line.account_name,
+          debit: Number(line.debit) || 0,
+          credit: Number(line.credit) || 0,
+          costCenterId: line.cost_center_id || undefined,
+          description: line.description || "",
+        });
+      });
+
+      const journalEntries = (journalEntriesRes.data || []).map((je: any) =>
+        mapJournalEntry(je, linesMap[je.id] || [])
+      ).filter(Boolean);
+
+      // Map Stock Movements
+      const stockMovements = (stockMovementsRes.data || []).map(mapStockMovement).filter(Boolean);
+
+      // Map Audit Logs (exclude internal JSON storage helper records)
+      const internalAuditTypes = new Set([
+        "fixed_asset_record",
+        "depreciation_settings_record",
+        "user_permissions_matrix",
+      ]);
+      const auditLogs = (auditLogsRes.data || [])
+        .filter((l: any) => l && !internalAuditTypes.has(String(l.entity_type || "")))
+        .map(mapAuditLog)
+        .filter(Boolean);
+
+      // Map Categories
+      const categories = (categoriesRes?.data || []).map(mapCategory).filter(Boolean);
+
+      // Map Units
+      const units = (unitsRes?.data || []).map(mapUnit).filter(Boolean);
+
+      // Map Fixed Assets (Report 10 & Addendum - Dual Layer Persistence)
+      let fixedAssets: any[] = [];
+      try {
+        const { data: faData, error: faErr } = await supabaseAdmin
+          .from("fixed_assets")
+          .select("*")
+          .order("created_at", { ascending: false });
+        if (!faErr && faData && faData.length > 0) {
+          fixedAssets = faData.map(mapFixedAsset).filter(Boolean);
+        }
+      } catch (_) { }
+
+      // Fallback/additive: Query physical audit_logs table for entity_type = 'fixed_asset_record'
+      if (fixedAssets.length === 0) {
+        try {
+          const { data: auditFaData } = await supabaseAdmin
+            .from("audit_logs")
+            .select("*")
+            .eq("entity_type", "fixed_asset_record")
+            .order("created_at", { ascending: false });
+          if (auditFaData && auditFaData.length > 0) {
+            const seenIds = new Set<string>();
+            for (const row of auditFaData) {
+              try {
+                const parsed = JSON.parse(row.details);
+                if (parsed && parsed.id && !seenIds.has(parsed.id)) {
+                  seenIds.add(parsed.id);
+                  const mapped = mapFixedAsset(parsed);
+                  if (mapped) fixedAssets.push(mapped);
+                }
+              } catch (_) { }
+            }
+          }
+        } catch (_) { }
+      }
+
+      // Merge with local persistent storage
+      try {
+        const localAssets = loadLocalFixedAssets();
+        const existingIds = new Set(fixedAssets.map(a => a.id));
+        for (const la of localAssets) {
+          if (!existingIds.has(la.id)) {
+            const mapped = mapFixedAsset(la);
+            if (mapped) fixedAssets.push(mapped);
           }
         }
-      } catch (_) {}
-    }
+      } catch (_) { }
 
-    // Merge with local persistent storage
-    try {
-      const localAssets = loadLocalFixedAssets();
-      const existingIds = new Set(fixedAssets.map(a => a.id));
-      for (const la of localAssets) {
-        if (!existingIds.has(la.id)) {
-          const mapped = mapFixedAsset(la);
-          if (mapped) fixedAssets.push(mapped);
+      // Map Depreciation Settings (Report 10 Addendum)
+      let depreciationSettings: any[] = [];
+      try {
+        const { data: dsAuditData } = await supabaseAdmin
+          .from("audit_logs")
+          .select("*")
+          .eq("entity_type", "depreciation_settings_record")
+          .order("created_at", { ascending: false });
+        if (dsAuditData && dsAuditData.length > 0) {
+          const seenIds = new Set<string>();
+          for (const row of dsAuditData) {
+            try {
+              const parsed = JSON.parse(row.details);
+              const key = parsed.id || parsed.accountId || parsed.account_id;
+              if (key && !seenIds.has(key)) {
+                seenIds.add(key);
+                const mapped = mapDepreciationSetting(parsed);
+                if (mapped) depreciationSettings.push(mapped);
+              }
+            } catch (_) { }
+          }
         }
-      }
-    } catch (_) {}
+      } catch (_) { }
 
-    // Map Depreciation Settings (Report 10 Addendum)
-    let depreciationSettings: any[] = [];
-    try {
-      const { data: dsAuditData } = await supabaseAdmin
-        .from("audit_logs")
-        .select("*")
-        .eq("entity_type", "depreciation_settings_record")
-        .order("created_at", { ascending: false });
-      if (dsAuditData && dsAuditData.length > 0) {
-        const seenIds = new Set<string>();
-        for (const row of dsAuditData) {
-          try {
-            const parsed = JSON.parse(row.details);
-            const key = parsed.id || parsed.accountId || parsed.account_id;
-            if (key && !seenIds.has(key)) {
-              seenIds.add(key);
-              const mapped = mapDepreciationSetting(parsed);
-              if (mapped) depreciationSettings.push(mapped);
-            }
-          } catch (_) {}
+      // Merge with local persistent settings
+      try {
+        const localSettings = loadLocalDepreciationSettings();
+        const existingSettingKeys = new Set(depreciationSettings.map(s => s.id || s.accountId));
+        for (const ls of localSettings) {
+          const key = ls.id || ls.accountId;
+          if (!existingSettingKeys.has(key)) {
+            const mapped = mapDepreciationSetting(ls);
+            if (mapped) depreciationSettings.push(mapped);
+          }
         }
-      }
-    } catch (_) {}
+      } catch (_) { }
 
-    // Merge with local persistent settings
-    try {
-      const localSettings = loadLocalDepreciationSettings();
-      const existingSettingKeys = new Set(depreciationSettings.map(s => s.id || s.accountId));
-      for (const ls of localSettings) {
-        const key = ls.id || ls.accountId;
-        if (!existingSettingKeys.has(key)) {
-          const mapped = mapDepreciationSetting(ls);
-          if (mapped) depreciationSettings.push(mapped);
+      const ledgerBalances = computeAllBalancesFromLedger({
+        accounts: accountsRes.data || [],
+        journalEntries: journalEntriesRes.data || [],
+        journalLines: journalLinesRes.data || [],
+        customers: customersRes.data || [],
+        suppliers: suppliersRes.data || [],
+        treasuryAccounts: treasuryRes.data || [],
+        salesInvoices: salesInvoicesRes.data || [],
+        salesReturns: salesReturnsRes.data || [],
+        purchaseInvoices: purchaseInvoicesRes.data || [],
+        purchaseReturns: purchaseReturnsRes.data || [],
+        cashReceipts: cashReceiptsRes.data || [],
+        cashPayments: cashPaymentsRes.data || [],
+        checks: checksRes.data || [],
+      });
+
+      const resolvedAccounts = accounts.map((a: any) => ({
+        ...a,
+        balance: ledgerBalances.accountTotals[a.id]?.balance ?? a.balance,
+      }));
+      const resolvedCustomers = customers.map((c: any) => ({
+        ...c,
+        currentBalance: ledgerBalances.customerBalances[c.id] ?? c.currentBalance,
+      }));
+      const resolvedSuppliers = suppliers.map((s: any) => ({
+        ...s,
+        currentBalance: ledgerBalances.supplierBalances[s.id] ?? s.currentBalance,
+      }));
+      const resolvedTreasuryAccounts = treasuryAccounts.map((t: any) => ({
+        ...t,
+        balance: ledgerBalances.treasuryBalances[t.id] ?? t.balance,
+      }));
+
+      const [businessPolicies, posShifts] = await Promise.all([
+        getTenantBusinessPolicies(organization?.id || tenantStore.defaults.organizationId),
+        listPosShifts(organization?.id || tenantStore.defaults.organizationId),
+      ]);
+      const organizationWithPolicies = organization
+        ? {
+          ...organization,
+          allowNegativeStock: businessPolicies.allowNegativeStock,
+          allowNegativeTreasury: businessPolicies.allowNegativeTreasury,
         }
-      }
-    } catch (_) {}
+        : organization;
 
-    return noCacheResponse({
-      success: true,
-      data: {
-        organization,
-        branches,
-        users,
-        userPermissions: localUserPermissions,
-        products,
-        categories,
-        customerCategories,
-        units,
-        customers,
-        suppliers,
-        salesInvoices,
-        salesReturns,
-        purchaseInvoices,
-        purchaseReturns,
-        warehouses,
-        costCenters,
-        accounts,
-        treasuryAccounts,
-        cashReceipts,
-        cashPayments,
-        checks,
-        journalEntries,
-        stockMovements,
-        auditLogs,
-        fixedAssets,
-        depreciationSettings,
-        productChangeLogs: [],
-        periodClosings: [],
-        authenticatedUser: {
-          id: tenantStore.context.user.id,
-          email: tenantStore.context.user.email,
-          name: tenantStore.context.user.fullName,
-          role: tenantStore.context.membership.roleCode,
-          platformRole: tenantStore.context.user.platformRole,
-        },
-        tenantContext: {
-          companyId: tenantStore.context.company.id,
-          companyCode: tenantStore.context.company.companyCode,
-          companyName: tenantStore.context.company.companyName,
-          companySlug: tenantStore.context.company.companySlug,
-          companyStatus: tenantStore.context.company.companyStatus,
-          roleCode: tenantStore.context.membership.roleCode,
-          schemaVersion: tenantStore.context.databaseRegistry.schemaVersion,
-          planCode: tenantStore.context.plan.planCode,
-          enabledModules: tenantStore.context.plan.enabledModules,
-          planLimits: {
-            maxUsers: tenantStore.context.plan.maxUsers,
-            maxBranches: tenantStore.context.plan.maxBranches,
-            maxWarehouses: tenantStore.context.plan.maxWarehouses,
-            maxMonthlyInvoices: tenantStore.context.plan.maxMonthlyInvoices,
+      return noCacheResponse({
+        success: true,
+        data: {
+          organization: organizationWithPolicies,
+          posShifts,
+          branches,
+          users,
+          userPermissions: localUserPermissions,
+          products,
+          categories,
+          customerCategories,
+          units,
+          customers: resolvedCustomers,
+          suppliers: resolvedSuppliers,
+          salesInvoices,
+          salesReturns,
+          purchaseInvoices,
+          purchaseReturns,
+          warehouses,
+          costCenters,
+          accounts: resolvedAccounts,
+          treasuryAccounts: resolvedTreasuryAccounts,
+          cashReceipts,
+          cashPayments,
+          checks,
+          journalEntries,
+          stockMovements,
+          auditLogs,
+          fixedAssets,
+          depreciationSettings,
+          productChangeLogs: [],
+          periodClosings: [],
+          authenticatedUser: {
+            id: tenantStore.context.user.id,
+            email: tenantStore.context.user.email,
+            name: tenantStore.context.user.fullName,
+            role: tenantStore.context.membership.roleCode,
+            platformRole: tenantStore.context.user.platformRole,
+          },
+          tenantContext: {
+            companyId: tenantStore.context.company.id,
+            companyCode: tenantStore.context.company.companyCode,
+            companyName: tenantStore.context.company.companyName,
+            companySlug: tenantStore.context.company.companySlug,
+            companyStatus: tenantStore.context.company.companyStatus,
+            roleCode: tenantStore.context.membership.roleCode,
+            schemaVersion: tenantStore.context.databaseRegistry.schemaVersion,
+            planCode: tenantStore.context.plan.planCode,
+            enabledModules: tenantStore.context.plan.enabledModules,
+            planLimits: {
+              maxUsers: tenantStore.context.plan.maxUsers,
+              maxBranches: tenantStore.context.plan.maxBranches,
+              maxWarehouses: tenantStore.context.plan.maxWarehouses,
+              maxMonthlyInvoices: tenantStore.context.plan.maxMonthlyInvoices,
+            },
           },
         },
-      },
-    });
+      });
     });
   } catch (error: any) {
     if (error instanceof TenantAccessError) {
@@ -1991,48 +2727,81 @@ export async function GET(request: Request) {
 // Guarantees atomic, gapless sequence generation per organization/year.
 // Never uses random string fallback.
 // ==========================================
+function isLegacyRandomNumber(numStr: string | null | undefined, prefix: string): boolean {
+  if (!numStr || !String(numStr).trim()) return true;
+  const escaped = prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`^${escaped}-\\d{6}$`).test(String(numStr).trim());
+}
+
 async function getNextSequentialNumber(
-  prefix: "INV" | "PINV" | "QUOT" | "PO" | "SRET" | "PRET",
-  tableName: "sales_invoices" | "purchase_invoices" | "sales_returns" | "purchase_returns",
+  prefix: "INV" | "POS" | "PINV" | "QUOT" | "PO" | "SRET" | "PRET" | "RCP" | "PAY" | "CHK" | "MOV" | "JE",
+  tableName:
+    | "sales_invoices"
+    | "purchase_invoices"
+    | "sales_returns"
+    | "purchase_returns"
+    | "cash_receipts"
+    | "cash_payments"
+    | "check_records"
+    | "stock_movements"
+    | "journal_entries",
   numberColumn: string,
-  orgId?: string | null
+  orgId?: string | null,
+  dateStr?: string | null
 ): Promise<string> {
-  const currentYear = new Date().getFullYear();
-  const yearPrefix = `${prefix}-${currentYear}-`;
+  const yearNum = dateStr && /^\d{4}/.test(dateStr) ? dateStr.slice(0, 4) : String(new Date().getFullYear());
+  const yearPrefix = `${prefix}-${yearNum}-`;
   const effectiveOrgId = remapLegacyUuidForActiveTenant(orgId || null) || getActiveTenantDefaults().organizationId;
 
   if (!supabaseAdmin) return `${yearPrefix}0001`;
 
+  // Collect all existing numbers for this org & table so we never collide
+  const existingSet = new Set<string>();
+  let maxSeq = 0;
+  const seqRegex = new RegExp(`^${prefix}-${yearNum}-(\\d+)$`);
   const { data: rows } = await supabaseAdmin
     .from(tableName)
     .select(numberColumn)
     .eq("organization_id", effectiveOrgId);
 
-  let maxSeq = 0;
   if (rows && rows.length > 0) {
     for (const r of rows) {
       const numStr = (r as any)[numberColumn];
-      if (typeof numStr === "string") {
-        if (numStr.startsWith(yearPrefix)) {
-          const suffix = numStr.substring(yearPrefix.length);
-          const val = parseInt(suffix, 10);
+      if (typeof numStr === "string" && numStr.trim()) {
+        existingSet.add(numStr.trim());
+        const m = seqRegex.exec(numStr.trim());
+        if (m) {
+          const val = parseInt(m[1], 10);
           if (!isNaN(val) && val > maxSeq) {
             maxSeq = val;
-          }
-        } else if (numStr.startsWith(`${prefix}-`)) {
-          const matches = numStr.match(/(\d+)$/);
-          if (matches) {
-            const val = parseInt(matches[1], 10);
-            if (!isNaN(val) && val < 10000 && val > maxSeq) {
-              maxSeq = val;
-            }
           }
         }
       }
     }
   }
 
-  const nextSeq = maxSeq + 1;
+  if (typeof (supabaseAdmin as any).rpc === "function") {
+    try {
+      const { data: rpcNum, error: rpcErr } = await (supabaseAdmin as any).rpc("next_document_number", {
+        p_org_id: effectiveOrgId,
+        p_prefix: prefix,
+        p_year: Number(yearNum) || new Date().getFullYear(),
+      });
+      if (!rpcErr && typeof rpcNum === "string" && rpcNum.trim()) {
+        const candidate = rpcNum.trim();
+        if (!existingSet.has(candidate)) {
+          return candidate;
+        }
+      }
+    } catch {
+      // Fallback when running on pre-RPC/isolated client
+    }
+  }
+
+  let nextSeq = maxSeq + 1;
+  while (existingSet.has(`${yearPrefix}${nextSeq.toString().padStart(4, "0")}`)) {
+    nextSeq += 1;
+  }
   return `${yearPrefix}${nextSeq.toString().padStart(4, "0")}`;
 }
 
@@ -2040,3672 +2809,4692 @@ async function getNextSequentialNumber(
 // POST: ATOMIC DB MUTATIONS (STANDARDIZED & PERSISTED)
 // ==========================================
 export async function POST(request: Request) {
-  if (!isSupabaseConfigured || !supabaseAdmin) {
-    return noCacheResponse({ success: false, message: "Supabase not configured" }, 500);
-  }
-
+  let currentAction: string | undefined;
   try {
     return await runWithTenantContext(request, async (tenantStore) => {
-    const activeTenantOrgId = tenantStore.defaults.organizationId;
-    const body = await request.json();
-    const { action, payload } = body;
-    if (payload && typeof payload === "object" && !payload.organizationId) {
-      payload.organizationId = activeTenantOrgId;
-    }
-
-    // -------------------------------------------------------------------------
-    // SERVER-SIDE RBAC & SUBSCRIPTION PLAN QUOTA ENFORCEMENT
-    // -------------------------------------------------------------------------
-    const isPlatformSuperAdmin = tenantStore.context.user.platformRole === "super_admin";
-    const tenantRole = tenantStore.context.membership.roleCode;
-    const plan = tenantStore.context.plan;
-
-    // 1. Block read-only 'viewer' role from any write mutation
-    if (!isPlatformSuperAdmin && tenantRole === "viewer") {
-      return noCacheResponse(
-        {
-          success: false,
-          code: "FORBIDDEN_READ_ONLY_ROLE",
-          error: "صلاحيتك الحالية (مراقب قراءة فقط) لا تسمح بإجراء تعديلات أو إضافة سجلات.",
-        },
-        403
-      );
-    }
-
-    // 2. Restrict admin-only mutations strictly to super_admin or company_admin
-    const adminOnlyActions = new Set([
-      "update_organization",
-      "create_user",
-      "update_user",
-      "delete_user",
-      "reset_user_password",
-      "save_user_permissions",
-    ]);
-    if (!isPlatformSuperAdmin && tenantRole !== "company_admin" && adminOnlyActions.has(action)) {
-      return noCacheResponse(
-        {
-          success: false,
-          code: "ADMIN_ROLE_REQUIRED",
-          error: "هذه العملية مقتصرة على مدير الشركة (Company Admin) أو مدير المنصة فقط.",
-        },
-        403
-      );
-    }
-
-    // 3. Enforce Plan Module Access & Resource Quotas
-    const enabledModules = Array.isArray(plan?.enabledModules) ? plan.enabledModules : [];
-    if (
-      (action === "create_fixed_asset" || action === "update_fixed_asset" || action === "save_depreciation_setting") &&
-      enabledModules.length > 0 &&
-      !enabledModules.includes("fixed_assets")
-    ) {
-      return noCacheResponse(
-        {
-          success: false,
-          code: "MODULE_NOT_IN_PLAN",
-          error: `موديول الأصول الثابتة والإهلاك غير مشمول في باقتك الحالية (${plan.planNameAr}). يرجى الترقية.`,
-        },
-        403
-      );
-    }
-
-    if (action === "create_user" && plan?.maxUsers > 0) {
-      const { count } = await supabaseAdmin.from("users").select("*", { count: "exact", head: true });
-      if ((count || 0) >= plan.maxUsers) {
-        return noCacheResponse(
-          {
-            success: false,
-            code: "PLAN_LIMIT_EXCEEDED",
-            error: `تم الوصول للحد الأقصى للمستخدمين في باقتك (${plan.maxUsers} مستخدم). يرجى ترقية الباقة.`,
-          },
-          403
-        );
+      if (!tenantStore.defaults.branchId || !tenantStore.defaults.warehouseId || !tenantStore.defaults.treasuryId) {
+        await ensureBaselineEntities(supabaseAdmin, tenantStore);
       }
-    }
-
-    if (action === "create_branch" && plan?.maxBranches > 0) {
-      const { count } = await supabaseAdmin.from("branches").select("*", { count: "exact", head: true });
-      if ((count || 0) >= plan.maxBranches) {
-        return noCacheResponse(
-          {
-            success: false,
-            code: "PLAN_LIMIT_EXCEEDED",
-            error: `تم الوصول للحد الأقصى للفروع في باقتك (${plan.maxBranches} فروع). يرجى ترقية الباقة.`,
-          },
-          403
-        );
-      }
-    }
-
-    if (action === "create_warehouse" && plan?.maxWarehouses > 0) {
-      const { count } = await supabaseAdmin.from("warehouses").select("*", { count: "exact", head: true });
-      if ((count || 0) >= plan.maxWarehouses) {
-        return noCacheResponse(
-          {
-            success: false,
-            code: "PLAN_LIMIT_EXCEEDED",
-            error: `تم الوصول للحد الأقصى للمستودعات في باقتك (${plan.maxWarehouses} مستودعات). يرجى ترقية الباقة.`,
-          },
-          403
-        );
-      }
-    }
-
-    if (action === "create_sales_invoice" && plan?.maxMonthlyInvoices > 0) {
-      const monthStart = new Date().toISOString().slice(0, 7) + "-01";
-      const { count } = await supabaseAdmin
-        .from("sales_invoices")
-        .select("*", { count: "exact", head: true })
-        .gte("date", monthStart);
-      if ((count || 0) >= plan.maxMonthlyInvoices) {
-        return noCacheResponse(
-          {
-            success: false,
-            code: "PLAN_LIMIT_EXCEEDED",
-            error: `تم الوصول للحد الأقصى لفواتير الشهر في باقتك (${plan.maxMonthlyInvoices} فاتورة/شهر). يرجى ترقية الباقة.`,
-          },
-          403
-        );
-      }
-    }
-
-    switch (action) {
-      // ==========================================
-      // ORGANIZATION SETTINGS (UPDATE)
-      // ==========================================
-      case "update_organization": {
-        const { id, nameAr, nameEn, taxNumber, commercialRegister, country, currency, defaultVatRate, address, logoUrl } = payload;
-        const validId = cleanUUID(id, DEFAULT_ORG_ID);
-
-        const updateRow: any = { updated_at: new Date().toISOString() };
-        if (nameAr !== undefined) updateRow.name_ar = nameAr;
-        if (nameEn !== undefined) updateRow.name_en = nameEn;
-        if (taxNumber !== undefined) updateRow.tax_number = taxNumber;
-        if (commercialRegister !== undefined) updateRow.commercial_register = commercialRegister || null;
-        if (country !== undefined) updateRow.country = country;
-        if (currency !== undefined) updateRow.currency = currency;
-        if (defaultVatRate !== undefined) updateRow.default_vat_rate = Number(defaultVatRate);
-        if (address !== undefined) updateRow.address = address || null;
-        if (logoUrl !== undefined) updateRow.logo_url = logoUrl || null;
-
-        const { data: org, error: orgErr } = await supabaseAdmin
-          .from("organizations")
-          .update(updateRow)
-          .eq("id", validId)
-          .select()
-          .single();
-
-        if (orgErr) throw orgErr;
-        return noCacheResponse({ success: true, data: mapOrganization(org) });
+      const activeTenantOrgId = tenantStore.defaults.organizationId;
+      const body = await request.json();
+      const { action, payload } = body;
+      currentAction = action;
+      if (payload && typeof payload === "object" && !payload.organizationId) {
+        payload.organizationId = activeTenantOrgId;
       }
 
-      // ==========================================
-      // PRODUCTS (CREATE, UPDATE, DELETE)
-      // ==========================================
-      case "create_product": {
-        const { id, organizationId, sku, barcode, nameAr, nameEn, description, categoryId, unitId, costPrice, sellingPrice, taxRate, minStockLevel, status, warehouseStock, imageUrl } = payload;
-        
-        await ensureBaselineEntities(supabaseAdmin);
+      // Refuse posting documents on tenants behind v00011 with an explicit Arabic message (no 500s)
+          const POSTING_GATED_ACTIONS = new Set([
+            "create_sales_invoice",
+            "create_sales_return",
+            "create_purchase_invoice",
+            "create_purchase_return",
+            "create_cash_receipt",
+            "update_cash_receipt",
+            "create_cash_payment",
+            "update_cash_payment",
+            "create_journal_entry",
+            "update_journal_entry",
+            "create_stock_movement",
+            "open_pos_shift",
+            "close_pos_shift",
+            "create_check",
+            "update_check_status",
+          ]);
+          const tenantSchemaNum = Number(String(tenantStore.context.databaseRegistry.schemaVersion || "0").replace(/\D/g, "")) || 0;
+          if (POSTING_GATED_ACTIONS.has(String(action)) && tenantSchemaNum < 11) {
+            throw new ArabicBusinessError(
+              `قاعدة بيانات الشركة على الإصدار v${tenantStore.context.databaseRegistry.schemaVersion || "00010"} وتحتاج إلى الترقية للإصدار v00011 قبل ترحيل المستندات. يرجى تشغيل ترقية قاعدة البيانات من لوحة الإدارة المركزية.`,
+              409,
+              "TENANT_MIGRATION_REQUIRED"
+            );
+          }
 
-        const validId = cleanUUID(id, null);
-        const validOrgId = cleanUUID(organizationId, DEFAULT_ORG_ID);
-        const validCategoryId = cleanUUID(categoryId, DEFAULT_CATEGORY_ID);
-        const validUnitId = cleanUUID(unitId, DEFAULT_UNIT_ID);
+          // Ensure current logged-in Control Plane user exists in tenant `users` table (cached, idempotent)
+          await ensureUserInTenantUsersTable({
+            client: tenantStore.client,
+            companyId: tenantStore.context.company.id,
+            organizationId: activeTenantOrgId,
+            defaultBranchId: tenantStore.defaults.branchId,
+            user: tenantStore.context.user,
+            membershipRoleCode: tenantStore.context.membership.roleCode,
+          });
 
-        let finalSku = (sku || "").trim();
-        if (!finalSku) finalSku = "PRD-" + Date.now().toString().slice(-6);
+          const recordAuditLog = async (params: {
+            entityType: string;
+            entityId: string;
+            action: "create" | "update" | "delete" | "post" | "cancel";
+            summary: string;
+            before?: any;
+            after?: any;
+            organizationId?: string | null;
+          }) => {
+            if (!supabaseAdmin) return;
+            const validUserId = await resolveValidTenantUserId(supabaseAdmin, tenantStore.context.user.id);
+            const timestamp = new Date().toISOString();
+            const detailsPayload = JSON.stringify({
+              summary: params.summary,
+              tenantId: tenantStore.context.company.id,
+              entityType: params.entityType,
+              entityId: params.entityId,
+              action: params.action,
+              before: params.before ?? null,
+              after: params.after ?? null,
+              timestamp,
+            });
+            const row = sanitizeRowForTable("audit_logs", {
+              id: generateId(),
+              organization_id: params.organizationId || activeTenantOrgId,
+              user_id: validUserId,
+              user_name: tenantStore.context.user.fullName || tenantStore.context.user.email || "المستخدم",
+              action: params.action,
+              entity_type: params.entityType,
+              entity_id: params.entityId,
+              details: detailsPayload,
+              created_at: timestamp,
+            });
+            const { error: audErr } = await supabaseAdmin.from("audit_logs").insert([row]);
+            if (audErr) throw audErr;
+          };
 
-        const { data: existingSku } = await supabaseAdmin
-          .from("products")
-          .select("id")
-          .eq("organization_id", validOrgId)
-          .eq("sku", finalSku)
-          .maybeSingle();
+          // -------------------------------------------------------------------------
+          // SERVER-SIDE RBAC & SUBSCRIPTION PLAN QUOTA ENFORCEMENT
+          // -------------------------------------------------------------------------
+          const isPlatformSuperAdmin = tenantStore.context.user.platformRole === "super_admin";
+          const tenantRole = tenantStore.context.membership.roleCode;
+          const plan = tenantStore.context.plan;
 
-        if (existingSku && (!validId || existingSku.id !== validId)) {
-          finalSku = `${finalSku}-${Date.now().toString().slice(-4)}`;
+          // 1. Block read-only 'viewer' role from any write mutation
+          if (!isPlatformSuperAdmin && tenantRole === "viewer") {
+            return noCacheResponse(
+              {
+                success: false,
+                code: "FORBIDDEN_READ_ONLY_ROLE",
+                error: "صلاحيتك الحالية (مراقب قراءة فقط) لا تسمح بإجراء تعديلات أو إضافة سجلات.",
+              },
+              403
+            );
+          }
+
+          // 2. Restrict admin-only mutations strictly to super_admin or company_admin
+          const adminOnlyActions = new Set([
+            "update_organization",
+            "create_user",
+            "update_user",
+            "delete_user",
+            "reset_user_password",
+            "save_user_permissions",
+          ]);
+          if (!isPlatformSuperAdmin && tenantRole !== "company_admin" && adminOnlyActions.has(action)) {
+            return noCacheResponse(
+              {
+                success: false,
+                code: "ADMIN_ROLE_REQUIRED",
+                error: "هذه العملية مقتصرة على مدير الشركة (Company Admin) أو مدير المنصة فقط.",
+              },
+              403
+            );
+          }
+
+      if (action === "create_branch" && plan?.maxBranches > 0) {
+        const { count } = await supabaseAdmin.from("branches").select("*", { count: "exact", head: true });
+        if ((count || 0) >= plan.maxBranches) {
+          return noCacheResponse(
+            {
+              success: false,
+              code: "PLAN_LIMIT_EXCEEDED",
+              error: `تم الوصول للحد الأقصى للفروع في باقتك (${plan.maxBranches} فروع). يرجى ترقية الباقة.`,
+            },
+            403
+          );
         }
-
-        const effectiveDescription = (imageUrl && imageUrl.length < 500000) ? imageUrl : (description || null);
-
-        const insertRow: any = {
-          organization_id: validOrgId,
-          sku: finalSku,
-          barcode: barcode || null,
-          name_ar: nameAr || "منتج جديد",
-          name_en: nameEn || nameAr || "New Product",
-          description: effectiveDescription,
-          category_id: validCategoryId,
-          unit_id: validUnitId,
-          cost_price: Number(costPrice) || 0,
-          selling_price: Number(sellingPrice) || 0,
-          tax_rate: (taxRate !== undefined && taxRate !== null && !isNaN(Number(taxRate))) ? Number(taxRate) : 14,
-          min_stock_level: Number(minStockLevel) || 5,
-          status: status || "active",
-        };
-
-        if (validId) insertRow.id = validId;
-
-        const { data: prod, error: prodErr } = await supabaseAdmin
-          .from("products")
-          .insert([insertRow])
-          .select()
-          .single();
-
-        if (prodErr) throw prodErr;
-
-        // Upsert warehouse stock & create opening balance stock movements
-        const finalStock: { [whId: string]: number } = {};
-        if (warehouseStock && Object.keys(warehouseStock).length > 0 && prod?.id) {
-          const stockRows: any[] = [];
-          const smRows: any[] = [];
-
-          for (const [whId, qty] of Object.entries(warehouseStock)) {
-            const validWhId = cleanUUID(whId, DEFAULT_WAREHOUSE_ID);
-            const numQty = Number(qty) || 0;
-            if (validWhId && numQty > 0) {
-              finalStock[validWhId] = numQty;
-              stockRows.push({
-                product_id: prod.id,
-                warehouse_id: validWhId,
-                quantity: numQty,
-              });
-
-              smRows.push(sanitizeRowForTable("stock_movements", {
-                organization_id: validOrgId,
-                product_id: prod.id,
-                warehouse_id: validWhId,
-                movement_type: "opening_balance",
-                reference_number: `OB-${finalSku}`,
-                date: new Date().toISOString().split("T")[0],
-                quantity: numQty,
-                unit_cost: Number(costPrice) || 0,
-                total_cost: numQty * (Number(costPrice) || 0),
-                balance_quantity: numQty,
-                notes: "[PARTNER:opening::رصيد افتتاحي] رصيد مخزون أول المدة",
-              }));
-            }
-          }
-          if (stockRows.length > 0) {
-            await supabaseAdmin.from("product_warehouse_stock").upsert(stockRows);
-          }
-          if (smRows.length > 0) {
-            await supabaseAdmin.from("stock_movements").insert(smRows);
-          }
-        }
-
-        return noCacheResponse({ success: true, data: mapProduct(prod, finalStock) });
       }
 
-      case "update_product": {
-        const { id, sku, barcode, nameAr, nameEn, description, categoryId, unitId, costPrice, sellingPrice, taxRate, minStockLevel, status, warehouseStock, imageUrl } = payload;
-        const validId = cleanUUID(id, null);
-        if (!validId) return noCacheResponse({ success: false, message: "Valid product ID is required" }, 400);
-
-        const updateRow: any = { updated_at: new Date().toISOString() };
-        if (sku !== undefined) updateRow.sku = sku;
-        if (barcode !== undefined) updateRow.barcode = barcode || null;
-        if (nameAr !== undefined) updateRow.name_ar = nameAr;
-        if (nameEn !== undefined) updateRow.name_en = nameEn;
-        if (description !== undefined) updateRow.description = description || null;
-        if (categoryId !== undefined) updateRow.category_id = cleanUUID(categoryId, DEFAULT_CATEGORY_ID);
-        if (unitId !== undefined) updateRow.unit_id = cleanUUID(unitId, DEFAULT_UNIT_ID);
-        if (costPrice !== undefined) updateRow.cost_price = Number(costPrice);
-        if (sellingPrice !== undefined) updateRow.selling_price = Number(sellingPrice);
-        if (taxRate !== undefined) updateRow.tax_rate = Number(taxRate);
-        if (minStockLevel !== undefined) updateRow.min_stock_level = Number(minStockLevel);
-        if (status !== undefined) updateRow.status = status;
-        if (imageUrl !== undefined) updateRow.description = (imageUrl && imageUrl.length < 500000) ? imageUrl : null;
-
-        const { data: prod, error: prodErr } = await supabaseAdmin
-          .from("products")
-          .update(updateRow)
-          .eq("id", validId)
-          .select()
-          .single();
-
-        if (prodErr) throw prodErr;
-
-        // Fetch current warehouse stock
-        const { data: stockRows } = await supabaseAdmin
-          .from("product_warehouse_stock")
-          .select("*")
-          .eq("product_id", validId);
-
-        const currentStock: { [whId: string]: number } = {};
-        (stockRows || []).forEach((row: any) => {
-          currentStock[row.warehouse_id] = Number(row.quantity) || 0;
-        });
-
-        if (warehouseStock && Object.keys(warehouseStock).length > 0) {
-          const upsertRows: any[] = [];
-          for (const [whId, qty] of Object.entries(warehouseStock)) {
-            const validWhId = cleanUUID(whId, DEFAULT_WAREHOUSE_ID);
-            if (validWhId) {
-              const numQty = Number(qty) || 0;
-              currentStock[validWhId] = numQty;
-              upsertRows.push({
-                product_id: validId,
-                warehouse_id: validWhId,
-                quantity: numQty,
-              });
-            }
-          }
-          if (upsertRows.length > 0) {
-            await supabaseAdmin.from("product_warehouse_stock").upsert(upsertRows);
-          }
+      if (action === "create_warehouse" && plan?.maxWarehouses > 0) {
+        const { count } = await supabaseAdmin.from("warehouses").select("*", { count: "exact", head: true });
+        if ((count || 0) >= plan.maxWarehouses) {
+          return noCacheResponse(
+            {
+              success: false,
+              code: "PLAN_LIMIT_EXCEEDED",
+              error: `تم الوصول للحد الأقصى للمستودعات في باقتك (${plan.maxWarehouses} مستودعات). يرجى ترقية الباقة.`,
+            },
+            403
+          );
         }
-
-        return noCacheResponse({ success: true, data: mapProduct(prod, currentStock) });
       }
 
-      case "delete_product": {
-        const rawId = extractEntityId(payload);
-        const validId = cleanUUID(rawId, rawId || null);
-        if (!validId) return noCacheResponse({ success: false, message: "Valid product ID is required" }, 400);
-
-        try {
-          await supabaseAdmin.from("product_warehouse_stock").delete().eq("product_id", validId);
-          await supabaseAdmin.from("stock_movements").delete().eq("product_id", validId);
-          const { error: delErr } = await supabaseAdmin.from("products").delete().eq("id", validId);
-          if (delErr) {
-            if (delErr.code === "23503") {
-              await supabaseAdmin.from("products").update({ status: "inactive" }).eq("id", validId);
-              return noCacheResponse({ success: true, id: validId, status: "inactive" });
-            }
-            throw delErr;
-          }
-        } catch (err: any) {
-          if (err?.code === "23503") {
-            await supabaseAdmin.from("products").update({ status: "inactive" }).eq("id", validId);
-            return noCacheResponse({ success: true, id: validId, status: "inactive" });
-          }
-          throw err;
+      if (action === "create_sales_invoice" && plan?.maxMonthlyInvoices > 0) {
+        const monthStart = new Date().toISOString().slice(0, 7) + "-01";
+        const { count } = await supabaseAdmin
+          .from("sales_invoices")
+          .select("*", { count: "exact", head: true })
+          .gte("date", monthStart);
+        if ((count || 0) >= plan.maxMonthlyInvoices) {
+          return noCacheResponse(
+            {
+              success: false,
+              code: "PLAN_LIMIT_EXCEEDED",
+              error: `تم الوصول للحد الأقصى لفواتير الشهر في باقتك (${plan.maxMonthlyInvoices} فاتورة/شهر). يرجى ترقية الباقة.`,
+            },
+            403
+          );
         }
-
-        return noCacheResponse({ success: true, id: validId });
       }
 
-      // ==========================================
-      // STOCK MOVEMENTS
-      // ==========================================
-      case "update_stock_movement": {
-        const { id, movementType, quantity, unitCost, totalCost, notes } = payload;
-        const validId = cleanUUID(id, null);
-        if (!validId) return noCacheResponse({ success: false, message: "Valid stock movement ID required" }, 400);
+      switch (action) {
+        // ==========================================
+        // ORGANIZATION SETTINGS (UPDATE)
+        // ==========================================
+        case "update_organization": {
+          const { id, nameAr, nameEn, taxNumber, commercialRegister, country, currency, defaultVatRate, allowNegativeStock, allowNegativeTreasury, address, logoUrl } = payload;
+          const validId = cleanUUID(id, getTenantOrgIdFallback());
 
-        const updateRow: any = {};
-        if (movementType !== undefined) updateRow.movement_type = movementType;
-        if (quantity !== undefined) updateRow.quantity = Number(quantity);
-        if (unitCost !== undefined) updateRow.unit_cost = Number(unitCost);
-        if (totalCost !== undefined) updateRow.total_cost = Number(totalCost);
-        if (notes !== undefined) updateRow.notes = notes;
+          const updateRow: any = { updated_at: new Date().toISOString() };
+          if (nameAr !== undefined) updateRow.name_ar = nameAr;
+          if (nameEn !== undefined) updateRow.name_en = nameEn;
+          if (taxNumber !== undefined) updateRow.tax_number = taxNumber;
+          if (commercialRegister !== undefined) updateRow.commercial_register = commercialRegister || null;
+          if (country !== undefined) updateRow.country = country;
+          if (currency !== undefined) updateRow.currency = currency;
+          if (defaultVatRate !== undefined) updateRow.default_vat_rate = Number(defaultVatRate);
+          if (address !== undefined) updateRow.address = address || null;
+          if (logoUrl !== undefined) updateRow.logo_url = logoUrl || null;
 
-        const { data: sm, error: smErr } = await supabaseAdmin
-          .from("stock_movements")
-          .update(updateRow)
-          .eq("id", validId)
-          .select()
-          .single();
-
-        if (smErr) throw smErr;
-        return noCacheResponse({ success: true, data: mapStockMovement(sm) });
-      }
-
-      case "delete_stock_movement": {
-        const validId = cleanUUID(payload?.id || payload, null);
-        if (!validId) return noCacheResponse({ success: false, message: "Valid stock movement ID required" }, 400);
-
-        const { error: delErr } = await supabaseAdmin.from("stock_movements").delete().eq("id", validId);
-        if (delErr) throw delErr;
-
-        return noCacheResponse({ success: true, id: validId });
-      }
-
-      case "create_product_change_log": {
-        const mappedLog = mapProductChangeLog(payload);
-        return noCacheResponse({ success: true, data: mappedLog });
-      }
-
-      case "create_period_closing": {
-        const mappedClosing = mapPeriodClosing(payload);
-        return noCacheResponse({ success: true, data: mappedClosing });
-      }
-
-      // ==========================================
-      // CUSTOMERS (CREATE, UPDATE, DELETE)
-      // ==========================================
-      case "create_customer": {
-        const { id, organizationId, code, nameAr, nameEn, mobile, email, address, city, taxNumber, commercialRegister, creditLimit, paymentTermsDays, openingBalance, currentBalance, categoryId, status } = payload;
-        const validId = cleanUUID(id, null);
-        const validOrgId = cleanUUID(organizationId, DEFAULT_ORG_ID);
-
-        const trimmedNameAr = (nameAr || "").trim();
-        const trimmedNameEn = (nameEn || "").trim();
-        const trimmedMobile = (mobile || "").trim();
-        const trimmedTax = (taxNumber || "").trim();
-
-        // 1. Validate Duplicate Customer Name
-        if (trimmedNameAr) {
-          const { data: dupName } = await supabaseAdmin
-            .from("customers")
-            .select("id")
-            .or(`name_ar.ilike.${trimmedNameAr},name_en.ilike.${trimmedNameAr}`)
-            .limit(1);
-          if (dupName && dupName.length > 0) {
-            return noCacheResponse({ success: false, message: `العميل "${trimmedNameAr}" مسجل بالفعل في النظام` }, 400);
-          }
-        }
-
-        // 2. Validate Duplicate Mobile
-        if (trimmedMobile && trimmedMobile !== "+20 100 0000000") {
-          const { data: dupMobile } = await supabaseAdmin
-            .from("customers")
-            .select("id")
-            .eq("mobile", trimmedMobile)
-            .limit(1);
-          if (dupMobile && dupMobile.length > 0) {
-            return noCacheResponse({ success: false, message: `رقم الهاتف "${trimmedMobile}" مسجل بالفعل لعميل آخر` }, 400);
-          }
-        }
-
-        // 3. Validate Duplicate Tax Number
-        if (trimmedTax && trimmedTax !== "000000000000000") {
-          const { data: dupTax } = await supabaseAdmin
-            .from("customers")
-            .select("id")
-            .eq("tax_number", trimmedTax)
-            .limit(1);
-          if (dupTax && dupTax.length > 0) {
-            return noCacheResponse({ success: false, message: `الرقم الضريبي "${trimmedTax}" مسجل بالفعل لعميل آخر` }, 400);
-          }
-        }
-
-        let finalCode = (code || "").trim();
-        if (!finalCode) finalCode = "CUST-" + Date.now().toString().slice(-4);
-
-        const numOpening = Number(openingBalance) || 0;
-        const numCurr = Number(currentBalance) || 0;
-        const finalBalance = numCurr !== 0 ? numCurr : numOpening;
-
-        const insertRow: any = sanitizeRowForTable("customers", {
-          id: validId || undefined,
-          organization_id: validOrgId,
-          code: finalCode,
-          name_ar: trimmedNameAr || "عميل جديد",
-          name_en: trimmedNameEn || trimmedNameAr || "New Customer",
-          mobile: trimmedMobile || null,
-          email: email || null,
-          address: address || null,
-          city: city || "الرياض",
-          tax_number: trimmedTax || null,
-          commercial_register: commercialRegister || null,
-          credit_limit: Number(creditLimit) || 0,
-          payment_terms_days: Number(paymentTermsDays) || 30,
-          current_balance: finalBalance,
-          status: status || "active",
-        });
-
-        const { data: cust, error: custErr } = await supabaseAdmin
-          .from("customers")
-          .insert([insertRow])
-          .select()
-          .single();
-
-        if (custErr) throw custErr;
-        return noCacheResponse({ success: true, data: mapCustomer(cust) });
-      }
-
-      case "update_customer": {
-        const { id, code, nameAr, nameEn, mobile, email, address, city, taxNumber, commercialRegister, creditLimit, paymentTermsDays, openingBalance, currentBalance, status } = payload;
-        const validId = cleanUUID(id, null);
-        if (!validId) return noCacheResponse({ success: false, message: "Valid customer ID is required" }, 400);
-
-        const trimmedNameAr = (nameAr || "").trim();
-        const trimmedMobile = (mobile || "").trim();
-        const trimmedTax = (taxNumber || "").trim();
-
-        // 1. Validate Duplicate Customer Name
-        if (trimmedNameAr) {
-          const { data: dupName } = await supabaseAdmin
-            .from("customers")
-            .select("id")
-            .neq("id", validId)
-            .or(`name_ar.ilike.${trimmedNameAr},name_en.ilike.${trimmedNameAr}`)
-            .limit(1);
-          if (dupName && dupName.length > 0) {
-            return noCacheResponse({ success: false, message: `العميل "${trimmedNameAr}" مسجل بالفعل لعميل آخر` }, 400);
-          }
-        }
-
-        // 2. Validate Duplicate Mobile
-        if (trimmedMobile && trimmedMobile !== "+20 100 0000000") {
-          const { data: dupMobile } = await supabaseAdmin
-            .from("customers")
-            .select("id")
-            .neq("id", validId)
-            .eq("mobile", trimmedMobile)
-            .limit(1);
-          if (dupMobile && dupMobile.length > 0) {
-            return noCacheResponse({ success: false, message: `رقم الهاتف "${trimmedMobile}" مسجل بالفعل لعميل آخر` }, 400);
-          }
-        }
-
-        // 3. Validate Duplicate Tax Number
-        if (trimmedTax && trimmedTax !== "000000000000000") {
-          const { data: dupTax } = await supabaseAdmin
-            .from("customers")
-            .select("id")
-            .neq("id", validId)
-            .eq("tax_number", trimmedTax)
-            .limit(1);
-          if (dupTax && dupTax.length > 0) {
-            return noCacheResponse({ success: false, message: `الرقم الضريبي "${trimmedTax}" مسجل بالفعل لعميل آخر` }, 400);
-          }
-        }
-
-        const rawUpdate: any = {};
-        if (code !== undefined) rawUpdate.code = code;
-        if (nameAr !== undefined) rawUpdate.name_ar = nameAr;
-        if (nameEn !== undefined) rawUpdate.name_en = nameEn;
-        if (mobile !== undefined) rawUpdate.mobile = mobile;
-        if (email !== undefined) rawUpdate.email = email;
-        if (address !== undefined) rawUpdate.address = address;
-        if (city !== undefined) rawUpdate.city = city;
-        if (taxNumber !== undefined) rawUpdate.tax_number = taxNumber;
-        if (commercialRegister !== undefined) rawUpdate.commercial_register = commercialRegister;
-        if (creditLimit !== undefined) rawUpdate.credit_limit = Number(creditLimit);
-        if (paymentTermsDays !== undefined) rawUpdate.payment_terms_days = Number(paymentTermsDays);
-        if (currentBalance !== undefined) rawUpdate.current_balance = Number(currentBalance);
-        else if (openingBalance !== undefined) rawUpdate.current_balance = Number(openingBalance);
-        if (status !== undefined) rawUpdate.status = status;
-
-        const updateRow = sanitizeRowForTable("customers", rawUpdate);
-
-        const { data: cust, error: custErr } = await supabaseAdmin
-          .from("customers")
-          .update(updateRow)
-          .eq("id", validId)
-          .select()
-          .single();
-
-        if (custErr) throw custErr;
-        return noCacheResponse({ success: true, data: mapCustomer(cust, payload.categoryName) });
-      }
-
-      case "delete_customer": {
-        const rawId = extractEntityId(payload);
-        const validId = cleanUUID(rawId, rawId || null);
-        if (!validId) return noCacheResponse({ success: false, message: "Valid customer ID is required" }, 400);
-
-        try {
-          const { error: delErr } = await supabaseAdmin.from("customers").delete().eq("id", validId);
-          if (delErr) {
-            if (delErr.code === "23503") {
-              await supabaseAdmin.from("customers").update({ status: "inactive" }).eq("id", validId);
-              return noCacheResponse({ success: true, id: validId, status: "inactive" });
-            }
-            throw delErr;
-          }
-        } catch (err: any) {
-          if (err?.code === "23503") {
-            await supabaseAdmin.from("customers").update({ status: "inactive" }).eq("id", validId);
-            return noCacheResponse({ success: true, id: validId, status: "inactive" });
-          }
-          throw err;
-        }
-
-        return noCacheResponse({ success: true, id: validId });
-      }
-
-      // ==========================================
-      // CUSTOMER CATEGORIES (CREATE, UPDATE, DELETE)
-      // ==========================================
-      case "create_customer_category": {
-        const { id, organizationId, code, nameAr, nameEn, description } = payload;
-        const validId = cleanUUID(id, null);
-        const validOrgId = cleanUUID(organizationId, DEFAULT_ORG_ID);
-
-        let finalCode = (code || "").trim();
-        if (!finalCode) finalCode = "CCAT-" + Date.now().toString().slice(-4);
-
-        const insertRow: any = {
-          organization_id: validOrgId,
-          code: finalCode,
-          name_ar: nameAr || "تصنيف عملاء جديد",
-          name_en: nameEn || nameAr || "New Customer Category",
-          description: description || null,
-        };
-        if (validId) insertRow.id = validId;
-
-        try {
-          const { data: cat, error: catErr } = await supabaseAdmin
-            .from("customer_categories")
-            .insert([insertRow])
-            .select()
-            .single();
-
-          if (!catErr && cat) {
-            return noCacheResponse({ success: true, data: mapCustomerCategory(cat) });
-          }
-        } catch (e) {
-          console.warn("customer_categories table insert skipped:", e);
-        }
-
-        return noCacheResponse({
-          success: true,
-          data: {
-            id: validId || generateId(),
-            organizationId: validOrgId,
-            code: finalCode,
-            nameAr: nameAr || "تصنيف عملاء جديد",
-            nameEn: nameEn || nameAr || "New Customer Category",
-            description: description || "",
-            createdAt: new Date().toISOString(),
-          }
-        });
-      }
-
-      case "update_customer_category": {
-        const { id, code, nameAr, nameEn, description } = payload;
-        const validId = cleanUUID(id, null);
-        if (!validId) return noCacheResponse({ success: false, message: "Valid customer category ID is required" }, 400);
-
-        const updateRow: any = {};
-        if (code !== undefined) updateRow.code = code;
-        if (nameAr !== undefined) updateRow.name_ar = nameAr;
-        if (nameEn !== undefined) updateRow.name_en = nameEn;
-        if (description !== undefined) updateRow.description = description;
-
-        try {
-          const { data: cat, error: catErr } = await supabaseAdmin
-            .from("customer_categories")
+          const { data: org, error: orgErr } = await supabaseAdmin
+            .from("organizations")
             .update(updateRow)
             .eq("id", validId)
             .select()
             .single();
 
-          if (!catErr && cat) {
-            return noCacheResponse({ success: true, data: mapCustomerCategory(cat) });
+          if (orgErr) throw orgErr;
+          if (allowNegativeStock !== undefined || allowNegativeTreasury !== undefined) {
+            await saveTenantBusinessPolicies(
+              validId,
+              { allowNegativeStock, allowNegativeTreasury },
+              tenantStore.context.user.fullName || "Admin"
+            );
           }
-        } catch (e) {
-          console.warn("customer_categories table update skipped:", e);
-        }
-
-        return noCacheResponse({
-          success: true,
-          data: {
-            id: validId,
-            organizationId: DEFAULT_ORG_ID,
-            code: code || "CCAT-01",
-            nameAr: nameAr || "تصنيف",
-            nameEn: nameEn || "Category",
-            description: description || "",
-          }
-        });
-      }
-
-      case "delete_customer_category": {
-        const rawId = extractEntityId(payload);
-        const validId = cleanUUID(rawId, rawId || null);
-        if (!validId) return noCacheResponse({ success: false, message: "Valid customer category ID is required" }, 400);
-
-        try {
-          await supabaseAdmin.from("customer_categories").delete().eq("id", validId);
-        } catch (e) {
-          console.warn("customer_categories delete skipped:", e);
-        }
-
-        return noCacheResponse({ success: true, id: validId });
-      }
-
-      // ==========================================
-      // SUPPLIERS (CREATE, UPDATE, DELETE)
-      // ==========================================
-      case "create_supplier": {
-        const { id, organizationId, code, nameAr, nameEn, mobile, email, address, taxNumber, bankName, bankIban, openingBalance, currentBalance, status } = payload;
-        const validId = cleanUUID(id, null);
-        const validOrgId = cleanUUID(organizationId, DEFAULT_ORG_ID);
-
-        const trimmedNameAr = (nameAr || "").trim();
-        const trimmedNameEn = (nameEn || "").trim();
-        const trimmedMobile = (mobile || "").trim();
-        const trimmedTax = (taxNumber || "").trim();
-
-        // 1. Validate Duplicate Supplier Name
-        if (trimmedNameAr) {
-          const { data: dupName } = await supabaseAdmin
-            .from("suppliers")
-            .select("id")
-            .or(`name_ar.ilike.${trimmedNameAr},name_en.ilike.${trimmedNameAr}`)
-            .limit(1);
-          if (dupName && dupName.length > 0) {
-            return noCacheResponse({ success: false, message: `المورد "${trimmedNameAr}" مسجل بالفعل في النظام` }, 400);
-          }
-        }
-
-        // 2. Validate Duplicate Mobile
-        if (trimmedMobile && trimmedMobile !== "+20 100 0000000") {
-          const { data: dupMobile } = await supabaseAdmin
-            .from("suppliers")
-            .select("id")
-            .eq("mobile", trimmedMobile)
-            .limit(1);
-          if (dupMobile && dupMobile.length > 0) {
-            return noCacheResponse({ success: false, message: `رقم الهاتف "${trimmedMobile}" مسجل بالفعل لمورد آخر` }, 400);
-          }
-        }
-
-        // 3. Validate Duplicate Tax Number
-        if (trimmedTax && trimmedTax !== "000000000000000") {
-          const { data: dupTax } = await supabaseAdmin
-            .from("suppliers")
-            .select("id")
-            .eq("tax_number", trimmedTax)
-            .limit(1);
-          if (dupTax && dupTax.length > 0) {
-            return noCacheResponse({ success: false, message: `الرقم الضريبي "${trimmedTax}" مسجل بالفعل لمورد آخر` }, 400);
-          }
-        }
-
-        let finalCode = (code || "").trim();
-        if (!finalCode) finalCode = "SUPP-" + Date.now().toString().slice(-4);
-
-        const numOpening = Number(openingBalance) || 0;
-        const numCurr = Number(currentBalance) || 0;
-        const finalBalance = numCurr !== 0 ? numCurr : numOpening;
-
-        const insertRow: any = sanitizeRowForTable("suppliers", {
-          id: validId || undefined,
-          organization_id: validOrgId,
-          code: finalCode,
-          name_ar: trimmedNameAr || "مورد جديد",
-          name_en: trimmedNameEn || trimmedNameAr || "New Supplier",
-          mobile: trimmedMobile || null,
-          email: email || null,
-          address: address || null,
-          tax_number: trimmedTax || null,
-          bank_name: bankName || null,
-          bank_iban: bankIban || null,
-          current_balance: finalBalance,
-          status: status || "active",
-        });
-
-        const { data: supp, error: suppErr } = await supabaseAdmin
-          .from("suppliers")
-          .insert([insertRow])
-          .select()
-          .single();
-
-        if (suppErr) throw suppErr;
-        return noCacheResponse({ success: true, data: mapSupplier(supp) });
-      }
-
-      case "update_supplier": {
-        const { id, code, nameAr, nameEn, mobile, email, address, taxNumber, bankName, bankIban, openingBalance, currentBalance, status } = payload;
-        const validId = cleanUUID(id, null);
-        if (!validId) return noCacheResponse({ success: false, message: "Valid supplier ID is required" }, 400);
-
-        const trimmedNameAr = (nameAr || "").trim();
-        const trimmedMobile = (mobile || "").trim();
-        const trimmedTax = (taxNumber || "").trim();
-
-        // 1. Validate Duplicate Supplier Name
-        if (trimmedNameAr) {
-          const { data: dupName } = await supabaseAdmin
-            .from("suppliers")
-            .select("id")
-            .neq("id", validId)
-            .or(`name_ar.ilike.${trimmedNameAr},name_en.ilike.${trimmedNameAr}`)
-            .limit(1);
-          if (dupName && dupName.length > 0) {
-            return noCacheResponse({ success: false, message: `المورد "${trimmedNameAr}" مسجل بالفعل لمورد آخر` }, 400);
-          }
-        }
-
-        // 2. Validate Duplicate Mobile
-        if (trimmedMobile && trimmedMobile !== "+20 100 0000000") {
-          const { data: dupMobile } = await supabaseAdmin
-            .from("suppliers")
-            .select("id")
-            .neq("id", validId)
-            .eq("mobile", trimmedMobile)
-            .limit(1);
-          if (dupMobile && dupMobile.length > 0) {
-            return noCacheResponse({ success: false, message: `رقم الهاتف "${trimmedMobile}" مسجل بالفعل لمورد آخر` }, 400);
-          }
-        }
-
-        // 3. Validate Duplicate Tax Number
-        if (trimmedTax && trimmedTax !== "000000000000000") {
-          const { data: dupTax } = await supabaseAdmin
-            .from("suppliers")
-            .select("id")
-            .neq("id", validId)
-            .eq("tax_number", trimmedTax)
-            .limit(1);
-          if (dupTax && dupTax.length > 0) {
-            return noCacheResponse({ success: false, message: `الرقم الضريبي "${trimmedTax}" مسجل بالفعل لمورد آخر` }, 400);
-          }
-        }
-
-        const rawUpdate: any = {};
-        if (code !== undefined) rawUpdate.code = code;
-        if (nameAr !== undefined) rawUpdate.name_ar = nameAr;
-        if (nameEn !== undefined) rawUpdate.name_en = nameEn;
-        if (mobile !== undefined) rawUpdate.mobile = mobile;
-        if (email !== undefined) rawUpdate.email = email;
-        if (address !== undefined) rawUpdate.address = address;
-        if (taxNumber !== undefined) rawUpdate.tax_number = taxNumber;
-        if (bankName !== undefined) rawUpdate.bank_name = bankName;
-        if (bankIban !== undefined) rawUpdate.bank_iban = bankIban;
-        if (currentBalance !== undefined) rawUpdate.current_balance = Number(currentBalance);
-        else if (openingBalance !== undefined) rawUpdate.current_balance = Number(openingBalance);
-        if (status !== undefined) rawUpdate.status = status;
-
-        const updateRow = sanitizeRowForTable("suppliers", rawUpdate);
-
-        const { data: supp, error: suppErr } = await supabaseAdmin
-          .from("suppliers")
-          .update(updateRow)
-          .eq("id", validId)
-          .select()
-          .single();
-
-        if (suppErr) throw suppErr;
-        return noCacheResponse({ success: true, data: mapSupplier(supp) });
-      }
-
-      case "delete_supplier": {
-        const rawId = extractEntityId(payload);
-        const validId = cleanUUID(rawId, rawId || null);
-        if (!validId) return noCacheResponse({ success: false, message: "Valid supplier ID is required" }, 400);
-
-        try {
-          const { error: delErr } = await supabaseAdmin.from("suppliers").delete().eq("id", validId);
-          if (delErr) {
-            if (delErr.code === "23503") {
-              await supabaseAdmin.from("suppliers").update({ status: "inactive" }).eq("id", validId);
-              return noCacheResponse({ success: true, id: validId, status: "inactive" });
-            }
-            throw delErr;
-          }
-        } catch (err: any) {
-          if (err?.code === "23503") {
-            await supabaseAdmin.from("suppliers").update({ status: "inactive" }).eq("id", validId);
-            return noCacheResponse({ success: true, id: validId, status: "inactive" });
-          }
-          throw err;
-        }
-
-        return noCacheResponse({ success: true, id: validId });
-      }
-
-      // ==========================================
-      // WAREHOUSES (CREATE, UPDATE, DELETE)
-      // ==========================================
-      case "create_warehouse": {
-        const { id, organizationId, branchId, code, nameAr, nameEn, location, managerName, managerPhone, isDefault } = payload;
-        const validId = cleanUUID(id, null);
-        const validOrgId = cleanUUID(organizationId, DEFAULT_ORG_ID);
-        const validBranchId = cleanUUID(branchId, DEFAULT_BRANCH_ID);
-
-        let finalCode = (code || "").trim();
-        if (!finalCode) finalCode = "WH-" + Date.now().toString().slice(-3);
-
-        const insertRow: any = {
-          organization_id: validOrgId,
-          branch_id: validBranchId,
-          code: finalCode,
-          name_ar: nameAr || "مستودع جديد",
-          name_en: nameEn || nameAr || "New Warehouse",
-          location: location || null,
-          manager_name: managerName || null,
-          manager_phone: managerPhone || null,
-          is_default: Boolean(isDefault),
-        };
-        if (validId) insertRow.id = validId;
-
-        const { data: wh, error: whErr } = await supabaseAdmin
-          .from("warehouses")
-          .insert([insertRow])
-          .select()
-          .single();
-
-        if (whErr) throw whErr;
-        return noCacheResponse({ success: true, data: mapWarehouse(wh) });
-      }
-
-      case "update_warehouse": {
-        const { id, code, nameAr, nameEn, location, managerName, managerPhone, isDefault } = payload;
-        const validId = cleanUUID(id, null);
-        if (!validId) return noCacheResponse({ success: false, message: "Valid warehouse ID is required" }, 400);
-
-        const updateRow: any = {};
-        if (code !== undefined) updateRow.code = code;
-        if (nameAr !== undefined) updateRow.name_ar = nameAr;
-        if (nameEn !== undefined) updateRow.name_en = nameEn;
-        if (location !== undefined) updateRow.location = location;
-        if (managerName !== undefined) updateRow.manager_name = managerName;
-        if (managerPhone !== undefined) updateRow.manager_phone = managerPhone;
-        if (isDefault !== undefined) updateRow.is_default = Boolean(isDefault);
-
-        const { data: wh, error: whErr } = await supabaseAdmin
-          .from("warehouses")
-          .update(updateRow)
-          .eq("id", validId)
-          .select()
-          .single();
-
-        if (whErr) throw whErr;
-        return noCacheResponse({ success: true, data: mapWarehouse(wh) });
-      }
-
-      case "delete_warehouse": {
-        const rawId = extractEntityId(payload);
-        const validId = cleanUUID(rawId, rawId || null);
-        if (!validId) return noCacheResponse({ success: false, message: "Valid warehouse ID is required" }, 400);
-
-        try {
-          await supabaseAdmin.from("product_warehouse_stock").delete().eq("warehouse_id", validId);
-          const { error: delErr } = await supabaseAdmin.from("warehouses").delete().eq("id", validId);
-          if (delErr && delErr.code === "23503") {
-            await supabaseAdmin.from("warehouses").update({ is_default: false }).eq("id", validId);
-            return noCacheResponse({ success: true, id: validId });
-          }
-          if (delErr) throw delErr;
-        } catch (err: any) {
-          if (err?.code === "23503") {
-            return noCacheResponse({ success: true, id: validId });
-          }
-          throw err;
-        }
-
-        return noCacheResponse({ success: true, id: validId });
-      }
-
-      // ==========================================
-      // COST CENTERS (CREATE, UPDATE, DELETE)
-      // ==========================================
-      case "create_cost_center": {
-        const { id, organizationId, code, nameAr, nameEn, parentId, level, isActive, type, costCenterType } = payload;
-        const validId = cleanUUID(id, null);
-        const validOrgId = cleanUUID(organizationId, DEFAULT_ORG_ID);
-
-        let finalCode = (code || "").trim();
-        if (!finalCode) finalCode = "CC-" + Date.now().toString().slice(-4);
-
-        const chosenType = costCenterType || type || "expense";
-        const rawInsert: any = {
-          id: validId || undefined,
-          organization_id: validOrgId,
-          code: finalCode,
-          name_ar: nameAr || "مركز تكلفة جديد",
-          name_en: nameEn || nameAr || "New Cost Center",
-          parent_id: cleanUUID(parentId, null),
-          level: Number(level) || 1,
-          is_active: isActive !== false,
-        };
-
-        const insertRow = sanitizeRowForTable("cost_centers", rawInsert);
-
-        const { data: cc, error: ccErr } = await supabaseAdmin
-          .from("cost_centers")
-          .insert([insertRow])
-          .select()
-          .single();
-
-        if (ccErr) throw ccErr;
-        if (cc) cc.cost_center_type = chosenType;
-        return noCacheResponse({ success: true, data: mapCostCenter(cc) });
-      }
-
-      case "update_cost_center": {
-        const { id, code, nameAr, nameEn, parentId, level, isActive, type, costCenterType } = payload;
-        const validId = cleanUUID(id, null);
-        if (!validId) return noCacheResponse({ success: false, message: "Valid cost center ID is required" }, 400);
-
-        const chosenType = costCenterType || type;
-        const rawUpdate: any = {};
-        if (code !== undefined) rawUpdate.code = code;
-        if (nameAr !== undefined) rawUpdate.name_ar = nameAr;
-        if (nameEn !== undefined) rawUpdate.name_en = nameEn;
-        if (parentId !== undefined) rawUpdate.parent_id = cleanUUID(parentId, null);
-        if (level !== undefined) rawUpdate.level = Number(level);
-        if (isActive !== undefined) rawUpdate.is_active = Boolean(isActive);
-
-        const updateRow = sanitizeRowForTable("cost_centers", rawUpdate);
-
-        const { data: cc, error: ccErr } = await supabaseAdmin
-          .from("cost_centers")
-          .update(updateRow)
-          .eq("id", validId)
-          .select()
-          .single();
-
-        if (ccErr) throw ccErr;
-        if (cc && chosenType) cc.cost_center_type = chosenType;
-        return noCacheResponse({ success: true, data: mapCostCenter(cc) });
-      }
-
-      case "delete_cost_center": {
-        const rawId = extractEntityId(payload);
-        const validId = cleanUUID(rawId, rawId || null);
-        if (!validId) return noCacheResponse({ success: false, message: "Valid cost center ID is required" }, 400);
-
-        try {
-          const { error: delErr } = await supabaseAdmin.from("cost_centers").delete().eq("id", validId);
-          if (delErr && delErr.code === "23503") {
-            await supabaseAdmin.from("cost_centers").update({ is_active: false }).eq("id", validId);
-            return noCacheResponse({ success: true, id: validId });
-          }
-          if (delErr) throw delErr;
-        } catch (err: any) {
-          if (err?.code === "23503") {
-            return noCacheResponse({ success: true, id: validId });
-          }
-          throw err;
-        }
-
-        return noCacheResponse({ success: true, id: validId });
-      }
-
-      // ==========================================
-      // SALES INVOICES (CREATE, DELETE)
-      // ==========================================
-      case "create_sales_invoice": {
-        const {
-          id, organizationId, branchId, invoiceType, invoiceNumber, date, dueDate, customerId,
-          customerName, customerTaxNumber, salesRepId, salesRepName, warehouseId,
-          status, items, subtotal, discountType, discountValue, discountTotal, taxTotal,
-          grandTotal, paidAmount, dueAmount, notes, createdBy
-        } = payload;
-
-        const validId = cleanUUID(id, null);
-        const validOrgId = cleanUUID(organizationId, DEFAULT_ORG_ID);
-        const validBranchId = cleanUUID(branchId, DEFAULT_BRANCH_ID);
-        const validWhId = cleanUUID(warehouseId, DEFAULT_WAREHOUSE_ID);
-        const validCustId = cleanUUID(customerId, DEFAULT_POS_CUSTOMER_ID);
-        const validRepId = cleanUUID(salesRepId, null);
-
-        // Preserve existing invoice type, number, and prior customer balance when updating
-        let existingSalesRow: any = null;
-        if (validId) {
-          const { data: exRow } = await supabaseAdmin
-            .from("sales_invoices")
-            .select("id, invoice_number, notes, customer_id, status, due_amount, grand_total")
-            .eq("id", validId)
-            .maybeSingle();
-          existingSalesRow = exRow;
-        }
-
-        const existingTypeMatch = /\[TYPE:([^\]]+)\]/.exec(existingSalesRow?.notes || "");
-        const existingInvType = existingTypeMatch ? existingTypeMatch[1] : undefined;
-        const invType = invoiceType || existingInvType || "tax_invoice";
-
-        const cleanRawNotes = String(notes || "").replace(/\[TYPE:[^\]]*\]/g, "").replace(/\[DISC:[^\]]*\]/g, "").trim();
-        const taggedNotes = `[TYPE:${invType}][DISC:${discountType || "percentage"}:${Number(discountValue) || 0}] ${cleanRawNotes}`.trim();
-
-        let finalInvoiceNumber = (invoiceNumber || existingSalesRow?.invoice_number || "").trim();
-        if (!finalInvoiceNumber || /^INV-\d{6}$/.test(finalInvoiceNumber) || /^QUOT-\d{6}$/.test(finalInvoiceNumber)) {
-          const pfx = invType === "quotation" ? "QUOT" : "INV";
-          finalInvoiceNumber = await getNextSequentialNumber(pfx, "sales_invoices", "invoice_number", validOrgId);
-        }
-
-        const insertRow: any = {
-          organization_id: validOrgId,
-          branch_id: validBranchId,
-          invoice_number: finalInvoiceNumber,
-          date: date || new Date().toISOString().split("T")[0],
-          due_date: dueDate || date || new Date().toISOString().split("T")[0],
-          customer_id: validCustId,
-          customer_name: customerName || "عميل نقدي",
-          customer_tax_number: customerTaxNumber || null,
-          sales_rep_id: validRepId,
-          sales_rep_name: salesRepName || null,
-          warehouse_id: validWhId,
-          status: status || "unpaid",
-          subtotal: Number(subtotal) || 0,
-          discount_total: Number(discountTotal) || 0,
-          tax_total: Number(taxTotal) || 0,
-          grand_total: Number(grandTotal) || 0,
-          paid_amount: Number(paidAmount) || 0,
-          due_amount: Number(dueAmount) || 0,
-          notes: taggedNotes || null,
-          created_by: createdBy || null,
-        };
-
-        if (validId) insertRow.id = validId;
-
-        const { data: inv, error: invErr } = await supabaseAdmin
-          .from("sales_invoices")
-          .upsert([insertRow])
-          .select()
-          .single();
-
-        if (invErr) throw invErr;
-
-        // If updating an existing invoice, restore previously deducted warehouse stock & delete old stock movements and items
-        if (validId) {
-          const { data: previousItems } = await supabaseAdmin
-            .from("sales_invoice_items")
-            .select("product_id, warehouse_id, quantity")
-            .eq("sales_invoice_id", validId);
-
-          if (previousItems && previousItems.length > 0 && existingInvType !== "quotation" && invType !== "quotation") {
-            for (const prevIt of previousItems) {
-              if (prevIt.product_id && prevIt.warehouse_id) {
-                const { data: currStock } = await supabaseAdmin
-                  .from("product_warehouse_stock")
-                  .select("quantity")
-                  .eq("product_id", prevIt.product_id)
-                  .eq("warehouse_id", prevIt.warehouse_id)
-                  .maybeSingle();
-
-                const restoredQty = (Number(currStock?.quantity) || 0) + Number(prevIt.quantity);
-                await supabaseAdmin
-                  .from("product_warehouse_stock")
-                  .upsert([{
-                    product_id: prevIt.product_id,
-                    warehouse_id: prevIt.warehouse_id,
-                    quantity: restoredQty,
-                  }], { onConflict: "product_id,warehouse_id" });
-              }
-            }
-          }
-
-          await supabaseAdmin.from("sales_invoice_items").delete().eq("sales_invoice_id", validId);
-          await supabaseAdmin.from("stock_movements").delete().eq("reference_id", validId);
-        }
-
-        const mappedItems: any[] = [];
-
-        // Insert Line Items, Update Stock & Create Stock Movements (only if not a quotation)
-        if (items && items.length > 0 && inv?.id) {
-          const itemRows = items.map((it: any) => {
-            const rowId = cleanUUID(it.id, generateId());
-            const rawTaxRate = it.taxRate !== undefined ? it.taxRate : it.tax_rate;
-            const parsedTaxRate = (rawTaxRate !== undefined && rawTaxRate !== null && !isNaN(Number(rawTaxRate))) ? Number(rawTaxRate) : 14;
-            const parsedTaxAmt = Number(it.taxAmount !== undefined ? it.taxAmount : it.tax_amount) || 0;
-            return {
-              id: rowId,
-              sales_invoice_id: inv.id,
-              product_id: cleanUUID(it.productId || it.product_id, null),
-              product_name: it.productName || it.product_name || "صنف",
-              warehouse_id: cleanUUID(it.warehouseId || it.warehouse_id, validWhId),
-              quantity: Number(it.quantity) || 1,
-              unit_price: Number(it.unitPrice || it.unit_price) || 0,
-              cost_price: Number(it.costPrice || it.cost_price) || 0,
-              discount_percent: Number(it.discountPercent || it.discount_percent) || 0,
-              discount_amount: Number(it.discountAmount || it.discount_amount) || 0,
-              tax_rate: parsedTaxAmt === 0 ? 0 : parsedTaxRate,
-              tax_amount: parsedTaxAmt,
-              total: Number(it.total) || 0,
-            };
-          });
-
-          const { error: itemsErr } = await supabaseAdmin.from("sales_invoice_items").insert(itemRows);
-          if (itemsErr) {
-            console.error("Error inserting invoice items:", itemsErr);
-            throw new Error("Failed to insert sales invoice items: " + itemsErr.message);
-          }
-
-          for (const it of itemRows) {
-            mappedItems.push({
-              id: it.id,
-              productId: it.product_id,
-              productName: it.product_name,
-              warehouseId: it.warehouse_id,
-              quantity: it.quantity,
-              unitPrice: it.unit_price,
-              costPrice: it.cost_price,
-              discountPercent: it.discount_percent,
-              discountAmount: it.discount_amount,
-              taxRate: it.tax_rate,
-              taxAmount: it.tax_amount,
-              total: it.total,
-            });
-
-            // If actual tax invoice, affect stock
-            if (it.product_id && invType !== "quotation") {
-              const movRow = sanitizeRowForTable("stock_movements", {
-                organization_id: validOrgId,
-                product_id: it.product_id,
-                warehouse_id: it.warehouse_id,
-                movement_type: "sales_issue",
-                reference_id: inv.id,
-                reference_number: inv.invoice_number,
-                date: inv.date,
-                quantity: -Math.abs(it.quantity),
-                unit_cost: it.cost_price,
-                total_cost: -Math.abs(it.cost_price * it.quantity),
-                balance_quantity: 0,
-                notes: `[PARTNER:customer:${validCustId || ""}:${customerName || ""}] صرف مبيعات فاتورة ${inv.invoice_number}`,
-              });
-              const { error: smErr } = await supabaseAdmin.from("stock_movements").insert([movRow]);
-              if (smErr) console.error("Error inserting sales stock movement:", smErr);
-
-              // Decrement Product Warehouse Stock
-              const { data: currentStockRow } = await supabaseAdmin
-                .from("product_warehouse_stock")
-                .select("quantity")
-                .eq("product_id", it.product_id)
-                .eq("warehouse_id", it.warehouse_id)
-                .maybeSingle();
-
-              const newQty = Math.max(0, (Number(currentStockRow?.quantity) || 0) - it.quantity);
-              await supabaseAdmin
-                .from("product_warehouse_stock")
-                .upsert([{
-                  product_id: it.product_id,
-                  warehouse_id: it.warehouse_id,
-                  quantity: newQty,
-                }], { onConflict: "product_id,warehouse_id" });
-            }
-          }
-        }
-
-        // Atomically update customer balance in PostgreSQL (only for non-quotations; apply delta on edit)
-        if (invType !== "quotation" && validCustId) {
-          const prevWasPosting = Boolean(existingSalesRow && existingInvType !== "quotation");
-          const prevDue =
-            prevWasPosting && (existingSalesRow.status === "unpaid" || existingSalesRow.status === "partially_paid")
-              ? Number(existingSalesRow.due_amount) || 0
-              : 0;
-          const nextDue =
-            status === "unpaid" || status === "partially_paid"
-              ? Number(dueAmount) || Number(grandTotal) || 0
-              : 0;
-
-          if (prevWasPosting && existingSalesRow.customer_id && existingSalesRow.customer_id !== validCustId && prevDue > 0) {
-            const { data: prevCust } = await supabaseAdmin
-              .from("customers")
-              .select("current_balance")
-              .eq("id", existingSalesRow.customer_id)
-              .maybeSingle();
-            if (prevCust) {
-              await supabaseAdmin
-                .from("customers")
-                .update({ current_balance: Math.max(0, (Number(prevCust.current_balance) || 0) - prevDue) })
-                .eq("id", existingSalesRow.customer_id);
-            }
-          }
-
-          const delta = prevWasPosting && existingSalesRow.customer_id === validCustId ? nextDue - prevDue : nextDue;
-          if (delta !== 0) {
-            const { data: currentCust } = await supabaseAdmin
-              .from("customers")
-              .select("current_balance")
-              .eq("id", validCustId)
-              .single();
-
-            if (currentCust) {
-              await supabaseAdmin
-                .from("customers")
-                .update({
-                  current_balance: Math.max(0, (Number(currentCust.current_balance) || 0) + delta),
-                })
-                .eq("id", validCustId);
-            }
-          }
-        }
-
-        // Auto-post live journal entry to General Ledger & Trial Balance (non-quotations)
-        if (invType !== "quotation" && inv?.id) {
-          await autoPostDocumentJournal("sales_invoice", inv, mappedItems, validOrgId || DEFAULT_ORG_ID, validBranchId || DEFAULT_BRANCH_ID);
-        }
-
-        const mappedInvoice = mapSalesInvoice(inv, mappedItems);
-        return noCacheResponse({ success: true, data: mappedInvoice });
-      }
-
-      case "delete_sales_invoice": {
-        const rawId = extractEntityId(payload);
-        const validId = cleanUUID(rawId, rawId || null);
-        if (!validId) return noCacheResponse({ success: false, message: "Valid sales invoice ID is required" }, 400);
-
-        // Check whether record being deleted is a quotation (non-posting)
-        const { data: delInvRow } = await supabaseAdmin
-          .from("sales_invoices")
-          .select("id, notes, customer_id, status, due_amount")
-          .eq("id", validId)
-          .maybeSingle();
-        const isDeletingQuotation = Boolean(delInvRow?.notes && delInvRow.notes.includes("[TYPE:quotation]"));
-
-        // 1. Restore product warehouse stock before deleting (ONLY for actual invoices, NEVER quotations)
-        const { data: oldItems } = await supabaseAdmin
-          .from("sales_invoice_items")
-          .select("product_id, warehouse_id, quantity")
-          .eq("sales_invoice_id", validId);
-
-        if (!isDeletingQuotation && oldItems && oldItems.length > 0) {
-          for (const it of oldItems) {
-            if (it.product_id && it.warehouse_id) {
-              const { data: currStock } = await supabaseAdmin
-                .from("product_warehouse_stock")
-                .select("quantity")
-                .eq("product_id", it.product_id)
-                .eq("warehouse_id", it.warehouse_id)
-                .maybeSingle();
-
-              const restoredQty = (Number(currStock?.quantity) || 0) + Number(it.quantity);
-              await supabaseAdmin
-                .from("product_warehouse_stock")
-                .upsert([{
-                  product_id: it.product_id,
-                  warehouse_id: it.warehouse_id,
-                  quantity: restoredQty,
-                }], { onConflict: "product_id,warehouse_id" });
-            }
-          }
-        }
-
-        if (!isDeletingQuotation && delInvRow?.customer_id && Number(delInvRow.due_amount) > 0) {
-          const { data: currCust } = await supabaseAdmin
-            .from("customers")
-            .select("current_balance")
-            .eq("id", delInvRow.customer_id)
-            .maybeSingle();
-          if (currCust) {
-            await supabaseAdmin
-              .from("customers")
-              .update({
-                current_balance: Math.max(0, (Number(currCust.current_balance) || 0) - Number(delInvRow.due_amount)),
-              })
-              .eq("id", delInvRow.customer_id);
-          }
-        }
-
-        await supabaseAdmin.from("sales_invoice_items").delete().eq("sales_invoice_id", validId);
-        await supabaseAdmin.from("stock_movements").delete().eq("reference_id", validId);
-        
-        // Clean up journal lines & entries
-        const { data: oldJEs } = await supabaseAdmin.from("journal_entries").select("id").eq("reference_id", validId);
-        if (oldJEs && oldJEs.length > 0) {
-          const jeIds = oldJEs.map((j: any) => j.id);
-          await supabaseAdmin.from("journal_lines").delete().in("journal_entry_id", jeIds);
-          await supabaseAdmin.from("journal_entries").delete().in("id", jeIds);
-        }
-
-        const { error: delErr } = await supabaseAdmin.from("sales_invoices").delete().eq("id", validId);
-        if (delErr) throw delErr;
-
-        return noCacheResponse({ success: true, id: validId });
-      }
-
-      // ==========================================
-      // SALES RETURNS (CREATE, DELETE)
-      // ==========================================
-      case "create_sales_return": {
-        const {
-          id, organizationId, branchId, returnNumber, originalInvoiceId, originalInvoiceNumber,
-          date, customerId, customerName, warehouseId, items, subtotal, taxTotal, grandTotal,
-          refundMethod, treasuryAccountId, status, notes, createdBy
-        } = payload;
-
-        const validId = cleanUUID(id, null);
-        const validOrgId = cleanUUID(organizationId, DEFAULT_ORG_ID);
-        const validBranchId = cleanUUID(branchId, DEFAULT_BRANCH_ID);
-        const validWhId = cleanUUID(warehouseId, DEFAULT_WAREHOUSE_ID);
-        const validCustId = cleanUUID(customerId, DEFAULT_POS_CUSTOMER_ID);
-        const numGrandTotal = Number(grandTotal) || 0;
-
-        const insertRow: any = {
-          organization_id: validOrgId,
-          branch_id: validBranchId,
-          return_number: returnNumber || ("SRET-" + Date.now().toString().slice(-6)),
-          original_invoice_id: cleanUUID(originalInvoiceId, null),
-          original_invoice_number: originalInvoiceNumber || null,
-          date: date || new Date().toISOString().split("T")[0],
-          customer_id: validCustId,
-          customer_name: customerName || "عميل",
-          warehouse_id: validWhId,
-          subtotal: Number(subtotal) || 0,
-          tax_total: Number(taxTotal) || 0,
-          grand_total: numGrandTotal,
-          refund_method: refundMethod || "customer_balance",
-          treasury_account_id: cleanUUID(treasuryAccountId, null),
-          status: status || "completed",
-          notes: notes || null,
-          created_by: createdBy || null,
-        };
-        if (validId) insertRow.id = validId;
-
-        let sret: any = null;
-        try {
-          const { data: retData, error: retErr } = await supabaseAdmin
-            .from("sales_returns")
-            .insert([insertRow])
-            .select()
-            .single();
-          if (!retErr && retData) {
-            sret = retData;
-          }
-        } catch (e) {
-          console.warn("sales_returns insert skipped:", e);
-        }
-
-        if (!sret) {
-          sret = {
-            id: validId || generateId(),
-            ...insertRow,
-            created_at: new Date().toISOString(),
-          };
-        }
-
-        const mappedItems: any[] = [];
-        if (items && items.length > 0 && sret?.id) {
-          const itemRows = items.map((it: any) => {
-            const rawRate = it.taxRate !== undefined ? it.taxRate : it.tax_rate;
-            const parsedRate = (rawRate !== undefined && rawRate !== null && !isNaN(Number(rawRate))) ? Number(rawRate) : 14;
-            const parsedTaxAmt = Number(it.taxAmount) || 0;
-            return {
-              id: cleanUUID(it.id, generateId()),
-              sales_return_id: sret.id,
-              product_id: cleanUUID(it.productId, null),
-              product_name: it.productName || "صنف",
-              warehouse_id: cleanUUID(it.warehouseId, validWhId),
-              quantity: Number(it.quantity) || 1,
-              unit_price: Number(it.unitPrice) || 0,
-              cost_price: Number(it.costPrice) || 0,
-              tax_rate: parsedTaxAmt === 0 ? 0 : parsedRate,
-              tax_amount: parsedTaxAmt,
-              total: Number(it.total) || 0,
-            };
-          });
-
-          try {
-            await supabaseAdmin.from("sales_return_items").insert(itemRows);
-          } catch (e) {
-            console.warn("sales_return_items insert skipped:", e);
-          }
-
-          for (const it of itemRows) {
-            mappedItems.push({
-              id: it.id,
-              productId: it.product_id,
-              productName: it.product_name,
-              warehouseId: it.warehouse_id,
-              quantity: it.quantity,
-              unitPrice: it.unit_price,
-              costPrice: it.cost_price,
-              taxRate: it.tax_rate,
-              taxAmount: it.tax_amount,
-              total: it.total,
-            });
-
-            if (it.product_id) {
-              // 1. Stock Movement (Return)
-              const movRow = sanitizeRowForTable("stock_movements", {
-                organization_id: validOrgId,
-                product_id: it.product_id,
-                warehouse_id: it.warehouse_id,
-                movement_type: "sales_return",
-                reference_id: sret.id,
-                reference_number: sret.return_number,
-                date: sret.date,
-                quantity: Math.abs(it.quantity),
-                unit_cost: it.cost_price || it.unit_price,
-                total_cost: Math.abs((it.cost_price || it.unit_price) * it.quantity),
-                balance_quantity: 0,
-                notes: `[PARTNER:customer:${validCustId || ""}:${customerName || ""}] مرتجع مبيعات إشعار دائن ${sret.return_number}`,
-              });
-              const { error: smErr } = await supabaseAdmin.from("stock_movements").insert([movRow]);
-              if (smErr) console.error("Error inserting sales return stock movement:", smErr);
-
-              // 2. Increment Stock
-              const { data: currentStockRow } = await supabaseAdmin
-                .from("product_warehouse_stock")
-                .select("quantity")
-                .eq("product_id", it.product_id)
-                .eq("warehouse_id", it.warehouse_id)
-                .maybeSingle();
-
-              const newStock = (Number(currentStockRow?.quantity) || 0) + it.quantity;
-              await supabaseAdmin
-                .from("product_warehouse_stock")
-                .upsert([{
-                  product_id: it.product_id,
-                  warehouse_id: it.warehouse_id,
-                  quantity: newStock,
-                }], { onConflict: "product_id,warehouse_id" });
-            }
-          }
-        }
-
-        // Adjust Customer Balance or Treasury
-        if (validCustId && (refundMethod === "customer_balance" || !refundMethod)) {
-          const { data: c } = await supabaseAdmin.from("customers").select("current_balance").eq("id", validCustId).single();
-          if (c) {
-            await supabaseAdmin.from("customers").update({
-              current_balance: Math.max(0, (Number(c.current_balance) || 0) - numGrandTotal)
-            }).eq("id", validCustId);
-          }
-        } else if (refundMethod === "treasury" && treasuryAccountId) {
-          const validTreasury = cleanUUID(treasuryAccountId, DEFAULT_TREASURY_ID);
-          const { data: t } = await supabaseAdmin.from("treasury_accounts").select("balance").eq("id", validTreasury).single();
-          if (t) {
-            await supabaseAdmin.from("treasury_accounts").update({
-              balance: (Number(t.balance) || 0) - numGrandTotal
-            }).eq("id", validTreasury);
-          }
-        }
-
-        // Auto-post live journal entry for sales return
-        if (sret?.id) {
-          await autoPostDocumentJournal("sales_return", sret, mappedItems, validOrgId || DEFAULT_ORG_ID, validBranchId || DEFAULT_BRANCH_ID);
-        }
-
-        return noCacheResponse({ success: true, data: mapSalesReturn(sret, mappedItems) });
-      }
-
-      case "delete_sales_return": {
-        const rawId = extractEntityId(payload);
-        const validId = cleanUUID(rawId, rawId || null);
-        if (!validId) return noCacheResponse({ success: false, message: "Valid sales return ID is required" }, 400);
-
-        try {
-          await supabaseAdmin.from("sales_return_items").delete().eq("sales_return_id", validId);
-          await supabaseAdmin.from("sales_returns").delete().eq("id", validId);
-        } catch (e) {
-          console.warn("sales_returns delete skipped:", e);
-        }
-        await supabaseAdmin.from("stock_movements").delete().eq("reference_id", validId);
-        
-        // Clean up journal lines & entries
-        const { data: oldJEs } = await supabaseAdmin.from("journal_entries").select("id").eq("reference_id", validId);
-        if (oldJEs && oldJEs.length > 0) {
-          const jeIds = oldJEs.map((j: any) => j.id);
-          await supabaseAdmin.from("journal_lines").delete().in("journal_entry_id", jeIds);
-          await supabaseAdmin.from("journal_entries").delete().in("id", jeIds);
-        }
-
-        return noCacheResponse({ success: true, id: validId });
-      }
-
-      // ==========================================
-      // PURCHASE INVOICES (CREATE, DELETE)
-      // ==========================================
-      case "create_purchase_invoice": {
-        const {
-          id, organizationId, branchId, invoiceType, invoiceNumber, supplierInvoiceRef, date,
-          dueDate, supplierId, supplierName, supplierTaxNumber, warehouseId,
-          status, items, subtotal, discountType, discountValue, discountTotal, taxTotal,
-          grandTotal, paidAmount, dueAmount, notes, createdBy
-        } = payload;
-
-        const validId = cleanUUID(id, null);
-        const validOrgId = cleanUUID(organizationId, DEFAULT_ORG_ID);
-        const validBranchId = cleanUUID(branchId, DEFAULT_BRANCH_ID);
-        const validWhId = cleanUUID(warehouseId, DEFAULT_WAREHOUSE_ID);
-        const validSuppId = cleanUUID(supplierId, null);
-
-        // Preserve existing purchase type, number, and prior supplier balance when updating
-        let existingPurchaseRow: any = null;
-        if (validId) {
-          const { data: exPRow } = await supabaseAdmin
-            .from("purchase_invoices")
-            .select("id, invoice_number, notes, supplier_id, status, due_amount, grand_total")
-            .eq("id", validId)
-            .maybeSingle();
-          existingPurchaseRow = exPRow;
-        }
-
-        const existingPTypeMatch = /\[TYPE:([^\]]+)\]/.exec(existingPurchaseRow?.notes || "");
-        const existingPType = existingPTypeMatch ? existingPTypeMatch[1] : undefined;
-        const pType = invoiceType || existingPType || "purchase_invoice";
-
-        const cleanRawPNotes = String(notes || "").replace(/\[TYPE:[^\]]*\]/g, "").replace(/\[DISC:[^\]]*\]/g, "").trim();
-        const taggedNotes = `[TYPE:${pType}][DISC:${discountType || "percentage"}:${Number(discountValue) || 0}] ${cleanRawPNotes}`.trim();
-
-        let finalInvoiceNumber = (invoiceNumber || existingPurchaseRow?.invoice_number || "").trim();
-        if (!finalInvoiceNumber || /^PINV-\d{6}$/.test(finalInvoiceNumber) || /^PO-\d{6}$/.test(finalInvoiceNumber)) {
-          const pfx = pType === "purchase_order" ? "PO" : "PINV";
-          finalInvoiceNumber = await getNextSequentialNumber(pfx, "purchase_invoices", "invoice_number", validOrgId);
-        }
-
-        const insertRow: any = {
-          organization_id: validOrgId,
-          branch_id: validBranchId,
-          invoice_number: finalInvoiceNumber,
-          supplier_invoice_ref: supplierInvoiceRef || null,
-          date: date || new Date().toISOString().split("T")[0],
-          due_date: dueDate || date || new Date().toISOString().split("T")[0],
-          supplier_id: validSuppId,
-          supplier_name: supplierName || "مورد",
-          supplier_tax_number: supplierTaxNumber || null,
-          warehouse_id: validWhId,
-          status: status || "unpaid",
-          subtotal: Number(subtotal) || 0,
-          discount_total: Number(discountTotal) || 0,
-          tax_total: Number(taxTotal) || 0,
-          grand_total: Number(grandTotal) || 0,
-          paid_amount: Number(paidAmount) || 0,
-          due_amount: Number(dueAmount) || 0,
-          notes: taggedNotes || null,
-          created_by: createdBy || null,
-        };
-
-        if (validId) insertRow.id = validId;
-
-        const { data: pinv, error: pinvErr } = await supabaseAdmin
-          .from("purchase_invoices")
-          .upsert([insertRow])
-          .select()
-          .single();
-
-        if (pinvErr) throw pinvErr;
-
-        // If updating an existing invoice, revert previously added stock & delete old stock movements and items
-        if (validId) {
-          const { data: previousItems } = await supabaseAdmin
-            .from("purchase_invoice_items")
-            .select("product_id, warehouse_id, quantity")
-            .eq("purchase_invoice_id", validId);
-
-          if (previousItems && previousItems.length > 0 && existingPType !== "purchase_order" && pType !== "purchase_order") {
-            for (const prevIt of previousItems) {
-              if (prevIt.product_id && prevIt.warehouse_id) {
-                const { data: currStock } = await supabaseAdmin
-                  .from("product_warehouse_stock")
-                  .select("quantity")
-                  .eq("product_id", prevIt.product_id)
-                  .eq("warehouse_id", prevIt.warehouse_id)
-                  .maybeSingle();
-
-                const revertedQty = Math.max(0, (Number(currStock?.quantity) || 0) - Number(prevIt.quantity));
-                await supabaseAdmin
-                  .from("product_warehouse_stock")
-                  .upsert([{
-                    product_id: prevIt.product_id,
-                    warehouse_id: prevIt.warehouse_id,
-                    quantity: revertedQty,
-                  }], { onConflict: "product_id,warehouse_id" });
-              }
-            }
-          }
-
-          await supabaseAdmin.from("purchase_invoice_items").delete().eq("purchase_invoice_id", validId);
-          await supabaseAdmin.from("stock_movements").delete().eq("reference_id", validId);
-        }
-
-        const mappedItems: any[] = [];
-
-        if (items && items.length > 0 && pinv?.id) {
-          const itemRows = items.map((it: any) => {
-            const rowId = cleanUUID(it.id, generateId());
-            return sanitizeRowForTable("purchase_invoice_items", {
-              id: rowId,
-              purchase_invoice_id: pinv.id,
-              product_id: cleanUUID(it.productId || it.product_id, null),
-              product_name: it.productName || it.product_name || "صنف",
-              warehouse_id: cleanUUID(it.warehouseId || it.warehouse_id, validWhId),
-              quantity: Number(it.quantity) || 1,
-              unit_cost: Number(it.unitCost || it.unit_cost) || 0,
-              discount_percent: Number(it.discountPercent || it.discount_percent) || 0,
-              discount_amount: Number(it.discountAmount || it.discount_amount) || 0,
-              tax_rate: (it.taxRate !== undefined && it.taxRate !== null && !isNaN(Number(it.taxRate))) ? Number(it.taxRate) : 14,
-              tax_amount: Number(it.taxAmount || it.tax_amount) || 0,
-              total: Number(it.total) || 0,
-            });
-          });
-
-          const { error: piErr } = await supabaseAdmin.from("purchase_invoice_items").insert(itemRows);
-          if (piErr) {
-            console.error("Error inserting purchase invoice items:", piErr);
-            throw new Error("Failed to insert purchase invoice items: " + piErr.message);
-          }
-
-          for (const it of items) {
-            const effectivePId = cleanUUID(it.productId || it.product_id, null);
-            const effectiveWId = cleanUUID(it.warehouseId || it.warehouse_id, validWhId);
-
-            mappedItems.push({
-              id: it.id,
-              productId: effectivePId,
-              productName: it.productName || it.product_name,
-              warehouseId: effectiveWId,
-              quantity: Number(it.quantity) || 1,
-              unitCost: Number(it.unitCost || it.unit_cost) || 0,
-              discountPercent: Number(it.discountPercent || it.discount_percent) || 0,
-              discountAmount: Number(it.discountAmount || it.discount_amount) || 0,
-              taxRate: (it.taxRate !== undefined && it.taxRate !== null && !isNaN(Number(it.taxRate))) ? Number(it.taxRate) : 14,
-              taxAmount: Number(it.taxAmount || it.tax_amount) || 0,
-              total: Number(it.total) || 0,
-            });
-
-            // If actual purchase invoice, increment stock
-            if (effectivePId && pType !== "purchase_order") {
-              const movRow = sanitizeRowForTable("stock_movements", {
-                organization_id: validOrgId,
-                product_id: effectivePId,
-                warehouse_id: effectiveWId,
-                movement_type: "purchase_receipt",
-                reference_id: pinv.id,
-                reference_number: pinv.invoice_number,
-                date: pinv.date,
-                quantity: Math.abs(Number(it.quantity) || 1),
-                unit_cost: Number(it.unitCost || it.unit_cost) || 0,
-                total_cost: Math.abs((Number(it.unitCost || it.unit_cost) || 0) * (Number(it.quantity) || 1)),
-                balance_quantity: 0,
-                notes: `[PARTNER:supplier:${validSuppId || ""}:${supplierName || ""}] توريد مشتريات فاتورة ${pinv.invoice_number}`,
-              });
-              const { error: smErr } = await supabaseAdmin.from("stock_movements").insert([movRow]);
-              if (smErr) console.error("Error inserting purchase stock movement:", smErr);
-
-              // Increment Product Warehouse Stock
-              const { data: currentStockRow } = await supabaseAdmin
-                .from("product_warehouse_stock")
-                .select("quantity")
-                .eq("product_id", effectivePId)
-                .eq("warehouse_id", effectiveWId)
-                .maybeSingle();
-
-              const newQty = (Number(currentStockRow?.quantity) || 0) + Number(it.quantity);
-              await supabaseAdmin
-                .from("product_warehouse_stock")
-                .upsert([{
-                  product_id: effectivePId,
-                  warehouse_id: effectiveWId,
-                  quantity: newQty,
-                }], { onConflict: "product_id,warehouse_id" });
-            }
-          }
-        }
-
-        // Atomically update supplier balance in PostgreSQL (only for non-purchase-orders; apply delta on edit)
-        if (pType !== "purchase_order" && validSuppId) {
-          const prevWasPosting = Boolean(existingPurchaseRow && existingPType !== "purchase_order");
-          const prevDue =
-            prevWasPosting && (existingPurchaseRow.status === "unpaid" || existingPurchaseRow.status === "partially_paid")
-              ? Number(existingPurchaseRow.due_amount) || 0
-              : 0;
-          const nextDue =
-            status === "unpaid" || status === "partially_paid"
-              ? Number(dueAmount) || Number(grandTotal) || 0
-              : 0;
-
-          if (prevWasPosting && existingPurchaseRow.supplier_id && existingPurchaseRow.supplier_id !== validSuppId && prevDue > 0) {
-            const { data: prevSupp } = await supabaseAdmin
-              .from("suppliers")
-              .select("current_balance")
-              .eq("id", existingPurchaseRow.supplier_id)
-              .maybeSingle();
-            if (prevSupp) {
-              await supabaseAdmin
-                .from("suppliers")
-                .update({ current_balance: Math.max(0, (Number(prevSupp.current_balance) || 0) - prevDue) })
-                .eq("id", existingPurchaseRow.supplier_id);
-            }
-          }
-
-          const delta = prevWasPosting && existingPurchaseRow.supplier_id === validSuppId ? nextDue - prevDue : nextDue;
-          if (delta !== 0) {
-            const { data: currentSupp } = await supabaseAdmin
-              .from("suppliers")
-              .select("current_balance")
-              .eq("id", validSuppId)
-              .single();
-
-            if (currentSupp) {
-              await supabaseAdmin
-                .from("suppliers")
-                .update({
-                  current_balance: Math.max(0, (Number(currentSupp.current_balance) || 0) + delta),
-                })
-                .eq("id", validSuppId);
-            }
-          }
-        }
-
-        // Auto-post live journal entry to General Ledger & Trial Balance (non-purchase-orders)
-        if (pType !== "purchase_order" && pinv?.id) {
-          await autoPostDocumentJournal("purchase_invoice", pinv, mappedItems, validOrgId || DEFAULT_ORG_ID, validBranchId || DEFAULT_BRANCH_ID);
-        }
-
-        const mappedPInv = mapPurchaseInvoice(pinv, mappedItems);
-        return noCacheResponse({ success: true, data: mappedPInv });
-      }
-
-      case "delete_purchase_invoice": {
-        const rawId = extractEntityId(payload);
-        const validId = cleanUUID(rawId, rawId || null);
-        if (!validId) return noCacheResponse({ success: false, message: "Valid purchase invoice ID is required" }, 400);
-
-        // Check whether record being deleted is a purchase_order (non-posting)
-        const { data: delPRow } = await supabaseAdmin
-          .from("purchase_invoices")
-          .select("id, notes, supplier_id, status, due_amount")
-          .eq("id", validId)
-          .maybeSingle();
-        const isDeletingPO = Boolean(delPRow?.notes && delPRow.notes.includes("[TYPE:purchase_order]"));
-
-        // 1. Revert product warehouse stock before deleting (ONLY for actual purchase invoices, NEVER POs)
-        const { data: oldItems } = await supabaseAdmin
-          .from("purchase_invoice_items")
-          .select("product_id, warehouse_id, quantity")
-          .eq("purchase_invoice_id", validId);
-
-        if (!isDeletingPO && oldItems && oldItems.length > 0) {
-          for (const it of oldItems) {
-            if (it.product_id && it.warehouse_id) {
-              const { data: currStock } = await supabaseAdmin
-                .from("product_warehouse_stock")
-                .select("quantity")
-                .eq("product_id", it.product_id)
-                .eq("warehouse_id", it.warehouse_id)
-                .maybeSingle();
-
-              const revertedQty = Math.max(0, (Number(currStock?.quantity) || 0) - Number(it.quantity));
-              await supabaseAdmin
-                .from("product_warehouse_stock")
-                .upsert([{
-                  product_id: it.product_id,
-                  warehouse_id: it.warehouse_id,
-                  quantity: revertedQty,
-                }], { onConflict: "product_id,warehouse_id" });
-            }
-          }
-        }
-
-        if (!isDeletingPO && delPRow?.supplier_id && Number(delPRow.due_amount) > 0) {
-          const { data: currSupp } = await supabaseAdmin
-            .from("suppliers")
-            .select("current_balance")
-            .eq("id", delPRow.supplier_id)
-            .maybeSingle();
-          if (currSupp) {
-            await supabaseAdmin
-              .from("suppliers")
-              .update({
-                current_balance: Math.max(0, (Number(currSupp.current_balance) || 0) - Number(delPRow.due_amount)),
-              })
-              .eq("id", delPRow.supplier_id);
-          }
-        }
-
-        await supabaseAdmin.from("purchase_invoice_items").delete().eq("purchase_invoice_id", validId);
-        await supabaseAdmin.from("stock_movements").delete().eq("reference_id", validId);
-        
-        // Clean up journal lines & entries
-        const { data: oldJEs } = await supabaseAdmin.from("journal_entries").select("id").eq("reference_id", validId);
-        if (oldJEs && oldJEs.length > 0) {
-          const jeIds = oldJEs.map((j: any) => j.id);
-          await supabaseAdmin.from("journal_lines").delete().in("journal_entry_id", jeIds);
-          await supabaseAdmin.from("journal_entries").delete().in("id", jeIds);
-        }
-
-        const { error: delErr } = await supabaseAdmin.from("purchase_invoices").delete().eq("id", validId);
-        if (delErr) throw delErr;
-
-        return noCacheResponse({ success: true, id: validId });
-      }
-
-      // ==========================================
-      // PURCHASE RETURNS (CREATE, DELETE)
-      // ==========================================
-      case "create_purchase_return": {
-        const {
-          id, organizationId, branchId, returnNumber, originalInvoiceId, originalInvoiceNumber,
-          date, supplierId, supplierName, warehouseId, items, subtotal, taxTotal, grandTotal,
-          refundMethod, treasuryAccountId, status, notes, createdBy
-        } = payload;
-
-        const validId = cleanUUID(id, null);
-        const validOrgId = cleanUUID(organizationId, DEFAULT_ORG_ID);
-        const validBranchId = cleanUUID(branchId, DEFAULT_BRANCH_ID);
-        const validWhId = cleanUUID(warehouseId, DEFAULT_WAREHOUSE_ID);
-        const validSuppId = cleanUUID(supplierId, null);
-        const numGrandTotal = Number(grandTotal) || 0;
-
-        const insertRow: any = {
-          organization_id: validOrgId,
-          branch_id: validBranchId,
-          return_number: returnNumber || ("PRET-" + Date.now().toString().slice(-6)),
-          original_invoice_id: cleanUUID(originalInvoiceId, null),
-          original_invoice_number: originalInvoiceNumber || null,
-          date: date || new Date().toISOString().split("T")[0],
-          supplier_id: validSuppId,
-          supplier_name: supplierName || "مورد",
-          warehouse_id: validWhId,
-          subtotal: Number(subtotal) || 0,
-          tax_total: Number(taxTotal) || 0,
-          grand_total: numGrandTotal,
-          refund_method: refundMethod || "supplier_balance",
-          treasury_account_id: cleanUUID(treasuryAccountId, null),
-          status: status || "completed",
-          notes: notes || null,
-          created_by: createdBy || null,
-        };
-        if (validId) insertRow.id = validId;
-
-        let pret: any = null;
-        try {
-          const { data: retData, error: retErr } = await supabaseAdmin
-            .from("purchase_returns")
-            .insert([insertRow])
-            .select()
-            .single();
-          if (!retErr && retData) {
-            pret = retData;
-          }
-        } catch (e) {
-          console.warn("purchase_returns insert skipped:", e);
-        }
-
-        if (!pret) {
-          pret = {
-            id: validId || generateId(),
-            ...insertRow,
-            created_at: new Date().toISOString(),
-          };
-        }
-
-        const mappedItems: any[] = [];
-        if (items && items.length > 0 && pret?.id) {
-          const itemRows = items.map((it: any) => {
-            const rawRate = it.taxRate !== undefined ? it.taxRate : it.tax_rate;
-            const parsedRate = (rawRate !== undefined && rawRate !== null && !isNaN(Number(rawRate))) ? Number(rawRate) : 14;
-            const parsedTaxAmt = Number(it.taxAmount) || 0;
-            return {
-              id: cleanUUID(it.id, generateId()),
-              purchase_return_id: pret.id,
-              product_id: cleanUUID(it.productId, null),
-              product_name: it.productName || "صنف",
-              warehouse_id: cleanUUID(it.warehouseId, validWhId),
-              quantity: Number(it.quantity) || 1,
-              unit_cost: Number(it.unitCost) || 0,
-              tax_rate: parsedTaxAmt === 0 ? 0 : parsedRate,
-              tax_amount: parsedTaxAmt,
-              total: Number(it.total) || 0,
-            };
-          });
-
-          try {
-            await supabaseAdmin.from("purchase_return_items").insert(itemRows);
-          } catch (e) {
-            console.warn("purchase_return_items insert skipped:", e);
-          }
-
-          for (const it of itemRows) {
-            mappedItems.push({
-              id: it.id,
-              productId: it.product_id,
-              productName: it.product_name,
-              warehouseId: it.warehouse_id,
-              quantity: it.quantity,
-              unitCost: it.unit_cost,
-              taxRate: it.tax_rate,
-              taxAmount: it.tax_amount,
-              total: it.total,
-            });
-
-            if (it.product_id) {
-              // 1. Stock Movement (Return)
-              const movRow = sanitizeRowForTable("stock_movements", {
-                organization_id: validOrgId,
-                product_id: it.product_id,
-                warehouse_id: it.warehouse_id,
-                movement_type: "purchase_return",
-                reference_id: pret.id,
-                reference_number: pret.return_number,
-                date: pret.date,
-                quantity: -Math.abs(it.quantity),
-                unit_cost: it.unit_cost,
-                total_cost: -Math.abs(it.unit_cost * it.quantity),
-                balance_quantity: 0,
-                notes: `[PARTNER:supplier:${validSuppId || ""}:${supplierName || ""}] مرتجع مشتريات إشعار مدين ${pret.return_number}`,
-              });
-              const { error: smErr } = await supabaseAdmin.from("stock_movements").insert([movRow]);
-              if (smErr) console.error("Error inserting purchase return stock movement:", smErr);
-
-              // 2. Decrement Stock
-              const { data: currentStockRow } = await supabaseAdmin
-                .from("product_warehouse_stock")
-                .select("quantity")
-                .eq("product_id", it.product_id)
-                .eq("warehouse_id", it.warehouse_id)
-                .maybeSingle();
-
-              const newStock = Math.max(0, (Number(currentStockRow?.quantity) || 0) - it.quantity);
-              await supabaseAdmin
-                .from("product_warehouse_stock")
-                .upsert([{
-                  product_id: it.product_id,
-                  warehouse_id: it.warehouse_id,
-                  quantity: newStock,
-                }], { onConflict: "product_id,warehouse_id" });
-            }
-          }
-        }
-
-        // Adjust Supplier Balance or Treasury
-        if (validSuppId && (refundMethod === "supplier_balance" || !refundMethod)) {
-          const { data: s } = await supabaseAdmin.from("suppliers").select("current_balance").eq("id", validSuppId).single();
-          if (s) {
-            await supabaseAdmin.from("suppliers").update({
-              current_balance: Math.max(0, (Number(s.current_balance) || 0) - numGrandTotal)
-            }).eq("id", validSuppId);
-          }
-        } else if (refundMethod === "treasury" && treasuryAccountId) {
-          const validTreasury = cleanUUID(treasuryAccountId, DEFAULT_TREASURY_ID);
-          const { data: t } = await supabaseAdmin.from("treasury_accounts").select("balance").eq("id", validTreasury).single();
-          if (t) {
-            await supabaseAdmin.from("treasury_accounts").update({
-              balance: (Number(t.balance) || 0) + numGrandTotal
-            }).eq("id", validTreasury);
-          }
-        }
-
-        // Auto-post live journal entry for purchase return
-        if (pret?.id) {
-          await autoPostDocumentJournal("purchase_return", pret, mappedItems, validOrgId || DEFAULT_ORG_ID, validBranchId || DEFAULT_BRANCH_ID);
-        }
-
-        return noCacheResponse({ success: true, data: mapPurchaseReturn(pret, mappedItems) });
-      }
-
-      case "delete_purchase_return": {
-        const rawId = extractEntityId(payload);
-        const validId = cleanUUID(rawId, rawId || null);
-        if (!validId) return noCacheResponse({ success: false, message: "Valid purchase return ID is required" }, 400);
-
-        try {
-          await supabaseAdmin.from("purchase_return_items").delete().eq("purchase_return_id", validId);
-          await supabaseAdmin.from("purchase_returns").delete().eq("id", validId);
-        } catch (e) {
-          console.warn("purchase_returns delete skipped:", e);
-        }
-        await supabaseAdmin.from("stock_movements").delete().eq("reference_id", validId);
-        
-        // Clean up journal lines & entries
-        const { data: oldJEs } = await supabaseAdmin.from("journal_entries").select("id").eq("reference_id", validId);
-        if (oldJEs && oldJEs.length > 0) {
-          const jeIds = oldJEs.map((j: any) => j.id);
-          await supabaseAdmin.from("journal_lines").delete().in("journal_entry_id", jeIds);
-          await supabaseAdmin.from("journal_entries").delete().in("id", jeIds);
-        }
-
-        return noCacheResponse({ success: true, id: validId });
-      }
-
-      // ==========================================
-      // TREASURY ACCOUNTS (CREATE, UPDATE, DELETE)
-      // ==========================================
-      case "create_treasury_account": {
-        const { id, organizationId, branchId, glAccountId, code, nameAr, nameEn, type, currency, balance, bankName, accountNumber, isDefault } = payload;
-        const validId = cleanUUID(id, null);
-        const validOrgId = cleanUUID(organizationId, DEFAULT_ORG_ID);
-        const validBranchId = cleanUUID(branchId, DEFAULT_BRANCH_ID);
-
-        let finalCode = (code || "").trim();
-        if (!finalCode) finalCode = "TRS-" + Date.now().toString().slice(-4);
-
-        const insertRow: any = {
-          organization_id: validOrgId,
-          branch_id: validBranchId,
-          gl_account_id: cleanUUID(glAccountId, "00000000-0000-0000-0000-000000000101"),
-          code: finalCode,
-          name_ar: nameAr || "خزينة / حساب بنكي",
-          name_en: nameEn || nameAr || "Treasury Account",
-          type: type || "cash",
-          currency: currency || "EGP",
-          balance: Number(balance) || 0,
-          bank_name: bankName || null,
-          account_number: accountNumber || null,
-          is_default: Boolean(isDefault),
-        };
-        if (validId) insertRow.id = validId;
-
-        const { data: t, error: tErr } = await supabaseAdmin
-          .from("treasury_accounts")
-          .insert([insertRow])
-          .select()
-          .single();
-
-        if (tErr) throw tErr;
-        return noCacheResponse({ success: true, data: mapTreasuryAccount(t) });
-      }
-
-      case "update_treasury_account": {
-        const { id, code, nameAr, nameEn, type, currency, balance, bankName, accountNumber, isDefault } = payload;
-        const validId = cleanUUID(id, null);
-        if (!validId) return noCacheResponse({ success: false, message: "Valid treasury account ID is required" }, 400);
-
-        const updateRow: any = {};
-        if (code !== undefined) updateRow.code = code;
-        if (nameAr !== undefined) updateRow.name_ar = nameAr;
-        if (nameEn !== undefined) updateRow.name_en = nameEn;
-        if (type !== undefined) updateRow.type = type;
-        if (currency !== undefined) updateRow.currency = currency;
-        if (balance !== undefined) updateRow.balance = Number(balance);
-        if (bankName !== undefined) updateRow.bank_name = bankName;
-        if (accountNumber !== undefined) updateRow.account_number = accountNumber;
-        if (isDefault !== undefined) updateRow.is_default = Boolean(isDefault);
-
-        const { data: t, error: tErr } = await supabaseAdmin
-          .from("treasury_accounts")
-          .update(updateRow)
-          .eq("id", validId)
-          .select()
-          .single();
-
-        if (tErr) throw tErr;
-        return noCacheResponse({ success: true, data: mapTreasuryAccount(t) });
-      }
-
-      case "delete_treasury_account": {
-        const rawId = extractEntityId(payload);
-        const validId = cleanUUID(rawId, rawId || null);
-        if (!validId) return noCacheResponse({ success: false, message: "Valid treasury account ID is required" }, 400);
-
-        try {
-          const { error: delErr } = await supabaseAdmin.from("treasury_accounts").delete().eq("id", validId);
-          if (delErr && delErr.code === "23503") {
-            await supabaseAdmin.from("treasury_accounts").update({ is_default: false }).eq("id", validId);
-            return noCacheResponse({ success: true, id: validId });
-          }
-          if (delErr) throw delErr;
-        } catch (err: any) {
-          if (err?.code === "23503") {
-            return noCacheResponse({ success: true, id: validId });
-          }
-          throw err;
-        }
-
-        return noCacheResponse({ success: true, id: validId });
-      }
-
-      // ==========================================
-      // CASH RECEIPTS (CREATE, DELETE)
-      // ==========================================
-      case "create_cash_receipt": {
-        const { id, organizationId, branchId, receiptNumber, date, treasuryAccountId, amount, currency, receivedFrom, customerId, creditAccountId, costCenterId, notes, createdBy } = payload;
-        const validId = cleanUUID(id, null);
-        const validOrgId = cleanUUID(organizationId, DEFAULT_ORG_ID);
-        const validBranchId = cleanUUID(branchId, DEFAULT_BRANCH_ID);
-        const validTreasuryId = cleanUUID(treasuryAccountId, DEFAULT_TREASURY_ID);
-        const validCustId = cleanUUID(customerId, null);
-        const validCreditAccId = cleanUUID(creditAccountId, "00000000-0000-0000-0000-000000000111");
-        const numAmount = Number(amount) || 0;
-
-        const insertRow: any = {
-          organization_id: validOrgId,
-          branch_id: validBranchId,
-          receipt_number: receiptNumber || ("RCP-" + Date.now().toString().slice(-6)),
-          date: date || new Date().toISOString().split("T")[0],
-          treasury_account_id: validTreasuryId,
-          amount: numAmount,
-          currency: currency || "EGP",
-          received_from: receivedFrom || "عميل / جهة توريد",
-          customer_id: validCustId,
-          credit_account_id: validCreditAccId,
-          cost_center_id: cleanUUID(costCenterId, null),
-          notes: notes || null,
-          created_by: createdBy || null,
-        };
-        if (validId) insertRow.id = validId;
-
-        const { data: rcp, error: rcpErr } = await supabaseAdmin
-          .from("cash_receipts")
-          .insert([insertRow])
-          .select()
-          .single();
-
-        if (rcpErr) throw rcpErr;
-
-        // Atomically update Treasury Balance
-        if (validTreasuryId && numAmount > 0) {
-          const { data: t } = await supabaseAdmin.from("treasury_accounts").select("balance").eq("id", validTreasuryId).single();
-          if (t) {
-            await supabaseAdmin.from("treasury_accounts").update({
-              balance: (Number(t.balance) || 0) + numAmount
-            }).eq("id", validTreasuryId);
-          }
-        }
-
-        // Atomically update Customer Balance
-        if (validCustId && numAmount > 0) {
-          const { data: c } = await supabaseAdmin.from("customers").select("current_balance").eq("id", validCustId).single();
-          if (c) {
-            await supabaseAdmin.from("customers").update({
-              current_balance: Math.max(0, (Number(c.current_balance) || 0) - numAmount)
-            }).eq("id", validCustId);
-          }
-        }
-
-        return noCacheResponse({ success: true, data: mapCashReceipt(rcp) });
-      }
-
-      case "update_cash_receipt": {
-        const { id, receiptNumber, date, treasuryAccountId, amount, currency, receivedFrom, customerId, creditAccountId, costCenterId, notes } = payload;
-        const validId = cleanUUID(id, null);
-        if (!validId) return noCacheResponse({ success: false, message: "Valid cash receipt ID is required" }, 400);
-
-        const updateRow: any = {};
-        if (receiptNumber !== undefined) updateRow.receipt_number = receiptNumber;
-        if (date !== undefined) updateRow.date = date;
-        if (treasuryAccountId !== undefined) updateRow.treasury_account_id = cleanUUID(treasuryAccountId, DEFAULT_TREASURY_ID);
-        if (amount !== undefined) updateRow.amount = Number(amount);
-        if (currency !== undefined) updateRow.currency = currency;
-        if (receivedFrom !== undefined) updateRow.received_from = receivedFrom;
-        if (customerId !== undefined) updateRow.customer_id = cleanUUID(customerId, null);
-        if (creditAccountId !== undefined) updateRow.credit_account_id = cleanUUID(creditAccountId, "00000000-0000-0000-0000-000000000111");
-        if (costCenterId !== undefined) updateRow.cost_center_id = cleanUUID(costCenterId, null);
-        if (notes !== undefined) updateRow.notes = notes;
-
-        const { data: rcp, error: rcpErr } = await supabaseAdmin
-          .from("cash_receipts")
-          .update(updateRow)
-          .eq("id", validId)
-          .select()
-          .single();
-
-        if (rcpErr) throw rcpErr;
-        return noCacheResponse({ success: true, data: mapCashReceipt(rcp) });
-      }
-
-      case "delete_cash_receipt": {
-        const rawId = extractEntityId(payload);
-        const validId = cleanUUID(rawId, rawId || null);
-        if (!validId) return noCacheResponse({ success: false, message: "Valid cash receipt ID is required" }, 400);
-
-        const { error: delErr } = await supabaseAdmin.from("cash_receipts").delete().eq("id", validId);
-        if (delErr) throw delErr;
-
-        return noCacheResponse({ success: true, id: validId });
-      }
-
-      // ==========================================
-      // CASH PAYMENTS (CREATE, UPDATE, DELETE)
-      // ==========================================
-      case "create_cash_payment": {
-        const { id, organizationId, branchId, paymentNumber, date, treasuryAccountId, amount, currency, paidTo, supplierId, debitAccountId, costCenterId, notes, createdBy } = payload;
-        const validId = cleanUUID(id, null);
-        const validOrgId = cleanUUID(organizationId, DEFAULT_ORG_ID);
-        const validBranchId = cleanUUID(branchId, DEFAULT_BRANCH_ID);
-        const validTreasuryId = cleanUUID(treasuryAccountId, DEFAULT_TREASURY_ID);
-        const validSuppId = cleanUUID(supplierId, null);
-        const validDebitAccId = cleanUUID(debitAccountId, "00000000-0000-0000-0000-000000000211");
-        const numAmount = Number(amount) || 0;
-
-        const insertRow: any = {
-          organization_id: validOrgId,
-          branch_id: validBranchId,
-          payment_number: paymentNumber || ("PAY-" + Date.now().toString().slice(-6)),
-          date: date || new Date().toISOString().split("T")[0],
-          treasury_account_id: validTreasuryId,
-          amount: numAmount,
-          currency: currency || "EGP",
-          paid_to: paidTo || "مورد / جهة صرف",
-          supplier_id: validSuppId,
-          debit_account_id: validDebitAccId,
-          cost_center_id: cleanUUID(costCenterId, null),
-          notes: notes || null,
-          created_by: createdBy || null,
-        };
-        if (validId) insertRow.id = validId;
-
-        const { data: pay, error: payErr } = await supabaseAdmin
-          .from("cash_payments")
-          .insert([insertRow])
-          .select()
-          .single();
-
-        if (payErr) throw payErr;
-
-        // Atomically update Treasury Balance
-        if (validTreasuryId && numAmount > 0) {
-          const { data: t } = await supabaseAdmin.from("treasury_accounts").select("balance").eq("id", validTreasuryId).single();
-          if (t) {
-            await supabaseAdmin.from("treasury_accounts").update({
-              balance: (Number(t.balance) || 0) - numAmount
-            }).eq("id", validTreasuryId);
-          }
-        }
-
-        // Atomically update Supplier Balance
-        if (validSuppId && numAmount > 0) {
-          const { data: s } = await supabaseAdmin.from("suppliers").select("current_balance").eq("id", validSuppId).single();
-          if (s) {
-            await supabaseAdmin.from("suppliers").update({
-              current_balance: Math.max(0, (Number(s.current_balance) || 0) - numAmount)
-            }).eq("id", validSuppId);
-          }
-        }
-
-        return noCacheResponse({ success: true, data: mapCashPayment(pay) });
-      }
-
-      case "update_cash_payment": {
-        const { id, paymentNumber, date, treasuryAccountId, amount, currency, paidTo, supplierId, debitAccountId, costCenterId, notes } = payload;
-        const validId = cleanUUID(id, null);
-        if (!validId) return noCacheResponse({ success: false, message: "Valid cash payment ID is required" }, 400);
-
-        const updateRow: any = {};
-        if (paymentNumber !== undefined) updateRow.payment_number = paymentNumber;
-        if (date !== undefined) updateRow.date = date;
-        if (treasuryAccountId !== undefined) updateRow.treasury_account_id = cleanUUID(treasuryAccountId, DEFAULT_TREASURY_ID);
-        if (amount !== undefined) updateRow.amount = Number(amount);
-        if (currency !== undefined) updateRow.currency = currency;
-        if (paidTo !== undefined) updateRow.paid_to = paidTo;
-        if (supplierId !== undefined) updateRow.supplier_id = cleanUUID(supplierId, null);
-        if (debitAccountId !== undefined) updateRow.debit_account_id = cleanUUID(debitAccountId, "00000000-0000-0000-0000-000000000211");
-        if (costCenterId !== undefined) updateRow.cost_center_id = cleanUUID(costCenterId, null);
-        if (notes !== undefined) updateRow.notes = notes;
-
-        const { data: pay, error: payErr } = await supabaseAdmin
-          .from("cash_payments")
-          .update(updateRow)
-          .eq("id", validId)
-          .select()
-          .single();
-
-        if (payErr) throw payErr;
-        return noCacheResponse({ success: true, data: mapCashPayment(pay) });
-      }
-
-      case "delete_cash_payment": {
-        const rawId = extractEntityId(payload);
-        const validId = cleanUUID(rawId, rawId || null);
-        if (!validId) return noCacheResponse({ success: false, message: "Valid cash payment ID is required" }, 400);
-
-        const { error: delErr } = await supabaseAdmin.from("cash_payments").delete().eq("id", validId);
-        if (delErr) throw delErr;
-
-        return noCacheResponse({ success: true, id: validId });
-      }
-
-      // ==========================================
-      // CHECK RECORDS (CREATE, UPDATE, STATUS, DELETE)
-      // ==========================================
-      case "create_check": {
-        const {
-          id, organizationId, branchId, checkNumber, bankName, type, partyName,
-          customerId, supplierId, accountId, costCenterId, amount, issueDate, dueDate,
-          status, targetTreasuryId, draweeBank, collectionBank, voucherNumber, notes, createdBy
-        } = payload;
-        const validId = cleanUUID(id, null);
-        const validOrgId = cleanUUID(organizationId, DEFAULT_ORG_ID);
-        const validBranchId = cleanUUID(branchId, DEFAULT_BRANCH_ID);
-
-        const metaNotes = [
-          notes || "",
-          voucherNumber ? `[VOUCHER:${voucherNumber}]` : "",
-          accountId ? `[ACC:${accountId}]` : "",
-          costCenterId ? `[CC:${costCenterId}]` : "",
-          draweeBank ? `[DRAWEE:${draweeBank}]` : "",
-          collectionBank ? `[COLL_BANK:${collectionBank}]` : "",
-        ].filter(Boolean).join(" ");
-
-        const rawRow: any = {
-          organization_id: validOrgId,
-          branch_id: validBranchId,
-          check_number: checkNumber || ("CHK-" + Date.now().toString().slice(-6)),
-          bank_name: bankName || draweeBank || "",
-          type: type || "incoming",
-          party_name: partyName || (type === "incoming" ? "عميل" : "مورد"),
-          customer_id: cleanUUID(customerId, null),
-          supplier_id: cleanUUID(supplierId, null),
-          amount: Number(amount) || 0,
-          issue_date: issueDate || new Date().toISOString().split("T")[0],
-          due_date: dueDate || issueDate || new Date().toISOString().split("T")[0],
-          status: status || (type === "outgoing" ? "pending" : "in_treasury"),
-          target_treasury_id: cleanUUID(targetTreasuryId, null),
-          notes: metaNotes || null,
-        };
-        if (validId) rawRow.id = validId;
-
-        const insertRow = sanitizeRowForTable("check_records", rawRow);
-
-        const { data: chk, error: chkErr } = await supabaseAdmin
-          .from("check_records")
-          .insert([insertRow])
-          .select()
-          .single();
-
-        if (chkErr) throw chkErr;
-        return noCacheResponse({ success: true, data: mapCheck(chk) });
-      }
-
-      case "update_check": {
-        const {
-          id, checkNumber, bankName, type, partyName,
-          customerId, supplierId, accountId, costCenterId, amount, issueDate, dueDate,
-          status, targetTreasuryId, draweeBank, collectionBank, voucherNumber, notes
-        } = payload;
-        const validId = cleanUUID(id, null);
-        if (!validId) return noCacheResponse({ success: false, message: "Valid check ID is required" }, 400);
-
-        const metaNotes = [
-          notes || "",
-          voucherNumber ? `[VOUCHER:${voucherNumber}]` : "",
-          accountId ? `[ACC:${accountId}]` : "",
-          costCenterId ? `[CC:${costCenterId}]` : "",
-          draweeBank ? `[DRAWEE:${draweeBank}]` : "",
-          collectionBank ? `[COLL_BANK:${collectionBank}]` : "",
-        ].filter(Boolean).join(" ");
-
-        const rawUpdate: any = {};
-        if (checkNumber !== undefined) rawUpdate.check_number = checkNumber;
-        if (bankName !== undefined || draweeBank !== undefined) rawUpdate.bank_name = bankName || draweeBank;
-        if (type !== undefined) rawUpdate.type = type;
-        if (partyName !== undefined) rawUpdate.party_name = partyName;
-        if (customerId !== undefined) rawUpdate.customer_id = cleanUUID(customerId, null);
-        if (supplierId !== undefined) rawUpdate.supplier_id = cleanUUID(supplierId, null);
-        if (amount !== undefined) rawUpdate.amount = Number(amount);
-        if (issueDate !== undefined) rawUpdate.issue_date = issueDate;
-        if (dueDate !== undefined) rawUpdate.due_date = dueDate;
-        if (status !== undefined) rawUpdate.status = status;
-        if (targetTreasuryId !== undefined) rawUpdate.target_treasury_id = cleanUUID(targetTreasuryId, null);
-        if (metaNotes) rawUpdate.notes = metaNotes;
-
-        const updateRow = sanitizeRowForTable("check_records", rawUpdate);
-
-        const { data: chk, error: chkErr } = await supabaseAdmin
-          .from("check_records")
-          .update(updateRow)
-          .eq("id", validId)
-          .select()
-          .single();
-
-        if (chkErr) throw chkErr;
-        return noCacheResponse({ success: true, data: mapCheck(chk) });
-      }
-
-      case "update_check_status": {
-        const { checkId, newStatus, targetTreasuryId, collectionBank, notes } = payload;
-        const validCheckId = cleanUUID(checkId, null);
-        if (!validCheckId) return noCacheResponse({ success: false, message: "Invalid check ID" }, 400);
-
-        const updateRow: any = { status: newStatus };
-        if (newStatus === "collected") {
-          updateRow.collection_date = new Date().toISOString().split("T")[0];
-          if (targetTreasuryId) updateRow.target_treasury_id = cleanUUID(targetTreasuryId, null);
-        }
-
-        if (collectionBank || notes) {
-          const { data: existingCheck } = await supabaseAdmin.from("check_records").select("notes").eq("id", validCheckId).single();
-          let currentNotes = existingCheck?.notes || "";
-          if (notes) {
-            currentNotes = `${notes} ${currentNotes}`.trim();
-          }
-          if (collectionBank) {
-            if (currentNotes.includes("[COLL_BANK:")) {
-              currentNotes = currentNotes.replace(/\[COLL_BANK:[^\]]*\]/g, `[COLL_BANK:${collectionBank}]`);
-            } else {
-              currentNotes = `${currentNotes} [COLL_BANK:${collectionBank}]`.trim();
-            }
-          }
-          updateRow.notes = currentNotes;
-        }
-
-        const { data: chk, error: chkErr } = await supabaseAdmin
-          .from("check_records")
-          .update(updateRow)
-          .eq("id", validCheckId)
-          .select()
-          .single();
-
-        if (chkErr) throw chkErr;
-
-        // If collected/paid, update treasury balance (incoming adds, outgoing deducts)
-        if ((newStatus === "collected" || newStatus === "paid") && chk) {
-          const checkAmount = Number(chk.amount) || 0;
-          const delta = chk.type === "incoming" ? checkAmount : -checkAmount;
-          const validTreasury = cleanUUID(targetTreasuryId, null);
-          if (validTreasury) {
-            const { data: t } = await supabaseAdmin.from("treasury_accounts").select("balance").eq("id", validTreasury).single();
-            if (t) {
-              await supabaseAdmin.from("treasury_accounts").update({
-                balance: (Number(t.balance) || 0) + delta
-              }).eq("id", validTreasury);
-            }
-          }
-        }
-
-        // Report 18 Items 3 & 10: If bounced/returned, update Customer (incoming) or Supplier (outgoing) balance in DB
-        if ((newStatus === "bounced" || newStatus === "returned") && chk) {
-          const checkAmount = Number(chk.amount) || 0;
-          if (chk.type === "incoming" && chk.customer_id) {
-            const { data: cust } = await supabaseAdmin.from("customers").select("current_balance").eq("id", chk.customer_id).maybeSingle();
-            if (cust) {
-              await supabaseAdmin.from("customers").update({
-                current_balance: (Number(cust.current_balance) || 0) + checkAmount
-              }).eq("id", chk.customer_id);
-            }
-          } else if (chk.type === "outgoing" && chk.supplier_id) {
-            const { data: supp } = await supabaseAdmin.from("suppliers").select("current_balance").eq("id", chk.supplier_id).maybeSingle();
-            if (supp) {
-              await supabaseAdmin.from("suppliers").update({
-                current_balance: (Number(supp.current_balance) || 0) + checkAmount
-              }).eq("id", chk.supplier_id);
-            }
-          }
-        }
-
-        return noCacheResponse({ success: true, data: mapCheck(chk) });
-      }
-
-      case "delete_check": {
-        const rawId = extractEntityId(payload);
-        const validId = cleanUUID(rawId, rawId || null);
-        if (!validId) return noCacheResponse({ success: false, message: "Valid check ID is required" }, 400);
-
-        const { error: delErr } = await supabaseAdmin.from("check_records").delete().eq("id", validId);
-        if (delErr) throw delErr;
-
-        return noCacheResponse({ success: true, id: validId });
-      }
-
-      // ==========================================
-      // JOURNAL ENTRIES (CREATE, DELETE)
-      // ==========================================
-      case "create_journal_entry": {
-        const { id, organizationId, branchId, entryNumber, date, referenceType, referenceId, description, lines, totalDebit, totalCredit, isBalanced, status, createdBy } = payload;
-        const validId = cleanUUID(id, null);
-        const validOrgId = cleanUUID(organizationId, DEFAULT_ORG_ID);
-        const validBranchId = cleanUUID(branchId, DEFAULT_BRANCH_ID);
-        const validRefId = cleanUUID(referenceId, null);
-        const finalEntryNum = entryNumber || ("JE-" + Date.now().toString().slice(-6));
-
-        // Idempotency: Deduplicate if an entry with the same reference_type and reference_id OR entry_number already exists
-        let existingId: string | null = null;
-        if (validRefId && referenceType && referenceType !== "manual") {
-          const { data: existingRefJE } = await supabaseAdmin
-            .from("journal_entries")
-            .select("id")
-            .eq("reference_type", referenceType)
-            .eq("reference_id", validRefId)
-            .maybeSingle();
-          if (existingRefJE) existingId = existingRefJE.id;
-        }
-
-        if (!existingId && finalEntryNum) {
-          const { data: existingNumJE } = await supabaseAdmin
-            .from("journal_entries")
-            .select("id")
-            .eq("entry_number", finalEntryNum)
-            .maybeSingle();
-          if (existingNumJE) existingId = existingNumJE.id;
-        }
-
-        if (existingId) {
-          const { data: existingLines } = await supabaseAdmin
-            .from("journal_lines")
-            .select("*")
-            .eq("journal_entry_id", existingId);
-          const { data: fullJE } = await supabaseAdmin
-            .from("journal_entries")
-            .select("*")
-            .eq("id", existingId)
-            .single();
-          const mappedLines = (existingLines || []).map((l: any) => ({
-            id: l.id,
-            accountId: l.account_id,
-            accountCode: l.account_code,
-            accountName: l.account_name,
-            debit: Number(l.debit) || 0,
-            credit: Number(l.credit) || 0,
-            costCenterId: l.cost_center_id,
-            description: l.description,
-          }));
-          return noCacheResponse({ success: true, data: mapJournalEntry(fullJE, mappedLines) });
-        }
-
-        const insertRow: any = {
-          organization_id: validOrgId,
-          branch_id: validBranchId,
-          entry_number: finalEntryNum,
-          date: date || new Date().toISOString().split("T")[0],
-          reference_type: referenceType || "manual",
-          reference_id: validRefId,
-          description: description || "قيد يومية عام",
-          total_debit: Number(totalDebit) || 0,
-          total_credit: Number(totalCredit) || 0,
-          is_balanced: Boolean(isBalanced),
-          status: status || "posted",
-          created_by: createdBy || null,
-        };
-        if (validId) insertRow.id = validId;
-
-        const { data: je, error: jeErr } = await supabaseAdmin
-          .from("journal_entries")
-          .insert([insertRow])
-          .select()
-          .single();
-
-        if (jeErr) throw jeErr;
-
-        const mappedLines: any[] = [];
-        if (lines && lines.length > 0 && je?.id) {
-          const lineRows = lines.map((l: any) => {
-            const lineId = cleanUUID(l.id, generateId());
-            return {
-              id: lineId,
-              journal_entry_id: je.id,
-              account_id: cleanUUID(l.accountId, "00000000-0000-0000-0000-000000000101"),
-              account_code: l.accountCode || "101",
-              account_name: l.accountName || "حساب",
-              debit: Number(l.debit) || 0,
-              credit: Number(l.credit) || 0,
-              cost_center_id: cleanUUID(l.costCenterId, null),
-              description: l.description || null,
-            };
-          });
-
-          await supabaseAdmin.from("journal_lines").insert(lineRows);
-
-          lineRows.forEach((l: any) => {
-            mappedLines.push({
-              id: l.id,
-              accountId: l.account_id,
-              accountCode: l.account_code,
-              accountName: l.account_name,
-              debit: l.debit,
-              credit: l.credit,
-              costCenterId: l.cost_center_id,
-              description: l.description,
-            });
-          });
-        }
-
-        const mappedJE = mapJournalEntry(je, mappedLines);
-        return noCacheResponse({ success: true, data: mappedJE });
-      }
-
-      case "delete_journal_entry": {
-        const rawId = extractEntityId(payload);
-        const validId = cleanUUID(rawId, rawId || null);
-        if (!validId) return noCacheResponse({ success: false, message: "Valid journal entry ID is required" }, 400);
-
-        await supabaseAdmin.from("journal_lines").delete().eq("journal_entry_id", validId);
-        const { error: delErr } = await supabaseAdmin.from("journal_entries").delete().eq("id", validId);
-        if (delErr) throw delErr;
-
-        return noCacheResponse({ success: true, id: validId });
-      }
-
-      case "update_journal_entry": {
-        const { id, date, description, lines, totalDebit, totalCredit, isBalanced, status } = payload;
-        const validId = cleanUUID(id, null);
-        if (!validId) return noCacheResponse({ success: false, message: "Valid journal entry ID is required" }, 400);
-
-        const updateRow: any = {};
-        if (date !== undefined) updateRow.date = date;
-        if (description !== undefined) updateRow.description = description;
-        if (totalDebit !== undefined) updateRow.total_debit = Number(totalDebit);
-        if (totalCredit !== undefined) updateRow.total_credit = Number(totalCredit);
-        if (isBalanced !== undefined) updateRow.is_balanced = Boolean(isBalanced);
-        if (status !== undefined) updateRow.status = status;
-
-        const { data: je, error: jeErr } = await supabaseAdmin
-          .from("journal_entries")
-          .update(updateRow)
-          .eq("id", validId)
-          .select()
-          .single();
-
-        if (jeErr) throw jeErr;
-
-        let mappedLines: any[] = [];
-        if (lines && Array.isArray(lines)) {
-          // Replace existing lines with updated lines
-          await supabaseAdmin.from("journal_lines").delete().eq("journal_entry_id", validId);
-
-          const lineRows = lines.map((l: any) => ({
-            id: cleanUUID(l.id, generateId()),
-            journal_entry_id: validId,
-            account_id: cleanUUID(l.accountId, "00000000-0000-0000-0000-000000000101"),
-            account_code: l.accountCode || "101",
-            account_name: l.accountName || "حساب",
-            debit: Number(l.debit) || 0,
-            credit: Number(l.credit) || 0,
-            cost_center_id: cleanUUID(l.costCenterId, null),
-            description: l.description || null,
-          }));
-
-          await supabaseAdmin.from("journal_lines").insert(lineRows);
-
-          mappedLines = lineRows.map((l: any) => ({
-            id: l.id,
-            accountId: l.account_id,
-            accountCode: l.account_code,
-            accountName: l.account_name,
-            debit: l.debit,
-            credit: l.credit,
-            costCenterId: l.cost_center_id,
-            description: l.description,
-          }));
-        } else {
-          const { data: existingLines } = await supabaseAdmin
-            .from("journal_lines")
-            .select("*")
-            .eq("journal_entry_id", validId);
-          mappedLines = (existingLines || []).map((l: any) => ({
-            id: l.id,
-            accountId: l.account_id,
-            accountCode: l.account_code,
-            accountName: l.account_name,
-            debit: Number(l.debit) || 0,
-            credit: Number(l.credit) || 0,
-            costCenterId: l.cost_center_id,
-            description: l.description,
-          }));
-        }
-
-        return noCacheResponse({ success: true, data: mapJournalEntry(je, mappedLines) });
-      }
-
-      // ==========================================
-      // ACCOUNTS / CHART OF ACCOUNTS (CREATE, UPDATE, DELETE)
-      // ==========================================
-      case "create_account": {
-        const { id, organizationId, code, nameAr, nameEn, type, parentId, level, nature, balance, currency, isActive, isSystem } = payload;
-        const validId = cleanUUID(id, null);
-        const validOrgId = cleanUUID(organizationId, DEFAULT_ORG_ID);
-        const cleanParentId = cleanUUID(parentId, null);
-
-        let finalCode = (code || "").trim();
-        if (!finalCode) finalCode = "ACC-" + Date.now().toString().slice(-4);
-
-        // 1. Validate Code Uniqueness
-        const { data: existingCode } = await supabaseAdmin
-          .from("accounts")
-          .select("id")
-          .eq("organization_id", validOrgId)
-          .eq("code", finalCode)
-          .maybeSingle();
-
-        if (existingCode) {
-          return noCacheResponse({ success: false, message: `كود الحساب (${finalCode}) مسجل مسبقاً، يرجى اختيار كود فريد.` }, 400);
-        }
-
-        // 2. Derive Level and Type from Parent if provided
-        let derivedLevel = Number(level) || 1;
-        let derivedType = type || "assets";
-        let derivedNature = nature || "debit";
-
-        if (cleanParentId) {
-          const { data: parentAcc } = await supabaseAdmin
-            .from("accounts")
-            .select("level, type, nature")
-            .eq("id", cleanParentId)
-            .maybeSingle();
-
-          if (parentAcc) {
-            derivedLevel = (Number(parentAcc.level) || 1) + 1;
-            if (!type) derivedType = parentAcc.type;
-            if (!nature) derivedNature = parentAcc.nature;
-          }
-        }
-
-        const insertRow: any = {
-          organization_id: validOrgId,
-          code: finalCode,
-          name_ar: nameAr || "حساب جديد",
-          name_en: nameEn || nameAr || "New Account",
-          type: derivedType,
-          parent_id: cleanParentId,
-          level: derivedLevel,
-          nature: derivedNature,
-          balance: Number(balance) || 0,
-          currency: currency || "EGP",
-          is_active: isActive !== false,
-          is_system: Boolean(isSystem),
-        };
-        if (validId) insertRow.id = validId;
-
-        const { data: acc, error: accErr } = await supabaseAdmin
-          .from("accounts")
-          .insert([insertRow])
-          .select()
-          .single();
-
-        if (accErr) throw accErr;
-        return noCacheResponse({ success: true, data: mapAccount(acc) });
-      }
-
-      case "update_account": {
-        const { id, code, nameAr, nameEn, type, parentId, level, nature, balance, isActive } = payload;
-        const validId = cleanUUID(id, null);
-        if (!validId) return noCacheResponse({ success: false, message: "Valid account ID is required" }, 400);
-
-        const updateRow: any = {};
-        if (code !== undefined) {
-          const trimmedCode = (code || "").trim();
-          // Check uniqueness
-          const { data: existingCode } = await supabaseAdmin
-            .from("accounts")
-            .select("id")
-            .eq("code", trimmedCode)
-            .neq("id", validId)
-            .maybeSingle();
-
-          if (existingCode) {
-            return noCacheResponse({ success: false, message: `كود الحساب (${trimmedCode}) مسجل لحساب آخر.` }, 400);
-          }
-          updateRow.code = trimmedCode;
-        }
-
-        if (nameAr !== undefined) updateRow.name_ar = nameAr;
-        if (nameEn !== undefined) updateRow.name_en = nameEn;
-        if (type !== undefined) updateRow.type = type;
-        if (nature !== undefined) updateRow.nature = nature;
-        if (balance !== undefined) updateRow.balance = Number(balance);
-        if (isActive !== undefined) updateRow.is_active = Boolean(isActive);
-
-        if (parentId !== undefined) {
-          const cleanParentId = cleanUUID(parentId, null);
-          updateRow.parent_id = cleanParentId;
-
-          if (cleanParentId) {
-            const { data: parentAcc } = await supabaseAdmin
-              .from("accounts")
-              .select("level, type")
-              .eq("id", cleanParentId)
-              .maybeSingle();
-
-            if (parentAcc) {
-              updateRow.level = (Number(parentAcc.level) || 1) + 1;
-              if (type === undefined) updateRow.type = parentAcc.type;
-            }
-          } else {
-            updateRow.level = 1;
-          }
-        } else if (level !== undefined) {
-          updateRow.level = Number(level);
-        }
-
-        const { data: acc, error: accErr } = await supabaseAdmin
-          .from("accounts")
-          .update(updateRow)
-          .eq("id", validId)
-          .select()
-          .single();
-
-        if (accErr) throw accErr;
-        return noCacheResponse({ success: true, data: mapAccount(acc) });
-      }
-
-      case "delete_account": {
-        const rawId = extractEntityId(payload);
-        const validId = cleanUUID(rawId, rawId || null);
-        if (!validId) return noCacheResponse({ success: false, message: "Valid account ID is required" }, 400);
-
-        // 1. Check if account has subaccounts
-        const { data: children } = await supabaseAdmin
-          .from("accounts")
-          .select("id, name_ar")
-          .eq("parent_id", validId);
-
-        if (children && children.length > 0) {
+          const policies = await getTenantBusinessPolicies(validId);
           return noCacheResponse({
-            success: false,
-            message: `لا يمكن حذف هذا الحساب لوجود (${children.length}) حسابات فرعية تابعة له. يرجى نقلها أو حذفها أولاً.`
-          }, 400);
+            success: true,
+            data: {
+              ...mapOrganization(org),
+              allowNegativeStock: policies.allowNegativeStock,
+              allowNegativeTreasury: policies.allowNegativeTreasury,
+            },
+          });
         }
 
-        try {
-          const { error: delErr } = await supabaseAdmin.from("accounts").delete().eq("id", validId);
-          if (delErr && delErr.code === "23503") {
-            await supabaseAdmin.from("accounts").update({ is_active: false }).eq("id", validId);
-            return noCacheResponse({ success: true, id: validId, note: "Account deactivated due to foreign key references" });
+        // ==========================================
+        // POS SHIFTS (OPEN / CLOSE)
+        // ==========================================
+        case "open_pos_shift": {
+          const { organizationId, branchId, treasuryAccountId, openingBalance, notes } = payload || {};
+          const validOrgId = cleanUUID(organizationId, getTenantOrgIdFallback()) || activeTenantOrgId;
+          const validBranchId = cleanUUID(branchId, getTenantBranchIdFallback());
+          const validTreasuryId = cleanUUID(treasuryAccountId, getTenantTreasuryIdFallback());
+          const existingShifts = await listPosShifts(validOrgId);
+          const openExisting = existingShifts.find((s: any) => s.status === "open");
+          if (openExisting) {
+            return noCacheResponse({ success: true, data: openExisting });
           }
-          if (delErr) throw delErr;
-        } catch (err: any) {
-          if (err?.code === "23503") {
-            await supabaseAdmin.from("accounts").update({ is_active: false }).eq("id", validId);
-            return noCacheResponse({ success: true, id: validId });
+
+          const shiftRow: any = {
+            id: generateId(),
+            organization_id: validOrgId,
+            branch_id: validBranchId,
+            treasury_account_id: validTreasuryId,
+            user_id: await resolveValidTenantUserId(supabaseAdmin, tenantStore.context.user.id),
+            user_name: tenantStore.context.user.fullName || tenantStore.context.user.email || "الكاشير",
+            opening_balance: Number(openingBalance) || 0,
+            closing_balance: null,
+            status: "open",
+            notes: notes || null,
+            opened_at: new Date().toISOString(),
+            closed_at: null,
+          };
+
+          let savedShift = shiftRow;
+          let insertedDirect = false;
+          try {
+            const res = await supabaseAdmin.from("pos_shifts").insert([shiftRow]).select().single();
+            if (!res.error && res.data) {
+              savedShift = res.data;
+              insertedDirect = true;
+            } else if (res.error && !isMissingRelationErr(res.error)) {
+              throw res.error;
+            }
+          } catch (e: any) {
+            if (!isMissingRelationErr(e)) throw e;
           }
-          throw err;
+          if (!insertedDirect) {
+            await supabaseAdmin.from("audit_logs").insert([{
+              id: generateId(),
+              organization_id: validOrgId,
+              user_name: shiftRow.user_name,
+              action: "open_shift",
+              entity_type: "pos_shift_record",
+              entity_id: shiftRow.id,
+              details: JSON.stringify(shiftRow),
+              created_at: shiftRow.opened_at,
+            }]);
+          }
+          await recordAuditLog({
+            entityType: "pos_shift",
+            entityId: savedShift.id,
+            action: "create",
+            summary: `فتح وردية كاشير برصيد افتتاحي ${shiftRow.opening_balance}`,
+            after: savedShift,
+            organizationId: validOrgId,
+          });
+          return noCacheResponse({ success: true, data: savedShift });
         }
 
-        return noCacheResponse({ success: true, id: validId });
-      }
+        case "close_pos_shift": {
+          const { id, shiftId, closingBalance, notes } = payload || {};
+          const targetId = cleanUUID(id || shiftId, null);
+          const shifts = await listPosShifts(activeTenantOrgId);
+          const openShift = targetId ? shifts.find((s: any) => s.id === targetId) : shifts.find((s: any) => s.status === "open");
+          if (!openShift) {
+            return noCacheResponse({ success: false, error: "لا توجد وردية مفتوحة لإغلاقها." }, 400);
+          }
+          const closedAt = new Date().toISOString();
+          const updatedShift = {
+            ...openShift,
+            closing_balance: closingBalance !== undefined ? Number(closingBalance) : Number(openShift.opening_balance) || 0,
+            status: "closed",
+            notes: notes || openShift.notes || null,
+            closed_at: closedAt,
+          };
 
-      // ==========================================
-      // PRODUCT CATEGORIES (CREATE, UPDATE, DELETE)
-      // ==========================================
-      case "create_product_category":
-      case "create_category": {
-        const { id, organizationId, code, nameAr, nameEn, parentId } = payload;
-        const validId = cleanUUID(id, null);
-        const validOrgId = cleanUUID(organizationId, DEFAULT_ORG_ID);
+          let updatedDirect = false;
+          try {
+            const res = await supabaseAdmin
+              .from("pos_shifts")
+              .update({
+                closing_balance: updatedShift.closing_balance,
+                status: "closed",
+                notes: updatedShift.notes,
+                closed_at: closedAt,
+              })
+              .eq("id", openShift.id)
+              .select()
+              .single();
+            if (!res.error && res.data) {
+              updatedDirect = true;
+            } else if (res.error && !isMissingRelationErr(res.error)) {
+              throw res.error;
+            }
+          } catch (e: any) {
+            if (!isMissingRelationErr(e)) throw e;
+          }
+          if (!updatedDirect) {
+            await supabaseAdmin.from("audit_logs").insert([{
+              id: generateId(),
+              organization_id: activeTenantOrgId,
+              user_name: tenantStore.context.user.fullName || "الكاشير",
+              action: "close_shift",
+              entity_type: "pos_shift_record",
+              entity_id: openShift.id,
+              details: JSON.stringify(updatedShift),
+              created_at: closedAt,
+            }]);
+          }
+          await recordAuditLog({
+            entityType: "pos_shift",
+            entityId: openShift.id,
+            action: "update",
+            summary: `إغلاق وردية الكاشير برصيد ختامي ${updatedShift.closing_balance}`,
+            before: openShift,
+            after: updatedShift,
+          });
+          return noCacheResponse({ success: true, data: updatedShift });
+        }
 
-        let finalCode = (code || "").trim();
-        if (!finalCode) finalCode = "CAT-" + Date.now().toString().slice(-4);
+        // ==========================================
+        // PRODUCTS (CREATE, UPDATE, DELETE)
+        // ==========================================
+        case "create_product": {
+          const { id, organizationId, sku, barcode, nameAr, nameEn, description, categoryId, unitId, costPrice, sellingPrice, taxRate, minStockLevel, status, warehouseStock, imageUrl } = payload;
 
-        const insertRow: any = {
+          await ensureBaselineEntities(supabaseAdmin, tenantStore);
+
+          const validId = cleanUUID(id, null);
+          const validOrgId = cleanUUID(organizationId, getTenantOrgIdFallback());
+          const validCategoryId = cleanUUID(categoryId, getTenantCategoryIdFallback());
+          const validUnitId = cleanUUID(unitId, getTenantUnitIdFallback());
+
+          let finalSku = (sku || "").trim();
+          if (!finalSku) finalSku = "PRD-" + Date.now().toString().slice(-6);
+
+          const { data: existingSku } = await supabaseAdmin
+            .from("products")
+            .select("id")
+            .eq("organization_id", validOrgId)
+            .eq("sku", finalSku)
+            .maybeSingle();
+
+          if (existingSku && (!validId || existingSku.id !== validId)) {
+            finalSku = `${finalSku}-${Date.now().toString().slice(-4)}`;
+          }
+
+          const effectiveDescription = (imageUrl && imageUrl.length < 500000) ? imageUrl : (description || null);
+
+          const insertRow: any = {
+            organization_id: validOrgId,
+            sku: finalSku,
+            barcode: barcode || null,
+            name_ar: nameAr || "منتج جديد",
+            name_en: nameEn || nameAr || "New Product",
+            description: effectiveDescription,
+            category_id: validCategoryId,
+            unit_id: validUnitId,
+            cost_price: Number(costPrice) || 0,
+            selling_price: Number(sellingPrice) || 0,
+            tax_rate: (taxRate !== undefined && taxRate !== null && !isNaN(Number(taxRate))) ? Number(taxRate) : 14,
+            min_stock_level: Number(minStockLevel) || 5,
+            status: status || "active",
+          };
+
+          if (validId) insertRow.id = validId;
+
+          const { data: prod, error: prodErr } = await supabaseAdmin
+            .from("products")
+            .insert([insertRow])
+            .select()
+            .single();
+
+          if (prodErr) throw prodErr;
+
+          const finalStock: { [whId: string]: number } = {};
+          let totalOpeningQty = 0;
+          const openingDate = getFiscalYearOpeningDate(tenantStore.context.company.fiscalYearStart);
+          const insertedMovIds: string[] = [];
+
+          if (warehouseStock && Object.keys(warehouseStock).length > 0 && prod?.id) {
+            const stockRows: any[] = [];
+            const smRows: any[] = [];
+
+            for (const [whId, qty] of Object.entries(warehouseStock)) {
+              const validWhId = cleanUUID(whId, getTenantWarehouseIdFallback());
+              const numQty = Number(qty) || 0;
+              if (validWhId && numQty > 0) {
+                totalOpeningQty += numQty;
+                finalStock[validWhId] = numQty;
+                stockRows.push({
+                  product_id: prod.id,
+                  warehouse_id: validWhId,
+                  quantity: numQty,
+                });
+
+                const smId = generateId();
+                insertedMovIds.push(smId);
+                smRows.push(sanitizeRowForTable("stock_movements", {
+                  id: smId,
+                  organization_id: validOrgId,
+                  product_id: prod.id,
+                  warehouse_id: validWhId,
+                  movement_type: "opening_balance",
+                  reference_id: prod.id,
+                  reference_number: `OB-${finalSku}`,
+                  date: openingDate,
+                  quantity: numQty,
+                  unit_cost: Number(costPrice) || 0,
+                  total_cost: numQty * (Number(costPrice) || 0),
+                  balance_quantity: numQty,
+                  notes: `[ITEM:${prod.id}][PARTNER:opening::رصيد افتتاحي] رصيد مخزون أول المدة`,
+                }));
+              }
+            }
+            if (stockRows.length > 0) {
+              await supabaseAdmin.from("product_warehouse_stock").upsert(stockRows);
+            }
+            if (smRows.length > 0) {
+              await supabaseAdmin.from("stock_movements").insert(smRows);
+            }
+          }
+
+          let mappedOBJournal: any = null;
+          if (totalOpeningQty > 0 && (Number(costPrice) || 0) > 0 && prod?.id) {
+            try {
+              const validBranchId = tenantStore.defaults.branchId || getTenantBranchIdFallback() || "";
+              mappedOBJournal = await postInventoryJournal({
+                kind: "opening_balance",
+                referenceId: prod.id,
+                referenceNumber: `OB-${finalSku}`,
+                date: openingDate,
+                productId: prod.id,
+                productName: prod.name_ar || nameAr || "صنف",
+                sku: finalSku,
+                quantityDelta: totalOpeningQty,
+                unitCost: Number(costPrice) || 0,
+                organizationId: validOrgId || getTenantOrgIdFallback(),
+                branchId: validBranchId,
+                createdBy: tenantStore.context.user.fullName || "النظام",
+              });
+              await syncStoredBalancesFromJournal(supabaseAdmin);
+            } catch (jeErr) {
+              if (insertedMovIds.length > 0) {
+                await supabaseAdmin.from("stock_movements").delete().in("id", insertedMovIds);
+              }
+              await supabaseAdmin.from("product_warehouse_stock").delete().eq("product_id", prod.id);
+              await supabaseAdmin.from("products").delete().eq("id", prod.id);
+              throw jeErr;
+            }
+          }
+
+          const mappedProd = mapProduct(prod, finalStock);
+          await recordAuditLog({
+            entityType: "product",
+            entityId: prod.id,
+            action: "create",
+            summary: `إضافة صنف جديد: ${prod.name_ar} (${finalSku})`,
+            after: mappedProd,
+            organizationId: validOrgId,
+          });
+          return noCacheResponse({ success: true, data: mappedProd, journalEntry: mappedOBJournal });
+        }
+
+        case "update_product": {
+          const { id, sku, barcode, nameAr, nameEn, description, categoryId, unitId, costPrice, sellingPrice, taxRate, minStockLevel, status, warehouseStock, imageUrl } = payload;
+          const validId = cleanUUID(id, null);
+          if (!validId) return noCacheResponse({ success: false, message: "Valid product ID is required" }, 400);
+
+          const updateRow: any = { updated_at: new Date().toISOString() };
+          if (sku !== undefined) updateRow.sku = sku;
+          if (barcode !== undefined) updateRow.barcode = barcode || null;
+          if (nameAr !== undefined) updateRow.name_ar = nameAr;
+          if (nameEn !== undefined) updateRow.name_en = nameEn;
+          if (description !== undefined) updateRow.description = description || null;
+          if (categoryId !== undefined) updateRow.category_id = cleanUUID(categoryId, getTenantCategoryIdFallback());
+          if (unitId !== undefined) updateRow.unit_id = cleanUUID(unitId, getTenantUnitIdFallback());
+          if (costPrice !== undefined) updateRow.cost_price = Number(costPrice);
+          if (sellingPrice !== undefined) updateRow.selling_price = Number(sellingPrice);
+          if (taxRate !== undefined) updateRow.tax_rate = Number(taxRate);
+          if (minStockLevel !== undefined) updateRow.min_stock_level = Number(minStockLevel);
+          if (status !== undefined) updateRow.status = status;
+          if (imageUrl !== undefined) updateRow.description = (imageUrl && imageUrl.length < 500000) ? imageUrl : null;
+
+          const { data: beforeProd } = await supabaseAdmin.from("products").select("*").eq("id", validId).maybeSingle();
+          const { data: prod, error: prodErr } = await supabaseAdmin
+            .from("products")
+            .update(updateRow)
+            .eq("id", validId)
+            .select()
+            .single();
+
+          if (prodErr) throw prodErr;
+
+          const { data: stockRows } = await supabaseAdmin
+            .from("product_warehouse_stock")
+            .select("*")
+            .eq("product_id", validId);
+
+          const currentStock: { [whId: string]: number } = {};
+          (stockRows || []).forEach((row: any) => {
+            currentStock[row.warehouse_id] = Number(row.quantity) || 0;
+          });
+
+          if (warehouseStock && Object.keys(warehouseStock).length > 0) {
+            const upsertRows: any[] = [];
+            for (const [whId, qty] of Object.entries(warehouseStock)) {
+              const validWhId = cleanUUID(whId, getTenantWarehouseIdFallback());
+              if (validWhId) {
+                const numQty = Number(qty) || 0;
+                currentStock[validWhId] = numQty;
+                upsertRows.push({
+                  product_id: validId,
+                  warehouse_id: validWhId,
+                  quantity: numQty,
+                });
+              }
+            }
+            if (upsertRows.length > 0) {
+              await supabaseAdmin.from("product_warehouse_stock").upsert(upsertRows);
+            }
+          }
+
+          const mappedProd = mapProduct(prod, currentStock);
+          await recordAuditLog({
+            entityType: "product",
+            entityId: validId,
+            action: "update",
+            summary: `تعديل بيانات الصنف: ${prod.name_ar} (${prod.sku})`,
+            before: beforeProd || null,
+            after: mappedProd,
+          });
+          return noCacheResponse({ success: true, data: mappedProd });
+        }
+
+            case "delete_product": {
+              const rawId = extractEntityId(payload);
+              const validId = cleanUUID(rawId, rawId || null);
+              if (!validId) return noCacheResponse({ success: false, message: "Valid product ID is required" }, 400);
+
+              const { data: prevProd } = await supabaseAdmin.from("products").select("id, sku, name_ar").eq("id", validId).maybeSingle();
+              try {
+                await supabaseAdmin.from("product_warehouse_stock").delete().eq("product_id", validId);
+                await supabaseAdmin.from("stock_movements").delete().eq("product_id", validId);
+                const { error: delErr } = await supabaseAdmin.from("products").delete().eq("id", validId);
+                if (delErr) {
+                  if (delErr.code === "23503") {
+                    await supabaseAdmin.from("products").update({ status: "inactive" }).eq("id", validId);
+                    await recordAuditLog({
+                      entityType: "product",
+                      entityId: validId,
+                      action: "update",
+                      summary: `تعطيل الصنف لوجود حركات مرتبطة: ${prevProd?.name_ar || validId}`,
+                      before: prevProd || { id: validId },
+                      after: { id: validId, status: "inactive" },
+                    });
+                    return noCacheResponse({ success: true, id: validId, status: "inactive" });
+                  }
+                  throw delErr;
+                }
+              } catch (err: any) {
+                if (err?.code === "23503") {
+                  await supabaseAdmin.from("products").update({ status: "inactive" }).eq("id", validId);
+                  await recordAuditLog({
+                    entityType: "product",
+                    entityId: validId,
+                    action: "update",
+                    summary: `تعطيل الصنف لوجود حركات مرتبطة: ${prevProd?.name_ar || validId}`,
+                    before: prevProd || { id: validId },
+                    after: { id: validId, status: "inactive" },
+                  });
+                  return noCacheResponse({ success: true, id: validId, status: "inactive" });
+                }
+                throw err;
+              }
+
+              await recordAuditLog({
+                entityType: "product",
+                entityId: validId,
+                action: "delete",
+                summary: `حذف صنف: ${prevProd?.name_ar || validId}`,
+                before: prevProd || { id: validId },
+                after: null,
+              });
+              return noCacheResponse({ success: true, id: validId });
+            }
+
+            // ==========================================
+            // STOCK MOVEMENTS
+            // ==========================================
+            case "update_stock_movement": {
+              const { id, movementType, quantity, unitCost, totalCost, notes } = payload;
+              const validId = cleanUUID(id, null);
+              if (!validId) return noCacheResponse({ success: false, message: "Valid stock movement ID required" }, 400);
+
+              const { data: prevSm } = await supabaseAdmin.from("stock_movements").select("*").eq("id", validId).maybeSingle();
+              const updateRow: any = {};
+              if (movementType !== undefined) updateRow.movement_type = movementType;
+              if (quantity !== undefined) updateRow.quantity = Number(quantity);
+              if (unitCost !== undefined) updateRow.unit_cost = Number(unitCost);
+              if (totalCost !== undefined) updateRow.total_cost = Number(totalCost);
+              if (notes !== undefined) updateRow.notes = notes;
+
+              const { data: sm, error: smErr } = await supabaseAdmin
+                .from("stock_movements")
+                .update(updateRow)
+                .eq("id", validId)
+                .select()
+                .single();
+
+              if (smErr) throw smErr;
+              if (sm?.product_id) {
+                await recalculateProductStockMovementRunningBalances(sm.product_id, sm.warehouse_id);
+              }
+              await recordAuditLog({
+                entityType: "stock_movement",
+                entityId: validId,
+                action: "update",
+                summary: `تعديل حركة مخزون (${sm?.movement_type || prevSm?.movement_type || validId})`,
+                before: prevSm || { id: validId },
+                after: sm,
+                organizationId: sm?.organization_id || activeTenantOrgId,
+              });
+              return noCacheResponse({ success: true, data: mapStockMovement(sm) });
+            }
+
+            case "delete_stock_movement": {
+              const validId = cleanUUID(payload?.id || payload, null);
+              if (!validId) return noCacheResponse({ success: false, message: "Valid stock movement ID required" }, 400);
+
+              const { data: prevSm } = await supabaseAdmin.from("stock_movements").select("*").eq("id", validId).maybeSingle();
+              const { error: delErr } = await supabaseAdmin.from("stock_movements").delete().eq("id", validId);
+              if (delErr) throw delErr;
+              if (prevSm?.product_id) {
+                await recalculateProductStockMovementRunningBalances(prevSm.product_id, prevSm.warehouse_id);
+              }
+              await recordAuditLog({
+                entityType: "stock_movement",
+                entityId: validId,
+                action: "delete",
+                summary: `حذف حركة مخزون: ${validId}`,
+                before: prevSm || { id: validId },
+                after: null,
+                organizationId: prevSm?.organization_id || activeTenantOrgId,
+              });
+              return noCacheResponse({ success: true, id: validId });
+            }
+
+            case "create_product_change_log": {
+              const mappedLog = mapProductChangeLog(payload);
+              return noCacheResponse({ success: true, data: mappedLog });
+            }
+
+            case "create_period_closing": {
+              const mappedClosing = mapPeriodClosing(payload);
+              return noCacheResponse({ success: true, data: mappedClosing });
+            }
+
+            // ==========================================
+            // CUSTOMERS (CREATE, UPDATE, DELETE)
+            // ==========================================
+            case "create_customer": {
+              const { id, organizationId, code, nameAr, nameEn, mobile, email, address, city, taxNumber, commercialRegister, creditLimit, paymentTermsDays, openingBalance, currentBalance, categoryId, status } = payload;
+              const validId = cleanUUID(id, null);
+              const validOrgId = cleanUUID(organizationId, getTenantOrgIdFallback());
+
+              const trimmedNameAr = (nameAr || "").trim();
+              const trimmedNameEn = (nameEn || "").trim();
+              const trimmedMobile = (mobile || "").trim();
+              const trimmedTax = (taxNumber || "").trim();
+
+              // 1. Validate Duplicate Customer Name
+              if (trimmedNameAr) {
+                const { data: dupName } = await supabaseAdmin
+                  .from("customers")
+                  .select("id")
+                  .or(`name_ar.ilike.${trimmedNameAr},name_en.ilike.${trimmedNameAr}`)
+                  .limit(1);
+                if (dupName && dupName.length > 0) {
+                  return noCacheResponse({ success: false, message: `العميل "${trimmedNameAr}" مسجل بالفعل في النظام` }, 400);
+                }
+              }
+
+              // 2. Validate Duplicate Mobile
+              if (trimmedMobile && trimmedMobile !== "+20 100 0000000") {
+                const { data: dupMobile } = await supabaseAdmin
+                  .from("customers")
+                  .select("id")
+                  .eq("mobile", trimmedMobile)
+                  .limit(1);
+                if (dupMobile && dupMobile.length > 0) {
+                  return noCacheResponse({ success: false, message: `رقم الهاتف "${trimmedMobile}" مسجل بالفعل لعميل آخر` }, 400);
+                }
+              }
+
+              // 3. Validate Duplicate Tax Number
+              if (trimmedTax && trimmedTax !== "000000000000000") {
+                const { data: dupTax } = await supabaseAdmin
+                  .from("customers")
+                  .select("id")
+                  .eq("tax_number", trimmedTax)
+                  .limit(1);
+                if (dupTax && dupTax.length > 0) {
+                  return noCacheResponse({ success: false, message: `الرقم الضريبي "${trimmedTax}" مسجل بالفعل لعميل آخر` }, 400);
+                }
+              }
+
+              let finalCode = (code || "").trim();
+              if (!finalCode) finalCode = "CUST-" + Date.now().toString().slice(-4);
+
+              const numOpening = Number(openingBalance) || 0;
+              const numCurr = Number(currentBalance) || 0;
+              const finalBalance = numCurr !== 0 ? numCurr : numOpening;
+
+              const insertRow: any = sanitizeRowForTable("customers", {
+                id: validId || undefined,
+                organization_id: validOrgId,
+                code: finalCode,
+                name_ar: trimmedNameAr || "عميل جديد",
+                name_en: trimmedNameEn || trimmedNameAr || "New Customer",
+                mobile: trimmedMobile || null,
+                email: email || null,
+                address: address || null,
+                city: city || "الرياض",
+                tax_number: trimmedTax || null,
+                commercial_register: commercialRegister || null,
+                credit_limit: Number(creditLimit) || 0,
+                payment_terms_days: Number(paymentTermsDays) || 30,
+                current_balance: finalBalance,
+                status: status || "active",
+              });
+
+              const { data: cust, error: custErr } = await supabaseAdmin
+                .from("customers")
+                .insert([insertRow])
+                .select()
+                .single();
+
+              if (custErr) throw custErr;
+              await recordAuditLog({
+                entityType: "customer",
+                entityId: cust.id,
+                action: "create",
+                summary: `إضافة عميل: ${cust.name_ar} (${cust.code})`,
+                after: { id: cust.id, code: cust.code, nameAr: cust.name_ar },
+                organizationId: cust.organization_id || validOrgId,
+              });
+              return noCacheResponse({ success: true, data: mapCustomer(cust) });
+            }
+
+            case "update_customer": {
+              const { id, code, nameAr, nameEn, mobile, email, address, city, taxNumber, commercialRegister, creditLimit, paymentTermsDays, openingBalance, currentBalance, status } = payload;
+              const validId = cleanUUID(id, null);
+              if (!validId) return noCacheResponse({ success: false, message: "Valid customer ID is required" }, 400);
+
+              const trimmedNameAr = (nameAr || "").trim();
+              const trimmedMobile = (mobile || "").trim();
+              const trimmedTax = (taxNumber || "").trim();
+
+              // 1. Validate Duplicate Customer Name
+              if (trimmedNameAr) {
+                const { data: dupName } = await supabaseAdmin
+                  .from("customers")
+                  .select("id")
+                  .neq("id", validId)
+                  .or(`name_ar.ilike.${trimmedNameAr},name_en.ilike.${trimmedNameAr}`)
+                  .limit(1);
+                if (dupName && dupName.length > 0) {
+                  return noCacheResponse({ success: false, message: `العميل "${trimmedNameAr}" مسجل بالفعل لعميل آخر` }, 400);
+                }
+              }
+
+              // 2. Validate Duplicate Mobile
+              if (trimmedMobile && trimmedMobile !== "+20 100 0000000") {
+                const { data: dupMobile } = await supabaseAdmin
+                  .from("customers")
+                  .select("id")
+                  .neq("id", validId)
+                  .eq("mobile", trimmedMobile)
+                  .limit(1);
+                if (dupMobile && dupMobile.length > 0) {
+                  return noCacheResponse({ success: false, message: `رقم الهاتف "${trimmedMobile}" مسجل بالفعل لعميل آخر` }, 400);
+                }
+              }
+
+              // 3. Validate Duplicate Tax Number
+              if (trimmedTax && trimmedTax !== "000000000000000") {
+                const { data: dupTax } = await supabaseAdmin
+                  .from("customers")
+                  .select("id")
+                  .neq("id", validId)
+                  .eq("tax_number", trimmedTax)
+                  .limit(1);
+                if (dupTax && dupTax.length > 0) {
+                  return noCacheResponse({ success: false, message: `الرقم الضريبي "${trimmedTax}" مسجل بالفعل لعميل آخر` }, 400);
+                }
+              }
+
+              const rawUpdate: any = {};
+              if (code !== undefined) rawUpdate.code = code;
+              if (nameAr !== undefined) rawUpdate.name_ar = nameAr;
+              if (nameEn !== undefined) rawUpdate.name_en = nameEn;
+              if (mobile !== undefined) rawUpdate.mobile = mobile;
+              if (email !== undefined) rawUpdate.email = email;
+              if (address !== undefined) rawUpdate.address = address;
+              if (city !== undefined) rawUpdate.city = city;
+              if (taxNumber !== undefined) rawUpdate.tax_number = taxNumber;
+              if (commercialRegister !== undefined) rawUpdate.commercial_register = commercialRegister;
+              if (creditLimit !== undefined) rawUpdate.credit_limit = Number(creditLimit);
+              if (paymentTermsDays !== undefined) rawUpdate.payment_terms_days = Number(paymentTermsDays);
+              if (currentBalance !== undefined) rawUpdate.current_balance = Number(currentBalance);
+              else if (openingBalance !== undefined) rawUpdate.current_balance = Number(openingBalance);
+              if (status !== undefined) rawUpdate.status = status;
+
+              const updateRow = sanitizeRowForTable("customers", rawUpdate);
+
+              const { data: cust, error: custErr } = await supabaseAdmin
+                .from("customers")
+                .update(updateRow)
+                .eq("id", validId)
+                .select()
+                .single();
+
+              if (custErr) throw custErr;
+              await recordAuditLog({
+                entityType: "customer",
+                entityId: validId,
+                action: "update",
+                summary: `تحديث بيانات العميل: ${cust.name_ar}`,
+                after: { id: cust.id, code: cust.code, nameAr: cust.name_ar, status: cust.status },
+                organizationId: cust.organization_id || activeTenantOrgId,
+              });
+              return noCacheResponse({ success: true, data: mapCustomer(cust, payload.categoryName) });
+            }
+
+            case "delete_customer": {
+              const rawId = extractEntityId(payload);
+              const validId = cleanUUID(rawId, rawId || null);
+              if (!validId) return noCacheResponse({ success: false, message: "Valid customer ID is required" }, 400);
+
+              const { data: prevCust } = await supabaseAdmin.from("customers").select("id, name_ar, code").eq("id", validId).maybeSingle();
+              try {
+                const { error: delErr } = await supabaseAdmin.from("customers").delete().eq("id", validId);
+                if (delErr) {
+                  if (delErr.code === "23503") {
+                    await supabaseAdmin.from("customers").update({ status: "inactive" }).eq("id", validId);
+                    await recordAuditLog({
+                      entityType: "customer",
+                      entityId: validId,
+                      action: "update",
+                      summary: `تعطيل العميل لوجود فواتير مرتبطة: ${prevCust?.name_ar || validId}`,
+                      before: prevCust || { id: validId },
+                      after: { id: validId, status: "inactive" },
+                    });
+                    return noCacheResponse({ success: true, id: validId, status: "inactive" });
+                  }
+                  throw delErr;
+                }
+              } catch (err: any) {
+                if (err?.code === "23503") {
+                  await supabaseAdmin.from("customers").update({ status: "inactive" }).eq("id", validId);
+                  await recordAuditLog({
+                    entityType: "customer",
+                    entityId: validId,
+                    action: "update",
+                    summary: `تعطيل العميل لوجود فواتير مرتبطة: ${prevCust?.name_ar || validId}`,
+                    before: prevCust || { id: validId },
+                    after: { id: validId, status: "inactive" },
+                  });
+                  return noCacheResponse({ success: true, id: validId, status: "inactive" });
+                }
+                throw err;
+              }
+
+              await recordAuditLog({
+                entityType: "customer",
+                entityId: validId,
+                action: "delete",
+                summary: `حذف عميل: ${prevCust?.name_ar || validId}`,
+                before: prevCust || { id: validId },
+                after: null,
+              });
+              return noCacheResponse({ success: true, id: validId });
+            }
+
+            // ==========================================
+            // CUSTOMER CATEGORIES (CREATE, UPDATE, DELETE)
+            // ==========================================
+            case "create_customer_category": {
+              const { id, organizationId, code, nameAr, nameEn, description } = payload;
+              const validId = cleanUUID(id, null);
+              const validOrgId = cleanUUID(organizationId, getTenantOrgIdFallback());
+
+              let finalCode = (code || "").trim();
+              if (!finalCode) finalCode = "CCAT-" + Date.now().toString().slice(-4);
+
+              const insertRow: any = {
+                organization_id: validOrgId,
+                code: finalCode,
+                name_ar: nameAr || "تصنيف عملاء جديد",
+                name_en: nameEn || nameAr || "New Customer Category",
+                description: description || null,
+              };
+              if (validId) insertRow.id = validId;
+
+              try {
+                const { data: cat, error: catErr } = await supabaseAdmin
+                  .from("customer_categories")
+                  .insert([insertRow])
+                  .select()
+                  .single();
+
+                if (!catErr && cat) {
+                  return noCacheResponse({ success: true, data: mapCustomerCategory(cat) });
+                }
+              } catch (e) {
+                console.warn("customer_categories table insert skipped:", e);
+              }
+
+              return noCacheResponse({
+                success: true,
+                data: {
+                  id: validId || generateId(),
+                  organizationId: validOrgId,
+                  code: finalCode,
+                  nameAr: nameAr || "تصنيف عملاء جديد",
+                  nameEn: nameEn || nameAr || "New Customer Category",
+                  description: description || "",
+                  createdAt: new Date().toISOString(),
+                }
+              });
+            }
+
+            case "update_customer_category": {
+              const { id, code, nameAr, nameEn, description } = payload;
+              const validId = cleanUUID(id, null);
+              if (!validId) return noCacheResponse({ success: false, message: "Valid customer category ID is required" }, 400);
+
+              const updateRow: any = {};
+              if (code !== undefined) updateRow.code = code;
+              if (nameAr !== undefined) updateRow.name_ar = nameAr;
+              if (nameEn !== undefined) updateRow.name_en = nameEn;
+              if (description !== undefined) updateRow.description = description;
+
+              try {
+                const { data: cat, error: catErr } = await supabaseAdmin
+                  .from("customer_categories")
+                  .update(updateRow)
+                  .eq("id", validId)
+                  .select()
+                  .single();
+
+                if (!catErr && cat) {
+                  return noCacheResponse({ success: true, data: mapCustomerCategory(cat) });
+                }
+              } catch (e) {
+                console.warn("customer_categories table update skipped:", e);
+              }
+
+              return noCacheResponse({
+                success: true,
+                data: {
+                  id: validId,
+                  organizationId: getTenantOrgIdFallback(),
+                  code: code || "CCAT-01",
+                  nameAr: nameAr || "تصنيف",
+                  nameEn: nameEn || "Category",
+                  description: description || "",
+                }
+              });
+            }
+
+            case "delete_customer_category": {
+              const rawId = extractEntityId(payload);
+              const validId = cleanUUID(rawId, rawId || null);
+              if (!validId) return noCacheResponse({ success: false, message: "Valid customer category ID is required" }, 400);
+
+              try {
+                await supabaseAdmin.from("customer_categories").delete().eq("id", validId);
+              } catch (e) {
+                console.warn("customer_categories delete skipped:", e);
+              }
+
+              return noCacheResponse({ success: true, id: validId });
+            }
+
+            // ==========================================
+            // SUPPLIERS (CREATE, UPDATE, DELETE)
+            // ==========================================
+            case "create_supplier": {
+              const { id, organizationId, code, nameAr, nameEn, mobile, email, address, taxNumber, bankName, bankIban, openingBalance, currentBalance, status } = payload;
+              const validId = cleanUUID(id, null);
+              const validOrgId = cleanUUID(organizationId, getTenantOrgIdFallback());
+
+              const trimmedNameAr = (nameAr || "").trim();
+              const trimmedNameEn = (nameEn || "").trim();
+              const trimmedMobile = (mobile || "").trim();
+              const trimmedTax = (taxNumber || "").trim();
+
+              // 1. Validate Duplicate Supplier Name
+              if (trimmedNameAr) {
+                const { data: dupName } = await supabaseAdmin
+                  .from("suppliers")
+                  .select("id")
+                  .or(`name_ar.ilike.${trimmedNameAr},name_en.ilike.${trimmedNameAr}`)
+                  .limit(1);
+                if (dupName && dupName.length > 0) {
+                  return noCacheResponse({ success: false, message: `المورد "${trimmedNameAr}" مسجل بالفعل في النظام` }, 400);
+                }
+              }
+
+              // 2. Validate Duplicate Mobile
+              if (trimmedMobile && trimmedMobile !== "+20 100 0000000") {
+                const { data: dupMobile } = await supabaseAdmin
+                  .from("suppliers")
+                  .select("id")
+                  .eq("mobile", trimmedMobile)
+                  .limit(1);
+                if (dupMobile && dupMobile.length > 0) {
+                  return noCacheResponse({ success: false, message: `رقم الهاتف "${trimmedMobile}" مسجل بالفعل لمورد آخر` }, 400);
+                }
+              }
+
+              // 3. Validate Duplicate Tax Number
+              if (trimmedTax && trimmedTax !== "000000000000000") {
+                const { data: dupTax } = await supabaseAdmin
+                  .from("suppliers")
+                  .select("id")
+                  .eq("tax_number", trimmedTax)
+                  .limit(1);
+                if (dupTax && dupTax.length > 0) {
+                  return noCacheResponse({ success: false, message: `الرقم الضريبي "${trimmedTax}" مسجل بالفعل لمورد آخر` }, 400);
+                }
+              }
+
+              let finalCode = (code || "").trim();
+              if (!finalCode) finalCode = "SUPP-" + Date.now().toString().slice(-4);
+
+              const numOpening = Number(openingBalance) || 0;
+              const numCurr = Number(currentBalance) || 0;
+              const finalBalance = numCurr !== 0 ? numCurr : numOpening;
+
+              const insertRow: any = sanitizeRowForTable("suppliers", {
+                id: validId || undefined,
+                organization_id: validOrgId,
+                code: finalCode,
+                name_ar: trimmedNameAr || "مورد جديد",
+                name_en: trimmedNameEn || trimmedNameAr || "New Supplier",
+                mobile: trimmedMobile || null,
+                email: email || null,
+                address: address || null,
+                tax_number: trimmedTax || null,
+                bank_name: bankName || null,
+                bank_iban: bankIban || null,
+                current_balance: finalBalance,
+                status: status || "active",
+              });
+
+              const { data: supp, error: suppErr } = await supabaseAdmin
+                .from("suppliers")
+                .insert([insertRow])
+                .select()
+                .single();
+
+              if (suppErr) throw suppErr;
+              await recordAuditLog({
+                entityType: "supplier",
+                entityId: supp.id,
+                action: "create",
+                summary: `إضافة مورد: ${supp.name_ar} (${supp.code})`,
+                after: { id: supp.id, code: supp.code, nameAr: supp.name_ar },
+                organizationId: supp.organization_id || validOrgId,
+              });
+              return noCacheResponse({ success: true, data: mapSupplier(supp) });
+            }
+
+            case "update_supplier": {
+              const { id, code, nameAr, nameEn, mobile, email, address, taxNumber, bankName, bankIban, openingBalance, currentBalance, status } = payload;
+              const validId = cleanUUID(id, null);
+              if (!validId) return noCacheResponse({ success: false, message: "Valid supplier ID is required" }, 400);
+
+              const trimmedNameAr = (nameAr || "").trim();
+              const trimmedMobile = (mobile || "").trim();
+              const trimmedTax = (taxNumber || "").trim();
+
+              // 1. Validate Duplicate Supplier Name
+              if (trimmedNameAr) {
+                const { data: dupName } = await supabaseAdmin
+                  .from("suppliers")
+                  .select("id")
+                  .neq("id", validId)
+                  .or(`name_ar.ilike.${trimmedNameAr},name_en.ilike.${trimmedNameAr}`)
+                  .limit(1);
+                if (dupName && dupName.length > 0) {
+                  return noCacheResponse({ success: false, message: `المورد "${trimmedNameAr}" مسجل بالفعل لمورد آخر` }, 400);
+                }
+              }
+
+              // 2. Validate Duplicate Mobile
+              if (trimmedMobile && trimmedMobile !== "+20 100 0000000") {
+                const { data: dupMobile } = await supabaseAdmin
+                  .from("suppliers")
+                  .select("id")
+                  .neq("id", validId)
+                  .eq("mobile", trimmedMobile)
+                  .limit(1);
+                if (dupMobile && dupMobile.length > 0) {
+                  return noCacheResponse({ success: false, message: `رقم الهاتف "${trimmedMobile}" مسجل بالفعل لمورد آخر` }, 400);
+                }
+              }
+
+              // 3. Validate Duplicate Tax Number
+              if (trimmedTax && trimmedTax !== "000000000000000") {
+                const { data: dupTax } = await supabaseAdmin
+                  .from("suppliers")
+                  .select("id")
+                  .neq("id", validId)
+                  .eq("tax_number", trimmedTax)
+                  .limit(1);
+                if (dupTax && dupTax.length > 0) {
+                  return noCacheResponse({ success: false, message: `الرقم الضريبي "${trimmedTax}" مسجل بالفعل لمورد آخر` }, 400);
+                }
+              }
+
+              const rawUpdate: any = {};
+              if (code !== undefined) rawUpdate.code = code;
+              if (nameAr !== undefined) rawUpdate.name_ar = nameAr;
+              if (nameEn !== undefined) rawUpdate.name_en = nameEn;
+              if (mobile !== undefined) rawUpdate.mobile = mobile;
+              if (email !== undefined) rawUpdate.email = email;
+              if (address !== undefined) rawUpdate.address = address;
+              if (taxNumber !== undefined) rawUpdate.tax_number = taxNumber;
+              if (bankName !== undefined) rawUpdate.bank_name = bankName;
+              if (bankIban !== undefined) rawUpdate.bank_iban = bankIban;
+              if (currentBalance !== undefined) rawUpdate.current_balance = Number(currentBalance);
+              else if (openingBalance !== undefined) rawUpdate.current_balance = Number(openingBalance);
+              if (status !== undefined) rawUpdate.status = status;
+
+              const updateRow = sanitizeRowForTable("suppliers", rawUpdate);
+
+              const { data: supp, error: suppErr } = await supabaseAdmin
+                .from("suppliers")
+                .update(updateRow)
+                .eq("id", validId)
+                .select()
+                .single();
+
+              if (suppErr) throw suppErr;
+              await recordAuditLog({
+                entityType: "supplier",
+                entityId: validId,
+                action: "update",
+                summary: `تحديث بيانات المورد: ${supp.name_ar}`,
+                after: { id: supp.id, code: supp.code, nameAr: supp.name_ar, status: supp.status },
+                organizationId: supp.organization_id || activeTenantOrgId,
+              });
+              return noCacheResponse({ success: true, data: mapSupplier(supp) });
+            }
+
+            case "delete_supplier": {
+              const rawId = extractEntityId(payload);
+              const validId = cleanUUID(rawId, rawId || null);
+              if (!validId) return noCacheResponse({ success: false, message: "Valid supplier ID is required" }, 400);
+
+              const { data: prevSupp } = await supabaseAdmin.from("suppliers").select("id, name_ar, code").eq("id", validId).maybeSingle();
+              try {
+                const { error: delErr } = await supabaseAdmin.from("suppliers").delete().eq("id", validId);
+                if (delErr) {
+                  if (delErr.code === "23503") {
+                    await supabaseAdmin.from("suppliers").update({ status: "inactive" }).eq("id", validId);
+                    await recordAuditLog({
+                      entityType: "supplier",
+                      entityId: validId,
+                      action: "update",
+                      summary: `تعطيل المورد لوجود فواتير مرتبطة: ${prevSupp?.name_ar || validId}`,
+                      before: prevSupp || { id: validId },
+                      after: { id: validId, status: "inactive" },
+                    });
+                    return noCacheResponse({ success: true, id: validId, status: "inactive" });
+                  }
+                  throw delErr;
+                }
+              } catch (err: any) {
+                if (err?.code === "23503") {
+                  await supabaseAdmin.from("suppliers").update({ status: "inactive" }).eq("id", validId);
+                  await recordAuditLog({
+                    entityType: "supplier",
+                    entityId: validId,
+                    action: "update",
+                    summary: `تعطيل المورد لوجود فواتير مرتبطة: ${prevSupp?.name_ar || validId}`,
+                    before: prevSupp || { id: validId },
+                    after: { id: validId, status: "inactive" },
+                  });
+                  return noCacheResponse({ success: true, id: validId, status: "inactive" });
+                }
+                throw err;
+              }
+
+              await recordAuditLog({
+                entityType: "supplier",
+                entityId: validId,
+                action: "delete",
+                summary: `حذف مورد: ${prevSupp?.name_ar || validId}`,
+                before: prevSupp || { id: validId },
+                after: null,
+              });
+              return noCacheResponse({ success: true, id: validId });
+            }
+
+            // ==========================================
+            // WAREHOUSES (CREATE, UPDATE, DELETE)
+            // ==========================================
+            case "create_warehouse": {
+              const { id, organizationId, branchId, code, nameAr, nameEn, location, managerName, managerPhone, isDefault } = payload;
+              const validId = cleanUUID(id, null);
+              const validOrgId = cleanUUID(organizationId, getTenantOrgIdFallback());
+              const validBranchId = cleanUUID(branchId, getTenantBranchIdFallback());
+
+              let finalCode = (code || "").trim();
+              if (!finalCode) finalCode = "WH-" + Date.now().toString().slice(-3);
+
+              const insertRow: any = {
+                organization_id: validOrgId,
+                branch_id: validBranchId,
+                code: finalCode,
+                name_ar: nameAr || "مستودع جديد",
+                name_en: nameEn || nameAr || "New Warehouse",
+                location: location || null,
+                manager_name: managerName || null,
+                manager_phone: managerPhone || null,
+                is_default: Boolean(isDefault),
+              };
+              if (validId) insertRow.id = validId;
+
+              const { data: wh, error: whErr } = await supabaseAdmin
+                .from("warehouses")
+                .insert([insertRow])
+                .select()
+                .single();
+
+              if (whErr) throw whErr;
+              return noCacheResponse({ success: true, data: mapWarehouse(wh) });
+            }
+
+            case "update_warehouse": {
+              const { id, code, nameAr, nameEn, location, managerName, managerPhone, isDefault } = payload;
+              const validId = cleanUUID(id, null);
+              if (!validId) return noCacheResponse({ success: false, message: "Valid warehouse ID is required" }, 400);
+
+              const updateRow: any = {};
+              if (code !== undefined) updateRow.code = code;
+              if (nameAr !== undefined) updateRow.name_ar = nameAr;
+              if (nameEn !== undefined) updateRow.name_en = nameEn;
+              if (location !== undefined) updateRow.location = location;
+              if (managerName !== undefined) updateRow.manager_name = managerName;
+              if (managerPhone !== undefined) updateRow.manager_phone = managerPhone;
+              if (isDefault !== undefined) updateRow.is_default = Boolean(isDefault);
+
+              const { data: wh, error: whErr } = await supabaseAdmin
+                .from("warehouses")
+                .update(updateRow)
+                .eq("id", validId)
+                .select()
+                .single();
+
+              if (whErr) throw whErr;
+              return noCacheResponse({ success: true, data: mapWarehouse(wh) });
+            }
+
+            case "delete_warehouse": {
+              const rawId = extractEntityId(payload);
+              const validId = cleanUUID(rawId, rawId || null);
+              if (!validId) return noCacheResponse({ success: false, message: "Valid warehouse ID is required" }, 400);
+
+              try {
+                await supabaseAdmin.from("product_warehouse_stock").delete().eq("warehouse_id", validId);
+                const { error: delErr } = await supabaseAdmin.from("warehouses").delete().eq("id", validId);
+                if (delErr && delErr.code === "23503") {
+                  await supabaseAdmin.from("warehouses").update({ is_default: false }).eq("id", validId);
+                  return noCacheResponse({ success: true, id: validId });
+                }
+                if (delErr) throw delErr;
+              } catch (err: any) {
+                if (err?.code === "23503") {
+                  return noCacheResponse({ success: true, id: validId });
+                }
+                throw err;
+              }
+
+              return noCacheResponse({ success: true, id: validId });
+            }
+
+            // ==========================================
+            // COST CENTERS (CREATE, UPDATE, DELETE)
+            // ==========================================
+            case "create_cost_center": {
+              const { id, organizationId, code, nameAr, nameEn, parentId, level, isActive, type, costCenterType } = payload;
+              const validId = cleanUUID(id, null);
+              const validOrgId = cleanUUID(organizationId, getTenantOrgIdFallback());
+
+              let finalCode = (code || "").trim();
+              if (!finalCode) finalCode = "CC-" + Date.now().toString().slice(-4);
+
+              const chosenType = costCenterType || type || "expense";
+              const rawInsert: any = {
+                id: validId || undefined,
+                organization_id: validOrgId,
+                code: finalCode,
+                name_ar: nameAr || "مركز تكلفة جديد",
+                name_en: nameEn || nameAr || "New Cost Center",
+                parent_id: cleanUUID(parentId, null),
+                level: Number(level) || 1,
+                is_active: isActive !== false,
+              };
+
+              const insertRow = sanitizeRowForTable("cost_centers", rawInsert);
+
+              const { data: cc, error: ccErr } = await supabaseAdmin
+                .from("cost_centers")
+                .insert([insertRow])
+                .select()
+                .single();
+
+              if (ccErr) throw ccErr;
+              if (cc) cc.cost_center_type = chosenType;
+              return noCacheResponse({ success: true, data: mapCostCenter(cc) });
+            }
+
+            case "update_cost_center": {
+              const { id, code, nameAr, nameEn, parentId, level, isActive, type, costCenterType } = payload;
+              const validId = cleanUUID(id, null);
+              if (!validId) return noCacheResponse({ success: false, message: "Valid cost center ID is required" }, 400);
+
+              const chosenType = costCenterType || type;
+              const rawUpdate: any = {};
+              if (code !== undefined) rawUpdate.code = code;
+              if (nameAr !== undefined) rawUpdate.name_ar = nameAr;
+              if (nameEn !== undefined) rawUpdate.name_en = nameEn;
+              if (parentId !== undefined) rawUpdate.parent_id = cleanUUID(parentId, null);
+              if (level !== undefined) rawUpdate.level = Number(level);
+              if (isActive !== undefined) rawUpdate.is_active = Boolean(isActive);
+
+              const updateRow = sanitizeRowForTable("cost_centers", rawUpdate);
+
+              const { data: cc, error: ccErr } = await supabaseAdmin
+                .from("cost_centers")
+                .update(updateRow)
+                .eq("id", validId)
+                .select()
+                .single();
+
+              if (ccErr) throw ccErr;
+              if (cc && chosenType) cc.cost_center_type = chosenType;
+              return noCacheResponse({ success: true, data: mapCostCenter(cc) });
+            }
+
+            case "delete_cost_center": {
+              const rawId = extractEntityId(payload);
+              const validId = cleanUUID(rawId, rawId || null);
+              if (!validId) return noCacheResponse({ success: false, message: "Valid cost center ID is required" }, 400);
+
+              try {
+                const { error: delErr } = await supabaseAdmin.from("cost_centers").delete().eq("id", validId);
+                if (delErr && delErr.code === "23503") {
+                  await supabaseAdmin.from("cost_centers").update({ is_active: false }).eq("id", validId);
+                  return noCacheResponse({ success: true, id: validId });
+                }
+                if (delErr) throw delErr;
+              } catch (err: any) {
+                if (err?.code === "23503") {
+                  return noCacheResponse({ success: true, id: validId });
+                }
+                throw err;
+              }
+
+              return noCacheResponse({ success: true, id: validId });
+            }
+
+            // ==========================================
+            // SALES INVOICES (CREATE, DELETE)
+            // ==========================================
+            case "create_sales_invoice": {
+              const {
+                id, organizationId, branchId, invoiceType, invoiceNumber, date, dueDate, customerId,
+                customerName, customerTaxNumber, salesRepId, salesRepName, warehouseId,
+                status, paymentMethod, treasuryAccountId, cardTreasuryId, paymentSplits,
+                items, subtotal, discountType, discountValue, discountTotal, taxTotal,
+                grandTotal, paidAmount, dueAmount, notes, createdBy
+              } = payload;
+
+              const validId = cleanUUID(id, null);
+              const validOrgId = cleanUUID(organizationId, getTenantOrgIdFallback()) || getTenantOrgIdFallback();
+              const validBranchId = cleanUUID(branchId, getTenantBranchIdFallback());
+              const validWhId = cleanUUID(warehouseId, getTenantWarehouseIdFallback());
+              const validCustId = cleanUUID(customerId, null) || await resolveDefaultPosCustomerId(supabaseAdmin, validOrgId);
+              const candidateRepId = cleanUUID(salesRepId, null);
+              // sales_rep_id is optional: only send if the user exists in tenant's `users` table, else NULL
+              const validRepId = await resolveValidTenantUserId(supabaseAdmin, candidateRepId);
+
+              let existingSalesRow: any = null;
+              if (validId) {
+                const { data: exRow } = await supabaseAdmin
+                  .from("sales_invoices")
+                  .select("id, invoice_number, notes, customer_id, status, paid_amount, due_amount, grand_total")
+                  .eq("id", validId)
+                  .maybeSingle();
+                existingSalesRow = exRow;
+              }
+
+              const existingTypeMatch = /\[TYPE:([^\]]+)\]/.exec(existingSalesRow?.notes || "");
+              const existingInvType = existingTypeMatch ? existingTypeMatch[1] : undefined;
+              const invType = invoiceType || existingInvType || "tax_invoice";
+              const isPosSale =
+                payload.source === "pos" ||
+                String(invoiceNumber || "").startsWith("POS-") ||
+                String(notes || "").includes("(POS)");
+              const effDate = date || new Date().toISOString().split("T")[0];
+
+              // 1. POS shift enforcement: POS checkout requires an active open shift
+              if (isPosSale && invType !== "quotation") {
+                const shifts = await listPosShifts(validOrgId || activeTenantOrgId);
+                const hasOpenShift = shifts.some((s: any) => s.status === "open");
+                if (!hasOpenShift) {
+                  throw new ArabicBusinessError(
+                    "لا توجد وردية كاشير مفتوحة حالياً. يرجى فتح وردية جديدة من شاشة نقطة البيع قبل إتمام البيع.",
+                    400,
+                    "POS_SHIFT_REQUIRED"
+                  );
+                }
+              }
+
+              // 2. Tenant business policies + default VAT + negative stock check
+              const [policies, orgRowRes] = await Promise.all([
+                getTenantBusinessPolicies(validOrgId || activeTenantOrgId),
+                supabaseAdmin.from("organizations").select("default_vat_rate").eq("id", validOrgId || activeTenantOrgId).maybeSingle(),
+              ]);
+              const orgDefaultVat =
+                orgRowRes.data?.default_vat_rate !== null &&
+                  orgRowRes.data?.default_vat_rate !== undefined &&
+                  !isNaN(Number(orgRowRes.data.default_vat_rate))
+                  ? Number(orgRowRes.data.default_vat_rate)
+                  : 14;
+
+              let previousSalesItems: any[] = [];
+              if (validId) {
+                const { data: prevItRows } = await supabaseAdmin
+                  .from("sales_invoice_items")
+                  .select("product_id, warehouse_id, quantity")
+                  .eq("sales_invoice_id", validId);
+                previousSalesItems = prevItRows || [];
+              }
+
+              if (invType !== "quotation" && Array.isArray(items) && items.length > 0 && !policies.allowNegativeStock) {
+                const neededByKey = new Map<string, { productId: string; warehouseId: string; productName: string; qty: number }>();
+                for (const it of items) {
+                  const pId = cleanUUID(it.productId || it.product_id, null);
+                  const wId = cleanUUID(it.warehouseId || it.warehouse_id, validWhId);
+                  if (!pId || !wId) continue;
+                  const key = `${pId}:${wId}`;
+                  const cur = neededByKey.get(key) || { productId: pId, warehouseId: wId, productName: it.productName || it.product_name || "صنف", qty: 0 };
+                  cur.qty += Number(it.quantity) || 0;
+                  neededByKey.set(key, cur);
+                }
+                for (const [, reqItem] of neededByKey.entries()) {
+                  const { data: stockRow } = await supabaseAdmin
+                    .from("product_warehouse_stock")
+                    .select("quantity")
+                    .eq("product_id", reqItem.productId)
+                    .eq("warehouse_id", reqItem.warehouseId)
+                    .maybeSingle();
+                  const existingPrevQty =
+                    existingInvType !== "quotation"
+                      ? previousSalesItems
+                        .filter((p) => p.product_id === reqItem.productId && p.warehouse_id === reqItem.warehouseId)
+                        .reduce((s, p) => s + (Number(p.quantity) || 0), 0)
+                      : 0;
+                  const availableQty = (Number(stockRow?.quantity) || 0) + existingPrevQty;
+                  if (reqItem.qty > availableQty + 0.0001) {
+                    throw new ArabicBusinessError(
+                      `الكمية المطلوبة من الصنف "${reqItem.productName}" (${reqItem.qty}) تتجاوز الرصيد المتاح بالمستودع (${availableQty}).`,
+                      400,
+                      "INSUFFICIENT_STOCK"
+                    );
+                  }
+                }
+              }
+
+              const { data: tenantTreasuries } = await supabaseAdmin
+                .from("treasury_accounts")
+                .select("id, type, is_default, gl_account_id, balance")
+                .eq("organization_id", validOrgId);
+
+              const resolvedPay = resolveSalesPaymentSplits({
+                paymentMethod,
+                treasuryAccountId: cleanUUID(treasuryAccountId, null) || undefined,
+                cardTreasuryId: cleanUUID(cardTreasuryId, null) || undefined,
+                paymentSplits,
+                status: status || "unpaid",
+                grandTotal: Number(grandTotal) || 0,
+                paidAmount: Number(paidAmount) || 0,
+                dueAmount: Number(dueAmount) || 0,
+                treasuries: tenantTreasuries || [],
+                fallbackCashTreasuryId: tenantStore.defaults.treasuryId,
+              });
+
+              const cleanRawNotes = String(notes || "")
+                .replace(/\[TYPE:[^\]]*\]/g, "")
+                .replace(/\[DISC:[^\]]*\]/g, "")
+                .replace(/\[POSPAY:\{[^\]]*\}\]/g, "")
+                .trim();
+              const payTag =
+                invType !== "quotation" && resolvedPay.paymentSplits.length > 0
+                  ? `[POSPAY:${JSON.stringify(resolvedPay)}]`
+                  : "";
+              const taggedNotes = `[TYPE:${invType}][DISC:${discountType || "percentage"}:${Number(discountValue) || 0}]${payTag} ${cleanRawNotes}`.trim();
+
+              let finalInvoiceNumber = (invoiceNumber || existingSalesRow?.invoice_number || "").trim();
+              const numPrefix = invType === "quotation" ? "QUOT" : isPosSale ? "POS" : "INV";
+              if (
+                !finalInvoiceNumber ||
+                isLegacyRandomNumber(finalInvoiceNumber, "INV") ||
+                isLegacyRandomNumber(finalInvoiceNumber, "POS") ||
+                isLegacyRandomNumber(finalInvoiceNumber, "QUOT")
+              ) {
+                finalInvoiceNumber = await getNextSequentialNumber(numPrefix, "sales_invoices", "invoice_number", validOrgId, effDate);
+              }
+
+              const insertRow: any = {
+                organization_id: validOrgId,
+                branch_id: validBranchId,
+                invoice_number: finalInvoiceNumber,
+                date: date || new Date().toISOString().split("T")[0],
+                due_date: dueDate || date || new Date().toISOString().split("T")[0],
+                customer_id: validCustId,
+                customer_name: customerName || "عميل نقدي",
+                customer_tax_number: customerTaxNumber || null,
+                sales_rep_id: validRepId,
+                sales_rep_name: salesRepName || null,
+                warehouse_id: validWhId,
+                status: status || "unpaid",
+                subtotal: Number(subtotal) || 0,
+                discount_total: Number(discountTotal) || 0,
+                tax_total: Number(taxTotal) || 0,
+                grand_total: Number(grandTotal) || 0,
+                paid_amount: Number(paidAmount) || 0,
+                due_amount: Number(dueAmount) || 0,
+                notes: taggedNotes || null,
+                created_by: createdBy || null,
+              };
+              if (validId) insertRow.id = validId;
+
+              const { data: inv, error: invErr } = await supabaseAdmin
+                .from("sales_invoices")
+                .upsert([insertRow], { onConflict: "id" })
+                .select()
+                .single();
+
+              if (invErr) throw invErr;
+
+              if (validId && inv?.id) {
+                const { data: previousItems } = await supabaseAdmin
+                  .from("sales_invoice_items")
+                  .select("product_id, warehouse_id, quantity")
+                  .eq("sales_invoice_id", validId);
+
+                if (previousItems && previousItems.length > 0 && existingInvType !== "quotation" && invType !== "quotation") {
+                  for (const prevIt of previousItems) {
+                    if (prevIt.product_id && prevIt.warehouse_id) {
+                      const { data: currStock } = await supabaseAdmin
+                        .from("product_warehouse_stock")
+                        .select("quantity")
+                        .eq("product_id", prevIt.product_id)
+                        .eq("warehouse_id", prevIt.warehouse_id)
+                        .maybeSingle();
+
+                      const restoredQty = (Number(currStock?.quantity) || 0) + Number(prevIt.quantity);
+                      await supabaseAdmin
+                        .from("product_warehouse_stock")
+                        .upsert([{
+                          product_id: prevIt.product_id,
+                          warehouse_id: prevIt.warehouse_id,
+                          quantity: restoredQty,
+                        }], { onConflict: "product_id,warehouse_id" });
+                    }
+                  }
+                }
+
+                await supabaseAdmin.from("sales_invoice_items").delete().eq("sales_invoice_id", validId);
+                await supabaseAdmin.from("stock_movements").delete().eq("reference_id", validId);
+              }
+
+              const mappedItems: any[] = [];
+
+              // Insert Line Items, Update Stock & Create Stock Movements (only if not a quotation)
+              if (items && items.length > 0 && inv?.id) {
+                const itemRows = items.map((it: any) => {
+                  const rowId = cleanUUID(it.id, generateId());
+                  const rawTaxRate = it.taxRate !== undefined ? it.taxRate : it.tax_rate;
+                  const parsedTaxRate = (rawTaxRate !== undefined && rawTaxRate !== null && !isNaN(Number(rawTaxRate))) ? Number(rawTaxRate) : 14;
+                  const parsedTaxAmt = Number(it.taxAmount !== undefined ? it.taxAmount : it.tax_amount) || 0;
+                  return {
+                    id: rowId,
+                    sales_invoice_id: inv.id,
+                    product_id: cleanUUID(it.productId || it.product_id, null),
+                    product_name: it.productName || it.product_name || "صنف",
+                    warehouse_id: cleanUUID(it.warehouseId || it.warehouse_id, validWhId),
+                    quantity: Number(it.quantity) || 1,
+                    unit_price: Number(it.unitPrice || it.unit_price) || 0,
+                    cost_price: Number(it.costPrice || it.cost_price) || 0,
+                    discount_percent: Number(it.discountPercent || it.discount_percent) || 0,
+                    discount_amount: Number(it.discountAmount || it.discount_amount) || 0,
+                    tax_rate: parsedTaxAmt === 0 ? 0 : parsedTaxRate,
+                    tax_amount: parsedTaxAmt,
+                    total: Number(it.total) || 0,
+                  };
+                });
+
+                const { error: itemsErr } = await supabaseAdmin.from("sales_invoice_items").insert(itemRows);
+                if (itemsErr) {
+                  console.error("Error inserting invoice items:", itemsErr);
+                  throw new Error("Failed to insert sales invoice items: " + itemsErr.message);
+                }
+
+                for (const it of itemRows) {
+                  mappedItems.push({
+                    id: it.id,
+                    productId: it.product_id,
+                    productName: it.product_name,
+                    warehouseId: it.warehouse_id,
+                    quantity: it.quantity,
+                    unitPrice: it.unit_price,
+                    costPrice: it.cost_price,
+                    discountPercent: it.discount_percent,
+                    discountAmount: it.discount_amount,
+                    taxRate: it.tax_rate,
+                    taxAmount: it.tax_amount,
+                    total: it.total,
+                  });
+
+                  // If actual tax invoice, affect stock
+                  if (it.product_id && invType !== "quotation") {
+                    const movRow = sanitizeRowForTable("stock_movements", {
+                      organization_id: validOrgId,
+                      product_id: it.product_id,
+                      warehouse_id: it.warehouse_id,
+                      movement_type: "sales_issue",
+                      reference_id: inv.id,
+                      reference_number: inv.invoice_number,
+                      date: inv.date,
+                      quantity: -Math.abs(it.quantity),
+                      unit_cost: it.cost_price,
+                      total_cost: -Math.abs(it.cost_price * it.quantity),
+                      balance_quantity: 0,
+                      notes: `[PARTNER:customer:${validCustId || ""}:${customerName || ""}] صرف مبيعات فاتورة ${inv.invoice_number}`,
+                    });
+                    const { error: smErr } = await supabaseAdmin.from("stock_movements").insert([movRow]);
+                    if (smErr) console.error("Error inserting sales stock movement:", smErr);
+
+                    // Decrement Product Warehouse Stock
+                    const { data: currentStockRow } = await supabaseAdmin
+                      .from("product_warehouse_stock")
+                      .select("quantity")
+                      .eq("product_id", it.product_id)
+                      .eq("warehouse_id", it.warehouse_id)
+                      .maybeSingle();
+
+                    const newQty = policies.allowNegativeStock
+                      ? (Number(currentStockRow?.quantity) || 0) - it.quantity
+                      : Math.max(0, (Number(currentStockRow?.quantity) || 0) - it.quantity);
+                    await supabaseAdmin
+                      .from("product_warehouse_stock")
+                      .upsert([{
+                        product_id: it.product_id,
+                        warehouse_id: it.warehouse_id,
+                        quantity: newQty,
+                      }], { onConflict: "product_id,warehouse_id" });
+
+                    await recalculateProductStockMovementRunningBalances(it.product_id, it.warehouse_id);
+                  }
+                }
+              }
+
+              // Atomically update customer & treasury balances in PostgreSQL (only for non-quotations; apply delta on edit)
+              if (invType !== "quotation") {
+                const prevWasPosting = Boolean(existingSalesRow && existingInvType !== "quotation");
+                const parsePosPay = (rawNotes?: string | null) => {
+                  const m = /\[POSPAY:(\{[^\]]*\})\]/.exec(rawNotes || "");
+                  if (!m) return null;
+                  try { return JSON.parse(m[1]); } catch { return null; }
+                };
+                const prevPayMeta = prevWasPosting ? parsePosPay(existingSalesRow?.notes) : null;
+                const prevSplits: Array<{ method: string; amount: number; treasuryAccountId?: string }> =
+                  Array.isArray(prevPayMeta?.paymentSplits) ? prevPayMeta.paymentSplits : [];
+                const prevCreditDue = prevWasPosting
+                  ? (prevSplits.length > 0
+                    ? prevSplits.filter((sp) => sp.method === "credit").reduce((s, sp) => s + (Number(sp.amount) || 0), 0)
+                    : (existingSalesRow.status === "unpaid" || existingSalesRow.status === "partially_paid")
+                      ? Number(existingSalesRow.due_amount) || 0
+                      : 0)
+                  : 0;
+                const nextCreditDue =
+                  resolvedPay.paymentSplits.length > 0
+                    ? resolvedPay.paymentSplits.filter((sp) => sp.method === "credit").reduce((s, sp) => s + (Number(sp.amount) || 0), 0)
+                    : (status === "unpaid" || status === "partially_paid")
+                      ? Number(dueAmount) || Number(grandTotal) || 0
+                      : 0;
+
+                if (validCustId) {
+                  if (prevWasPosting && existingSalesRow.customer_id && existingSalesRow.customer_id !== validCustId && prevCreditDue > 0) {
+                    const { data: prevCust } = await supabaseAdmin
+                      .from("customers")
+                      .select("current_balance")
+                      .eq("id", existingSalesRow.customer_id)
+                      .maybeSingle();
+                    if (prevCust) {
+                      await supabaseAdmin
+                        .from("customers")
+                        .update({ current_balance: Math.max(0, (Number(prevCust.current_balance) || 0) - prevCreditDue) })
+                        .eq("id", existingSalesRow.customer_id);
+                    }
+                  }
+
+                  const custDelta = prevWasPosting && existingSalesRow.customer_id === validCustId ? nextCreditDue - prevCreditDue : nextCreditDue;
+                  if (Math.abs(custDelta) > 0.0001) {
+                    const { data: currentCust } = await supabaseAdmin
+                      .from("customers")
+                      .select("current_balance")
+                      .eq("id", validCustId)
+                      .maybeSingle();
+                    if (currentCust) {
+                      await supabaseAdmin
+                        .from("customers")
+                        .update({
+                          current_balance: Math.max(0, (Number(currentCust.current_balance) || 0) + custDelta),
+                        })
+                        .eq("id", validCustId);
+                    }
+                  }
+                }
+
+                // Update treasury_accounts.balance for each cash / card payment split
+                const treasuryDeltas = new Map<string, number>();
+                for (const prevSp of prevSplits) {
+                  if ((prevSp.method === "cash" || prevSp.method === "card") && prevSp.treasuryAccountId) {
+                    treasuryDeltas.set(
+                      prevSp.treasuryAccountId,
+                      (treasuryDeltas.get(prevSp.treasuryAccountId) || 0) - (Number(prevSp.amount) || 0)
+                    );
+                  }
+                }
+                for (const nextSp of resolvedPay.paymentSplits) {
+                  if ((nextSp.method === "cash" || nextSp.method === "card") && nextSp.treasuryAccountId) {
+                    treasuryDeltas.set(
+                      nextSp.treasuryAccountId,
+                      (treasuryDeltas.get(nextSp.treasuryAccountId) || 0) + (Number(nextSp.amount) || 0)
+                    );
+                  }
+                }
+                for (const [tid, trDelta] of treasuryDeltas.entries()) {
+                  if (Math.abs(trDelta) < 0.0001) continue;
+                  const { data: trRow } = await supabaseAdmin
+                    .from("treasury_accounts")
+                    .select("balance")
+                    .eq("id", tid)
+                    .maybeSingle();
+                  if (trRow) {
+                    await supabaseAdmin
+                      .from("treasury_accounts")
+                      .update({ balance: (Number(trRow.balance) || 0) + trDelta })
+                      .eq("id", tid);
+                  }
+                }
+              }
+
+              // Auto-post live journal entry to General Ledger & Trial Balance (non-quotations)
+              if (invType !== "quotation" && inv?.id) {
+                await autoPostDocumentJournal(
+                  "sales_invoice",
+                  inv,
+                  mappedItems,
+                  validOrgId || getTenantOrgIdFallback(),
+                  validBranchId || getTenantBranchIdFallback() || "",
+                  resolvedPay.paymentSplits
+                );
+                await syncStoredBalancesFromJournal(supabaseAdmin);
+              }
+
+              const mappedInvoice = mapSalesInvoice(inv, mappedItems);
+              await recordAuditLog({
+                entityType: "sales_invoice",
+                entityId: inv.id,
+                action: existingSalesRow ? "update" : invType === "quotation" ? "create" : "post",
+                summary: `${invType === "quotation" ? "عرض سعر" : "فاتورة مبيعات"} رقم ${inv.invoice_number} — ${inv.customer_name} (${Number(inv.grand_total) || 0})`,
+                before: existingSalesRow || null,
+                after: mappedInvoice,
+                organizationId: validOrgId,
+              });
+              return noCacheResponse({ success: true, data: mappedInvoice });
+            }
+
+        case "delete_sales_invoice": {
+              const rawId = extractEntityId(payload);
+              const validId = cleanUUID(rawId, rawId || null);
+              if (!validId) return noCacheResponse({ success: false, message: "Valid sales invoice ID is required" }, 400);
+
+              // Check whether record being deleted is a quotation (non-posting)
+              const { data: delInvRow } = await supabaseAdmin
+                .from("sales_invoices")
+                .select("id, notes, customer_id, status, due_amount")
+                .eq("id", validId)
+                .maybeSingle();
+              const isDeletingQuotation = Boolean(delInvRow?.notes && delInvRow.notes.includes("[TYPE:quotation]"));
+
+              // 1. Restore product warehouse stock before deleting (ONLY for actual invoices, NEVER quotations)
+              const { data: oldItems } = await supabaseAdmin
+                .from("sales_invoice_items")
+                .select("product_id, warehouse_id, quantity")
+                .eq("sales_invoice_id", validId);
+
+              if (!isDeletingQuotation && oldItems && oldItems.length > 0) {
+                for (const it of oldItems) {
+                  if (it.product_id && it.warehouse_id) {
+                    const { data: currStock } = await supabaseAdmin
+                      .from("product_warehouse_stock")
+                      .select("quantity")
+                      .eq("product_id", it.product_id)
+                      .eq("warehouse_id", it.warehouse_id)
+                      .maybeSingle();
+
+                    const restoredQty = (Number(currStock?.quantity) || 0) + Number(it.quantity);
+                    await supabaseAdmin
+                      .from("product_warehouse_stock")
+                      .upsert([{
+                        product_id: it.product_id,
+                        warehouse_id: it.warehouse_id,
+                        quantity: restoredQty,
+                      }], { onConflict: "product_id,warehouse_id" });
+                  }
+                }
+              }
+
+              await supabaseAdmin.from("sales_invoice_items").delete().eq("sales_invoice_id", validId);
+              await supabaseAdmin.from("stock_movements").delete().eq("reference_id", validId);
+
+              // Clean up journal lines & entries
+              const { data: oldJEs } = await supabaseAdmin.from("journal_entries").select("id").eq("reference_id", validId);
+              if (oldJEs && oldJEs.length > 0) {
+                const jeIds = oldJEs.map((j: any) => j.id);
+                await supabaseAdmin.from("journal_lines").delete().in("journal_entry_id", jeIds);
+                await supabaseAdmin.from("journal_entries").delete().in("id", jeIds);
+              }
+
+              const { error: delErr } = await supabaseAdmin.from("sales_invoices").delete().eq("id", validId);
+              if (delErr) throw delErr;
+
+              await recordAuditLog({
+                entityType: "sales_invoice",
+                entityId: validId,
+                action: "delete",
+                summary: `حذف فاتورة مبيعات / عرض سعر (${validId})`,
+                before: delInvRow || null,
+              });
+              return noCacheResponse({ success: true, id: validId });
+            }
+
+            // ==========================================
+            // SALES RETURNS (CREATE, DELETE)
+            // ==========================================
+            case "create_sales_return": {
+              const {
+                id, organizationId, branchId, returnNumber, originalInvoiceId, originalInvoiceNumber,
+                date, customerId, customerName, warehouseId, items, subtotal, taxTotal, grandTotal,
+                refundMethod, treasuryAccountId, status, notes, createdBy
+              } = payload;
+
+              const validId = cleanUUID(id, null);
+              const validOrgId = cleanUUID(organizationId, getTenantOrgIdFallback()) || getTenantOrgIdFallback();
+              const validBranchId = cleanUUID(branchId, getTenantBranchIdFallback());
+              const validWhId = cleanUUID(warehouseId, getTenantWarehouseIdFallback());
+              const validCustId = cleanUUID(customerId, null) || await resolveDefaultPosCustomerId(supabaseAdmin, validOrgId);
+              const numGrandTotal = Number(grandTotal) || 0;
+
+              const insertRow: any = {
+                organization_id: validOrgId,
+                branch_id: validBranchId,
+                return_number: returnNumber || ("SRET-" + Date.now().toString().slice(-6)),
+                original_invoice_id: cleanUUID(originalInvoiceId, null),
+                original_invoice_number: originalInvoiceNumber || null,
+                date: date || new Date().toISOString().split("T")[0],
+                customer_id: validCustId,
+                customer_name: customerName || "عميل",
+                warehouse_id: validWhId,
+                subtotal: Number(subtotal) || 0,
+                tax_total: Number(taxTotal) || 0,
+                grand_total: numGrandTotal,
+                refund_method: refundMethod || "customer_balance",
+                treasury_account_id: cleanUUID(treasuryAccountId, null),
+                status: status || "completed",
+                notes: notes || null,
+                created_by: createdBy || null,
+              };
+              if (validId) insertRow.id = validId;
+
+              let sret: any = null;
+              try {
+                const { data: retData, error: retErr } = await supabaseAdmin
+                  .from("sales_returns")
+                  .insert([insertRow])
+                  .select()
+                  .single();
+                if (!retErr && retData) {
+                  sret = retData;
+                }
+              } catch (e) {
+                console.warn("sales_returns insert skipped:", e);
+              }
+
+              const mappedItems: any[] = [];
+              if (items && items.length > 0 && sret?.id) {
+                const itemRows = items.map((it: any) => {
+                  const rawRate = it.taxRate !== undefined ? it.taxRate : it.tax_rate;
+                  const parsedRate = (rawRate !== undefined && rawRate !== null && !isNaN(Number(rawRate))) ? Number(rawRate) : 14;
+                  const parsedTaxAmt = Number(it.taxAmount) || 0;
+                  return {
+                    id: cleanUUID(it.id, generateId()),
+                    sales_return_id: sret.id,
+                    product_id: cleanUUID(it.productId, null),
+                    product_name: it.productName || "صنف",
+                    warehouse_id: cleanUUID(it.warehouseId, validWhId),
+                    quantity: Number(it.quantity) || 1,
+                    unit_price: Number(it.unitPrice) || 0,
+                    cost_price: Number(it.costPrice) || 0,
+                    tax_rate: parsedTaxAmt === 0 ? 0 : parsedRate,
+                    tax_amount: parsedTaxAmt,
+                    total: Number(it.total) || 0,
+                  };
+                });
+
+                await supabaseAdmin.from("sales_return_items").insert(itemRows);
+
+                for (const it of itemRows) {
+                  mappedItems.push({
+                    id: it.id,
+                    productId: it.product_id,
+                    productName: it.product_name,
+                    warehouseId: it.warehouse_id,
+                    quantity: it.quantity,
+                    unitPrice: it.unit_price,
+                    costPrice: it.cost_price,
+                    taxRate: it.tax_rate,
+                    taxAmount: it.tax_amount,
+                    total: it.total,
+                  });
+
+                  if (it.product_id) {
+                    const movRow = sanitizeRowForTable("stock_movements", {
+                      organization_id: validOrgId,
+                      product_id: it.product_id,
+                      warehouse_id: it.warehouse_id,
+                      movement_type: "sales_return",
+                      reference_id: sret.id,
+                      reference_number: sret.return_number,
+                      date: sret.date,
+                      quantity: Math.abs(it.quantity),
+                      unit_cost: it.cost_price || it.unit_price,
+                      total_cost: Math.abs((it.cost_price || it.unit_price) * it.quantity),
+                      balance_quantity: 0,
+                      notes: `[PARTNER:customer:${validCustId || ""}:${customerName || ""}] مرتجع مبيعات إشعار دائن ${sret.return_number}`,
+                    });
+                    const { error: smErr } = await supabaseAdmin.from("stock_movements").insert([movRow]);
+                    if (smErr) console.error("Error inserting sales return stock movement:", smErr);
+
+                    const { data: currentStockRow } = await supabaseAdmin
+                      .from("product_warehouse_stock")
+                      .select("quantity")
+                      .eq("product_id", it.product_id)
+                      .eq("warehouse_id", it.warehouse_id)
+                      .maybeSingle();
+
+                    const newStock = (Number(currentStockRow?.quantity) || 0) + it.quantity;
+                    await supabaseAdmin
+                      .from("product_warehouse_stock")
+                      .upsert([{
+                        product_id: it.product_id,
+                        warehouse_id: it.warehouse_id,
+                        quantity: newStock,
+                      }], { onConflict: "product_id,warehouse_id" });
+                  }
+                }
+              }
+
+              // Adjust Customer Balance or Treasury
+              if (validCustId && (refundMethod === "customer_balance" || !refundMethod)) {
+                const { data: c } = await supabaseAdmin.from("customers").select("current_balance").eq("id", validCustId).maybeSingle();
+                if (c) {
+                  await supabaseAdmin.from("customers").update({
+                    current_balance: (Number(c.current_balance) || 0) - numGrandTotal
+                  }).eq("id", validCustId);
+                }
+              } else if (refundMethod === "treasury" && treasuryAccountId) {
+                const validTr = cleanUUID(treasuryAccountId, getTenantTreasuryIdFallback());
+                if (validTr) {
+                  const { data: t } = await supabaseAdmin.from("treasury_accounts").select("balance").eq("id", validTr).maybeSingle();
+                  if (t) {
+                    await supabaseAdmin.from("treasury_accounts").update({
+                      balance: (Number(t.balance) || 0) - numGrandTotal
+                    }).eq("id", validTr);
+                  }
+                }
+              }
+
+              // Auto-post live journal entry for sales return
+              if (sret?.id) {
+                await autoPostDocumentJournal("sales_return", sret, mappedItems, validOrgId || getTenantOrgIdFallback(), validBranchId || getTenantBranchIdFallback() || "");
+                await syncStoredBalancesFromJournal(supabaseAdmin);
+              }
+
+              const mappedRet = mapSalesReturn(sret, mappedItems);
+              if (sret?.id) {
+                await recordAuditLog({
+                  entityType: "sales_return",
+                  entityId: sret.id,
+                  action: "post",
+                  summary: `مرتجع مبيعات رقم ${sret.return_number} — ${sret.customer_name} (${numGrandTotal})`,
+                  after: mappedRet,
+                  organizationId: validOrgId,
+                });
+              }
+              return noCacheResponse({ success: true, data: mappedRet });
+            }
+
+            case "delete_sales_return": {
+              const rawId = extractEntityId(payload);
+              const validId = cleanUUID(rawId, rawId || null);
+              if (!validId) return noCacheResponse({ success: false, message: "Valid sales return ID is required" }, 400);
+
+              try {
+                await supabaseAdmin.from("sales_return_items").delete().eq("sales_return_id", validId);
+                await supabaseAdmin.from("sales_returns").delete().eq("id", validId);
+              } catch (e) {
+                console.warn("sales_returns delete skipped:", e);
+              }
+              await supabaseAdmin.from("stock_movements").delete().eq("reference_id", validId);
+
+              // Clean up journal lines & entries
+              const { data: oldJEs } = await supabaseAdmin.from("journal_entries").select("id").eq("reference_id", validId);
+              if (oldJEs && oldJEs.length > 0) {
+                const jeIds = oldJEs.map((j: any) => j.id);
+                await supabaseAdmin.from("journal_lines").delete().in("journal_entry_id", jeIds);
+                await supabaseAdmin.from("journal_entries").delete().in("id", jeIds);
+              }
+
+              await syncStoredBalancesFromJournal(supabaseAdmin);
+              await recordAuditLog({
+                entityType: "sales_return",
+                entityId: validId,
+                action: "delete",
+                summary: `حذف مرتجع مبيعات: ${validId}`,
+                before: { id: validId },
+                after: null,
+              });
+              return noCacheResponse({ success: true, id: validId });
+            }
+
+            // ==========================================
+            // PURCHASE INVOICES (CREATE, DELETE)
+            // ==========================================
+            case "create_purchase_invoice": {
+              const {
+                id, organizationId, branchId, invoiceType, invoiceNumber, supplierInvoiceRef, date,
+                dueDate, supplierId, supplierName, supplierTaxNumber, warehouseId,
+                status, items, subtotal, discountType, discountValue, discountTotal, taxTotal,
+                grandTotal, paidAmount, dueAmount, notes, createdBy
+              } = payload;
+
+              const validId = cleanUUID(id, null);
+              const validOrgId = cleanUUID(organizationId, getTenantOrgIdFallback());
+              const validBranchId = cleanUUID(branchId, getTenantBranchIdFallback());
+              const validWhId = cleanUUID(warehouseId, getTenantWarehouseIdFallback());
+              const validSuppId = cleanUUID(supplierId, null);
+
+              let existingPurchaseRow: any = null;
+              if (validId) {
+                const { data: exPRow } = await supabaseAdmin
+                  .from("purchase_invoices")
+                  .select("id, invoice_number, notes, supplier_id, status, due_amount, grand_total")
+                  .eq("id", validId)
+                  .maybeSingle();
+                existingPurchaseRow = exPRow;
+              }
+
+              const existingPTypeMatch = /\[TYPE:([^\]]+)\]/.exec(existingPurchaseRow?.notes || "");
+              const existingPType = existingPTypeMatch ? existingPTypeMatch[1] : undefined;
+              const pType = invoiceType || existingPType || "purchase_invoice";
+
+              const cleanRawPNotes = String(notes || "").replace(/\[TYPE:[^\]]*\]/g, "").replace(/\[DISC:[^\]]*\]/g, "").trim();
+              const taggedNotes = `[TYPE:${pType}][DISC:${discountType || "percentage"}:${Number(discountValue) || 0}] ${cleanRawPNotes}`.trim();
+
+              let finalInvoiceNumber = (invoiceNumber || existingPurchaseRow?.invoice_number || "").trim();
+              const purDate = date || new Date().toISOString().split("T")[0];
+              if (
+                !finalInvoiceNumber ||
+                isLegacyRandomNumber(finalInvoiceNumber, "PINV") ||
+                isLegacyRandomNumber(finalInvoiceNumber, "PO")
+              ) {
+                const pfx = pType === "purchase_order" ? "PO" : "PINV";
+                finalInvoiceNumber = await getNextSequentialNumber(pfx, "purchase_invoices", "invoice_number", validOrgId, purDate);
+              }
+
+              const insertRow: any = {
+                organization_id: validOrgId,
+                branch_id: validBranchId,
+                invoice_number: finalInvoiceNumber,
+                supplier_invoice_ref: supplierInvoiceRef || null,
+                date: purDate,
+                due_date: dueDate || purDate,
+                supplier_id: validSuppId,
+                supplier_name: supplierName || "مورد",
+                supplier_tax_number: supplierTaxNumber || null,
+                warehouse_id: validWhId,
+                status: status || "unpaid",
+                subtotal: Number(subtotal) || 0,
+                discount_total: Number(discountTotal) || 0,
+                tax_total: Number(taxTotal) || 0,
+                grand_total: Number(grandTotal) || 0,
+                paid_amount: Number(paidAmount) || 0,
+                due_amount: Number(dueAmount) || 0,
+                notes: taggedNotes || null,
+                created_by: createdBy || null,
+              };
+
+              if (validId) insertRow.id = validId;
+
+              const { data: pinv, error: pinvErr } = await supabaseAdmin
+                .from("purchase_invoices")
+                .upsert([insertRow], { onConflict: "id" })
+                .select()
+                .single();
+
+              if (pinvErr) throw pinvErr;
+
+              if (validId && pinv?.id) {
+                const { data: previousItems } = await supabaseAdmin
+                  .from("purchase_invoice_items")
+                  .select("product_id, warehouse_id, quantity")
+                  .eq("purchase_invoice_id", validId);
+
+                if (previousItems && previousItems.length > 0 && existingPType !== "purchase_order" && pType !== "purchase_order") {
+                  for (const prevIt of previousItems) {
+                    if (prevIt.product_id && prevIt.warehouse_id) {
+                      const { data: currStock } = await supabaseAdmin
+                        .from("product_warehouse_stock")
+                        .select("quantity")
+                        .eq("product_id", prevIt.product_id)
+                        .eq("warehouse_id", prevIt.warehouse_id)
+                        .maybeSingle();
+
+                      const revertedQty = Math.max(0, (Number(currStock?.quantity) || 0) - Number(prevIt.quantity));
+                      await supabaseAdmin
+                        .from("product_warehouse_stock")
+                        .upsert([{
+                          product_id: prevIt.product_id,
+                          warehouse_id: prevIt.warehouse_id,
+                          quantity: revertedQty,
+                        }], { onConflict: "product_id,warehouse_id" });
+                    }
+                  }
+                }
+
+                await supabaseAdmin.from("purchase_invoice_items").delete().eq("purchase_invoice_id", validId);
+                await supabaseAdmin.from("stock_movements").delete().eq("reference_id", validId);
+              }
+
+              const mappedItems: any[] = [];
+              if (items && items.length > 0 && pinv?.id) {
+                const itemRows = items.map((it: any) => {
+                  const rowId = cleanUUID(it.id, generateId());
+                  return sanitizeRowForTable("purchase_invoice_items", {
+                    id: rowId,
+                    purchase_invoice_id: pinv.id,
+                    product_id: cleanUUID(it.productId || it.product_id, null),
+                    product_name: it.productName || it.product_name || "صنف",
+                    warehouse_id: cleanUUID(it.warehouseId || it.warehouse_id, validWhId),
+                    quantity: Number(it.quantity) || 1,
+                    unit_cost: Number(it.unitCost || it.unit_cost) || 0,
+                    discount_percent: Number(it.discountPercent || it.discount_percent) || 0,
+                    discount_amount: Number(it.discountAmount || it.discount_amount) || 0,
+                    tax_rate: (it.taxRate !== undefined && it.taxRate !== null && !isNaN(Number(it.taxRate))) ? Number(it.taxRate) : 14,
+                    tax_amount: Number(it.taxAmount || it.tax_amount) || 0,
+                    total: Number(it.total) || 0,
+                  });
+                });
+
+                const { error: piErr } = await supabaseAdmin.from("purchase_invoice_items").insert(itemRows);
+                if (piErr) {
+                  console.error("Error inserting purchase invoice items:", piErr);
+                  throw new Error("Failed to insert purchase invoice items: " + piErr.message);
+                }
+
+                for (const it of items) {
+                  const effectivePId = cleanUUID(it.productId || it.product_id, null);
+                  const effectiveWId = cleanUUID(it.warehouseId || it.warehouse_id, validWhId);
+
+                  mappedItems.push({
+                    id: it.id,
+                    productId: effectivePId,
+                    productName: it.productName || it.product_name,
+                    warehouseId: effectiveWId,
+                    quantity: Number(it.quantity) || 1,
+                    unitCost: Number(it.unitCost || it.unit_cost) || 0,
+                    discountPercent: Number(it.discountPercent || it.discount_percent) || 0,
+                    discountAmount: Number(it.discountAmount || it.discount_amount) || 0,
+                    taxRate: (it.taxRate !== undefined && it.taxRate !== null && !isNaN(Number(it.taxRate))) ? Number(it.taxRate) : 14,
+                    taxAmount: Number(it.taxAmount || it.tax_amount) || 0,
+                    total: Number(it.total) || 0,
+                  });
+
+                  if (effectivePId && pType !== "purchase_order") {
+                    const movRow = sanitizeRowForTable("stock_movements", {
+                      organization_id: validOrgId,
+                      product_id: effectivePId,
+                      warehouse_id: effectiveWId,
+                      movement_type: "purchase_receipt",
+                      reference_id: pinv.id,
+                      reference_number: pinv.invoice_number,
+                      date: pinv.date,
+                      quantity: Math.abs(Number(it.quantity) || 1),
+                      unit_cost: Number(it.unitCost || it.unit_cost) || 0,
+                      total_cost: Math.abs((Number(it.unitCost || it.unit_cost) || 0) * (Number(it.quantity) || 1)),
+                      balance_quantity: 0,
+                      notes: `[PARTNER:supplier:${validSuppId || ""}:${supplierName || ""}] توريد مشتريات فاتورة ${pinv.invoice_number}`,
+                    });
+                    const { error: smErr } = await supabaseAdmin.from("stock_movements").insert([movRow]);
+                    if (smErr) console.error("Error inserting purchase stock movement:", smErr);
+
+                    const { data: currentStockRow } = await supabaseAdmin
+                      .from("product_warehouse_stock")
+                      .select("quantity")
+                      .eq("product_id", effectivePId)
+                      .eq("warehouse_id", effectiveWId)
+                      .maybeSingle();
+
+                    const newQty = (Number(currentStockRow?.quantity) || 0) + Number(it.quantity);
+                    await supabaseAdmin
+                      .from("product_warehouse_stock")
+                      .upsert([{
+                        product_id: effectivePId,
+                        warehouse_id: effectiveWId,
+                        quantity: newQty,
+                      }], { onConflict: "product_id,warehouse_id" });
+
+                    await recalculateProductStockMovementRunningBalances(effectivePId, effectiveWId);
+                  }
+                }
+              }
+
+              // Atomically update supplier balance in PostgreSQL (only for non-purchase-orders; apply delta on edit)
+              if (pType !== "purchase_order" && validSuppId) {
+                const prevWasPosting = Boolean(existingPurchaseRow && existingPType !== "purchase_order");
+                const prevDue =
+                  prevWasPosting && (existingPurchaseRow.status === "unpaid" || existingPurchaseRow.status === "partially_paid")
+                    ? Number(existingPurchaseRow.due_amount) || 0
+                    : 0;
+                const nextDue =
+                  status === "unpaid" || status === "partially_paid"
+                    ? Number(dueAmount) || Number(grandTotal) || 0
+                    : 0;
+
+                if (prevWasPosting && existingPurchaseRow.supplier_id && existingPurchaseRow.supplier_id !== validSuppId && prevDue > 0) {
+                  const { data: prevSupp } = await supabaseAdmin
+                    .from("suppliers")
+                    .select("current_balance")
+                    .eq("id", existingPurchaseRow.supplier_id)
+                    .maybeSingle();
+                  if (prevSupp) {
+                    await supabaseAdmin
+                      .from("suppliers")
+                      .update({ current_balance: Math.max(0, (Number(prevSupp.current_balance) || 0) - prevDue) })
+                      .eq("id", existingPurchaseRow.supplier_id);
+                  }
+                }
+
+                const delta = prevWasPosting && existingPurchaseRow.supplier_id === validSuppId ? nextDue - prevDue : nextDue;
+                if (delta !== 0) {
+                  const { data: currentSupp } = await supabaseAdmin
+                    .from("suppliers")
+                    .select("current_balance")
+                    .eq("id", validSuppId)
+                    .single();
+
+                  if (currentSupp) {
+                    await supabaseAdmin
+                      .from("suppliers")
+                      .update({
+                        current_balance: Math.max(0, (Number(currentSupp.current_balance) || 0) + delta),
+                      })
+                      .eq("id", validSuppId);
+                  }
+                }
+              }
+
+              // Auto-post live journal entry to General Ledger & Trial Balance (non-purchase-orders)
+              if (pType !== "purchase_order" && pinv?.id) {
+                await autoPostDocumentJournal("purchase_invoice", pinv, mappedItems, validOrgId || getTenantOrgIdFallback(), validBranchId || getTenantBranchIdFallback() || "");
+                await syncStoredBalancesFromJournal(supabaseAdmin);
+              }
+
+              const mappedPInv = mapPurchaseInvoice(pinv, mappedItems);
+              await recordAuditLog({
+                entityType: "purchase_invoice",
+                entityId: pinv.id,
+                action: existingPurchaseRow ? "update" : pType === "purchase_order" ? "create" : "post",
+                summary: `${pType === "purchase_order" ? "أمر شراء" : "فاتورة مشتريات"} رقم ${pinv.invoice_number} — ${pinv.supplier_name} (${Number(pinv.grand_total) || 0})`,
+                before: existingPurchaseRow || null,
+                after: mappedPInv,
+                organizationId: validOrgId,
+              });
+              return noCacheResponse({ success: true, data: mappedPInv });
+            }
+
+            case "delete_purchase_invoice": {
+              const rawId = extractEntityId(payload);
+              const validId = cleanUUID(rawId, rawId || null);
+              if (!validId) return noCacheResponse({ success: false, message: "Valid purchase invoice ID is required" }, 400);
+
+              const { data: delPRow } = await supabaseAdmin
+                .from("purchase_invoices")
+                .select("id, notes, supplier_id, status, due_amount")
+                .eq("id", validId)
+                .maybeSingle();
+              const isDeletingPO = Boolean(delPRow?.notes && delPRow.notes.includes("[TYPE:purchase_order]"));
+
+              const { data: oldItems } = await supabaseAdmin
+                .from("purchase_invoice_items")
+                .select("product_id, warehouse_id, quantity")
+                .eq("purchase_invoice_id", validId);
+
+              if (!isDeletingPO && oldItems && oldItems.length > 0) {
+                for (const it of oldItems) {
+                  if (it.product_id && it.warehouse_id) {
+                    const { data: currStock } = await supabaseAdmin
+                      .from("product_warehouse_stock")
+                      .select("quantity")
+                      .eq("product_id", it.product_id)
+                      .eq("warehouse_id", it.warehouse_id)
+                      .maybeSingle();
+
+                    const revertedQty = Math.max(0, (Number(currStock?.quantity) || 0) - Number(it.quantity));
+                    await supabaseAdmin
+                      .from("product_warehouse_stock")
+                      .upsert([{
+                        product_id: it.product_id,
+                        warehouse_id: it.warehouse_id,
+                        quantity: revertedQty,
+                      }], { onConflict: "product_id,warehouse_id" });
+                  }
+                }
+              }
+
+              await supabaseAdmin.from("purchase_invoice_items").delete().eq("purchase_invoice_id", validId);
+              await supabaseAdmin.from("stock_movements").delete().eq("reference_id", validId);
+
+              const { data: oldJEs } = await supabaseAdmin.from("journal_entries").select("id").eq("reference_id", validId);
+              if (oldJEs && oldJEs.length > 0) {
+                const jeIds = oldJEs.map((j: any) => j.id);
+                await supabaseAdmin.from("journal_lines").delete().in("journal_entry_id", jeIds);
+                await supabaseAdmin.from("journal_entries").delete().in("id", jeIds);
+              }
+
+              const { error: delErr } = await supabaseAdmin.from("purchase_invoices").delete().eq("id", validId);
+              if (delErr) throw delErr;
+
+              await syncStoredBalancesFromJournal(supabaseAdmin);
+              await recordAuditLog({
+                entityType: "purchase_invoice",
+                entityId: validId,
+                action: "delete",
+                summary: `حذف فاتورة مشتريات / أمر شراء (${validId})`,
+                before: delPRow || null,
+              });
+              return noCacheResponse({ success: true, id: validId });
+            }
+
+        // ==========================================
+        // PURCHASE RETURNS (CREATE, DELETE)
+        // ==========================================
+        case "create_purchase_return": {
+  const {
+    id, organizationId, branchId, returnNumber, originalInvoiceId, originalInvoiceNumber,
+    date, supplierId, supplierName, warehouseId, items, subtotal, taxTotal, grandTotal,
+    refundMethod, treasuryAccountId, status, notes, createdBy
+  } = payload;
+
+  const validId = cleanUUID(id, null);
+  const validOrgId = cleanUUID(organizationId, getTenantOrgIdFallback());
+  const validBranchId = cleanUUID(branchId, getTenantBranchIdFallback());
+  const validWhId = cleanUUID(warehouseId, getTenantWarehouseIdFallback());
+  const validSuppId = cleanUUID(supplierId, null);
+  const numGrandTotal = Number(grandTotal) || 0;
+
+  const insertRow: any = {
+    organization_id: validOrgId,
+    branch_id: validBranchId,
+    return_number: returnNumber || ("PRET-" + Date.now().toString().slice(-6)),
+    original_invoice_id: cleanUUID(originalInvoiceId, null),
+    original_invoice_number: originalInvoiceNumber || null,
+    date: date || new Date().toISOString().split("T")[0],
+    supplier_id: validSuppId,
+    supplier_name: supplierName || "مورد",
+    warehouse_id: validWhId,
+    subtotal: Number(subtotal) || 0,
+    tax_total: Number(taxTotal) || 0,
+    grand_total: numGrandTotal,
+    refund_method: refundMethod || "supplier_balance",
+    treasury_account_id: cleanUUID(treasuryAccountId, null),
+    status: status || "completed",
+    notes: notes || null,
+    created_by: createdBy || null,
+  };
+  if (validId) insertRow.id = validId;
+
+  let pret: any = null;
+  try {
+    const { data: retData, error: retErr } = await supabaseAdmin
+      .from("purchase_returns")
+      .insert([insertRow])
+      .select()
+      .single();
+    if (!retErr && retData) {
+      pret = retData;
+    }
+  } catch (e) {
+    console.warn("purchase_returns insert skipped:", e);
+  }
+
+  if (!pret) {
+    pret = {
+      id: validId || generateId(),
+      ...insertRow,
+      created_at: new Date().toISOString(),
+    };
+  }
+
+  const mappedItems: any[] = [];
+  if (items && items.length > 0 && pret?.id) {
+    const itemRows = items.map((it: any) => {
+      const rawRate = it.taxRate !== undefined ? it.taxRate : it.tax_rate;
+      const parsedRate = (rawRate !== undefined && rawRate !== null && !isNaN(Number(rawRate))) ? Number(rawRate) : 14;
+      const parsedTaxAmt = Number(it.taxAmount) || 0;
+      return {
+        id: cleanUUID(it.id, generateId()),
+        purchase_return_id: pret.id,
+        product_id: cleanUUID(it.productId, null),
+        product_name: it.productName || "صنف",
+        warehouse_id: cleanUUID(it.warehouseId, validWhId),
+        quantity: Number(it.quantity) || 1,
+        unit_cost: Number(it.unitCost) || 0,
+        tax_rate: parsedTaxAmt === 0 ? 0 : parsedRate,
+        tax_amount: parsedTaxAmt,
+        total: Number(it.total) || 0,
+      };
+    });
+
+    try {
+      await supabaseAdmin.from("purchase_return_items").insert(itemRows);
+    } catch (e) {
+      console.warn("purchase_return_items insert skipped:", e);
+    }
+
+    for (const it of itemRows) {
+      mappedItems.push({
+        id: it.id,
+        productId: it.product_id,
+        productName: it.product_name,
+        warehouseId: it.warehouse_id,
+        quantity: it.quantity,
+        unitCost: it.unit_cost,
+        taxRate: it.tax_rate,
+        taxAmount: it.tax_amount,
+        total: it.total,
+      });
+
+      if (it.product_id) {
+        // 1. Stock Movement (Return)
+        const movRow = sanitizeRowForTable("stock_movements", {
           organization_id: validOrgId,
-          code: finalCode,
-          name_ar: nameAr || "تصنيف جديد",
-          name_en: nameEn || nameAr || "New Category",
-          parent_id: cleanUUID(parentId, null),
-        };
-        if (validId) insertRow.id = validId;
-
-        const { data: cat, error: catErr } = await supabaseAdmin
-          .from("product_categories")
-          .insert([insertRow])
-          .select()
-          .single();
-
-        if (catErr) throw catErr;
-        return noCacheResponse({ success: true, data: mapCategory(cat) });
-      }
-
-      case "update_product_category":
-      case "update_category": {
-        const { id, code, nameAr, nameEn, parentId } = payload;
-        const validId = cleanUUID(id, null);
-        if (!validId) return noCacheResponse({ success: false, message: "Valid category ID required" }, 400);
-
-        const updateRow: any = {};
-        if (code !== undefined) updateRow.code = code;
-        if (nameAr !== undefined) updateRow.name_ar = nameAr;
-        if (nameEn !== undefined) updateRow.name_en = nameEn;
-        if (parentId !== undefined) updateRow.parent_id = cleanUUID(parentId, null);
-
-        const { data: cat, error: catErr } = await supabaseAdmin
-          .from("product_categories")
-          .update(updateRow)
-          .eq("id", validId)
-          .select()
-          .single();
-
-        if (catErr) throw catErr;
-        return noCacheResponse({ success: true, data: mapCategory(cat) });
-      }
-
-      case "delete_product_category":
-      case "delete_category": {
-        const rawId = extractEntityId(payload);
-        const validId = cleanUUID(rawId, rawId || null);
-        if (!validId) return noCacheResponse({ success: false, message: "Valid category ID required" }, 400);
-
-        try {
-          const { error: delErr } = await supabaseAdmin.from("product_categories").delete().eq("id", validId);
-          if (delErr && delErr.code === "23503") {
-            return noCacheResponse({ success: true, id: validId });
-          }
-          if (delErr) throw delErr;
-        } catch (err: any) {
-          if (err?.code === "23503") {
-            return noCacheResponse({ success: true, id: validId });
-          }
-          throw err;
-        }
-
-        return noCacheResponse({ success: true, id: validId });
-      }
-
-      // ==========================================
-      // PRODUCT UNITS (CREATE, UPDATE, DELETE)
-      // ==========================================
-      case "create_unit": {
-        const { id, organizationId, code, nameAr, nameEn, symbol } = payload;
-        const validId = cleanUUID(id, null);
-        const validOrgId = cleanUUID(organizationId, DEFAULT_ORG_ID);
-
-        let finalCode = (code || "").trim();
-        if (!finalCode) finalCode = "UNIT-" + Date.now().toString().slice(-4);
-
-        const insertRow: any = {
-          organization_id: validOrgId,
-          code: finalCode,
-          name_ar: nameAr || "وحدة جديدة",
-          name_en: nameEn || nameAr || "New Unit",
-          symbol: symbol || "قطعة",
-        };
-        if (validId) insertRow.id = validId;
-
-        const { data: u, error: uErr } = await supabaseAdmin
-          .from("product_units")
-          .insert([insertRow])
-          .select()
-          .single();
-
-        if (uErr) throw uErr;
-        return noCacheResponse({ success: true, data: mapUnit(u) });
-      }
-
-      case "update_unit": {
-        const { id, code, nameAr, nameEn, symbol } = payload;
-        const validId = cleanUUID(id, null);
-        if (!validId) return noCacheResponse({ success: false, message: "Valid unit ID required" }, 400);
-
-        const updateRow: any = {};
-        if (code !== undefined) updateRow.code = code;
-        if (nameAr !== undefined) updateRow.name_ar = nameAr;
-        if (nameEn !== undefined) updateRow.name_en = nameEn;
-        if (symbol !== undefined) updateRow.symbol = symbol;
-
-        const { data: u, error: uErr } = await supabaseAdmin
-          .from("product_units")
-          .update(updateRow)
-          .eq("id", validId)
-          .select()
-          .single();
-
-        if (uErr) throw uErr;
-        return noCacheResponse({ success: true, data: mapUnit(u) });
-      }
-
-      case "delete_unit": {
-        const rawId = extractEntityId(payload);
-        const validId = cleanUUID(rawId, rawId || null);
-        if (!validId) return noCacheResponse({ success: false, message: "Valid unit ID required" }, 400);
-
-        try {
-          const { error: delErr } = await supabaseAdmin.from("product_units").delete().eq("id", validId);
-          if (delErr && delErr.code === "23503") {
-            return noCacheResponse({ success: true, id: validId });
-          }
-          if (delErr) throw delErr;
-        } catch (err: any) {
-          if (err?.code === "23503") {
-            return noCacheResponse({ success: true, id: validId });
-          }
-          throw err;
-        }
-
-        return noCacheResponse({ success: true, id: validId });
-      }
-
-      // ==========================================
-      // STOCK MOVEMENTS (CREATE / MANUAL ADJUSTMENT)
-      // ==========================================
-      case "create_stock_movement": {
-        const { organizationId, productId, warehouseId, movementType, referenceId, referenceNumber, date, quantity, unitCost, totalCost, notes } = payload;
-        const validOrgId = cleanUUID(organizationId, DEFAULT_ORG_ID);
-        const validProdId = cleanUUID(productId, null);
-        const validWhId = cleanUUID(warehouseId, DEFAULT_WAREHOUSE_ID);
-        const numQty = Number(quantity) || 0;
-        const numUnitCost = Number(unitCost) || 0;
-
-        if (!validProdId || !validWhId) {
-          return noCacheResponse({ success: false, message: "Valid productId and warehouseId are required" }, 400);
-        }
-
-        const rawRow = {
-          organization_id: validOrgId,
-          product_id: validProdId,
-          warehouse_id: validWhId,
-          movement_type: movementType || "adjustment",
-          reference_id: cleanUUID(referenceId, null),
-          reference_number: referenceNumber || ("MOV-" + Date.now().toString().slice(-6)),
-          date: date || new Date().toISOString().split("T")[0],
-          quantity: numQty,
-          unit_cost: numUnitCost,
-          total_cost: Math.abs(numQty * numUnitCost),
+          product_id: it.product_id,
+          warehouse_id: it.warehouse_id,
+          movement_type: "purchase_return",
+          reference_id: pret.id,
+          reference_number: pret.return_number,
+          date: pret.date,
+          quantity: -Math.abs(it.quantity),
+          unit_cost: it.unit_cost,
+          total_cost: -Math.abs(it.unit_cost * it.quantity),
           balance_quantity: 0,
-          notes: notes || "حركة مخزون",
-        };
+          notes: `[PARTNER:supplier:${validSuppId || ""}:${supplierName || ""}] مرتجع مشتريات إشعار مدين ${pret.return_number}`,
+        });
+        const { error: smErr } = await supabaseAdmin.from("stock_movements").insert([movRow]);
+        if (smErr) console.error("Error inserting purchase return stock movement:", smErr);
 
-        const insertRow = sanitizeRowForTable("stock_movements", rawRow);
-        const { data: sm, error: smErr } = await supabaseAdmin
-          .from("stock_movements")
-          .insert([insertRow])
-          .select()
-          .single();
-
-        if (smErr) throw smErr;
-
-        // Atomically update product_warehouse_stock
+        // 2. Decrement Stock
         const { data: currentStockRow } = await supabaseAdmin
           .from("product_warehouse_stock")
           .select("quantity")
-          .eq("product_id", validProdId)
-          .eq("warehouse_id", validWhId)
+          .eq("product_id", it.product_id)
+          .eq("warehouse_id", it.warehouse_id)
           .maybeSingle();
 
-        const currentQty = Number(currentStockRow?.quantity) || 0;
-        const newQty = Math.max(0, currentQty + numQty);
-
+        const newStock = Math.max(0, (Number(currentStockRow?.quantity) || 0) - it.quantity);
         await supabaseAdmin
           .from("product_warehouse_stock")
           .upsert([{
-            product_id: validProdId,
-            warehouse_id: validWhId,
-            quantity: newQty,
+            product_id: it.product_id,
+            warehouse_id: it.warehouse_id,
+            quantity: newStock,
           }], { onConflict: "product_id,warehouse_id" });
-
-        return noCacheResponse({ success: true, data: mapStockMovement(sm) });
       }
-
-      // ==========================================
-      // FIXED ASSETS CRUD (REPORT 10 & ADDENDUM - DUAL LAYER PERSISTENCE)
-      // ==========================================
-      case "create_fixed_asset": {
-        const {
-          id, code, name, assetType, accountId,
-          accumulatedAccountId, expenseAccountId, purchaseDate,
-          purchaseValue, beginningDepreciation, depreciationRate,
-          status, costCenterId, notes, createdBy
-        } = payload;
-
-        const validOrgId = cleanUUID(payload.organizationId, DEFAULT_ORG_ID);
-        const validBranchId = cleanUUID(payload.branchId, DEFAULT_BRANCH_ID);
-        const validAccId = cleanUUID(accountId, null);
-        const validAccumAccId = cleanUUID(accumulatedAccountId, null);
-        const validExpAccId = cleanUUID(expenseAccountId, null);
-        const validCCId = cleanUUID(costCenterId, null);
-
-        if (!name || !String(name).trim()) {
-          return noCacheResponse({ success: false, message: "Asset name is required" }, 400);
-        }
-
-        const validId = cleanUUID(id, generateId());
-        const assetCode = (code || "").trim() || `AST-${Date.now().toString().slice(-4)}`;
-
-        const assetRecord = {
-          id: validId,
-          organization_id: validOrgId,
-          branch_id: validBranchId,
-          code: assetCode,
-          name: String(name).trim(),
-          asset_type: assetType === "opening" ? "opening" : "purchased",
-          account_id: validAccId,
-          accumulated_account_id: validAccumAccId,
-          expense_account_id: validExpAccId,
-          purchase_date: purchaseDate || new Date().toISOString().split("T")[0],
-          purchase_value: Number(purchaseValue) || 0,
-          beginning_depreciation: Number(beginningDepreciation) || 0,
-          depreciation_rate: Number(depreciationRate) || 0,
-          status: status === "inactive" ? "inactive" : "active",
-          cost_center_id: validCCId,
-          notes: notes || "",
-          created_by: createdBy || "المشرف العام",
-          created_at: new Date().toISOString(),
-        };
-
-        // 1. Try table insertion if fixed_assets exists
-        try {
-          const insertRow = sanitizeRowForTable("fixed_assets", assetRecord);
-          await supabaseAdmin
-            .from("fixed_assets")
-            .insert([insertRow]);
-        } catch (_) {}
-
-        // 2. Physical persistence in database via audit_logs table
-        try {
-          await supabaseAdmin.from("audit_logs").insert([{
-            organization_id: validOrgId,
-            user_name: createdBy || "المشرف العام",
-            action: "save",
-            entity_type: "fixed_asset_record",
-            entity_id: validId,
-            details: JSON.stringify(assetRecord),
-          }]);
-        } catch (dbErr) {
-          console.warn("audit_logs save error for fixed_asset_record:", dbErr);
-        }
-
-        // 3. Local filesystem persistence
-        try {
-          const locals = loadLocalFixedAssets();
-          const filtered = locals.filter(a => a.id !== validId);
-          filtered.unshift(assetRecord);
-          saveLocalFixedAssets(filtered);
-        } catch (_) {}
-
-        // 4. Audit trail entry
-        try {
-          await supabaseAdmin.from("audit_logs").insert([{
-            organization_id: validOrgId,
-            user_name: createdBy || "المشرف العام",
-            action: "create",
-            entity_type: "FixedAsset",
-            entity_id: validId,
-            details: `إضافة أصل جديد: [${assetCode}] ${assetRecord.name} (القيمة: ${assetRecord.purchase_value}, النسبة: ${assetRecord.depreciation_rate}%)`,
-          }]);
-        } catch (_) {}
-
-        return noCacheResponse({ success: true, data: mapFixedAsset(assetRecord) });
-      }
-
-      case "update_fixed_asset": {
-        const {
-          id, code, name, assetType, accountId, accumulatedAccountId,
-          expenseAccountId, purchaseDate, purchaseValue, beginningDepreciation,
-          depreciationRate, status, costCenterId, notes, updatedBy
-        } = payload;
-
-        const validId = cleanUUID(id, null);
-        if (!validId) return noCacheResponse({ success: false, message: "Valid asset ID is required" }, 400);
-
-        const locals = loadLocalFixedAssets();
-        let existing = locals.find(a => a.id === validId) || {};
-        if (!existing.id || !existing.asset_type) {
-          try {
-            const { data: dbAsset } = await supabaseAdmin.from("fixed_assets").select("*").eq("id", validId).maybeSingle();
-            if (dbAsset) existing = { ...dbAsset, ...existing, asset_type: dbAsset.asset_type || existing.asset_type };
-          } catch (_) {}
-        }
-        if (!existing.id || !existing.asset_type) {
-          try {
-            const { data: auditRow } = await supabaseAdmin
-              .from("audit_logs")
-              .select("details")
-              .eq("entity_type", "fixed_asset_record")
-              .eq("entity_id", validId)
-              .order("created_at", { ascending: false })
-              .limit(1)
-              .maybeSingle();
-            if (auditRow?.details) {
-              const parsed = JSON.parse(auditRow.details);
-              if (parsed) {
-                existing = { ...parsed, ...existing, asset_type: parsed.asset_type || existing.asset_type };
-              }
-            }
-          } catch (_) {}
-        }
-
-        // Strict preservation: Opening asset never automatically degrades to purchased (Requirement 1)
-        const isExistingOpening = existing.asset_type === "opening" || existing.assetType === "opening" || (typeof existing.code === "string" && existing.code.startsWith("AST-OP"));
-        let resolvedAssetType: "opening" | "purchased" = "purchased";
-        if (assetType === "opening") {
-          resolvedAssetType = "opening";
-        } else if (assetType === "purchased") {
-          resolvedAssetType = "purchased";
-        } else if (isExistingOpening) {
-          resolvedAssetType = "opening";
-        } else {
-          resolvedAssetType = (existing.asset_type || existing.assetType || "purchased") === "opening" ? "opening" : "purchased";
-        }
-
-        const updatedRecord = {
-          ...existing,
-          id: validId,
-          organization_id: existing.organization_id || DEFAULT_ORG_ID,
-          branch_id: existing.branch_id || DEFAULT_BRANCH_ID,
-          code: code !== undefined ? String(code).trim() : (existing.code || `AST-${validId.slice(0, 8).toUpperCase()}`),
-          name: name !== undefined ? String(name).trim() : existing.name,
-          asset_type: resolvedAssetType,
-          account_id: accountId !== undefined ? cleanUUID(accountId, null) : existing.account_id,
-          accumulated_account_id: accumulatedAccountId !== undefined ? cleanUUID(accumulatedAccountId, null) : existing.accumulated_account_id,
-          expense_account_id: expenseAccountId !== undefined ? cleanUUID(expenseAccountId, null) : existing.expense_account_id,
-          purchase_date: purchaseDate !== undefined ? purchaseDate : (existing.purchase_date || "2026-01-01"),
-          purchase_value: purchaseValue !== undefined ? (Number(purchaseValue) || 0) : (existing.purchase_value || 0),
-          beginning_depreciation: beginningDepreciation !== undefined ? (Number(beginningDepreciation) || 0) : (existing.beginning_depreciation || 0),
-          depreciation_rate: depreciationRate !== undefined ? (Number(depreciationRate) || 0) : (existing.depreciation_rate || 0),
-          status: status !== undefined ? status : (existing.status || "active"),
-          cost_center_id: costCenterId !== undefined ? cleanUUID(costCenterId, null) : existing.cost_center_id,
-          notes: notes !== undefined ? notes : (existing.notes || ""),
-          updated_at: new Date().toISOString(),
-        };
-
-        // 1. Try table update
-        try {
-          const updateRow = sanitizeRowForTable("fixed_assets", updatedRecord);
-          await supabaseAdmin
-            .from("fixed_assets")
-            .update(updateRow)
-            .eq("id", validId);
-        } catch (_) {}
-
-        // 2. Database persistence via audit_logs
-        try {
-          await supabaseAdmin
-            .from("audit_logs")
-            .delete()
-            .eq("entity_type", "fixed_asset_record")
-            .eq("entity_id", validId);
-
-          await supabaseAdmin.from("audit_logs").insert([{
-            organization_id: updatedRecord.organization_id,
-            user_name: updatedBy || "المشرف العام",
-            action: "update",
-            entity_type: "fixed_asset_record",
-            entity_id: validId,
-            details: JSON.stringify(updatedRecord),
-          }]);
-        } catch (_) {}
-
-        // 3. Local storage update
-        try {
-          const filtered = locals.filter(a => a.id !== validId);
-          filtered.unshift(updatedRecord);
-          saveLocalFixedAssets(filtered);
-        } catch (_) {}
-
-        // 4. Audit trail log
-        try {
-          await supabaseAdmin.from("audit_logs").insert([{
-            organization_id: updatedRecord.organization_id,
-            user_name: updatedBy || "المشرف العام",
-            action: status !== undefined ? "status_change" : "update",
-            entity_type: "FixedAsset",
-            entity_id: validId,
-            details: `تحديث بيانات الأصل: [${updatedRecord.code}] ${updatedRecord.name} (الحالة: ${updatedRecord.status}, القيمة: ${updatedRecord.purchase_value})`,
-          }]);
-        } catch (_) {}
-
-        return noCacheResponse({ success: true, data: mapFixedAsset(updatedRecord) });
-      }
-
-      case "delete_fixed_asset": {
-        const rawId = extractEntityId(payload);
-        const validId = cleanUUID(rawId, rawId || null);
-        if (!validId) return noCacheResponse({ success: false, message: "Valid asset ID required" }, 400);
-
-        try {
-          await supabaseAdmin
-            .from("fixed_assets")
-            .delete()
-            .eq("id", validId);
-        } catch (_) {}
-
-        try {
-          await supabaseAdmin
-            .from("audit_logs")
-            .delete()
-            .eq("entity_type", "fixed_asset_record")
-            .eq("entity_id", validId);
-        } catch (_) {}
-
-        try {
-          const locals = loadLocalFixedAssets();
-          const filtered = locals.filter(a => a.id !== validId);
-          saveLocalFixedAssets(filtered);
-        } catch (_) {}
-
-        try {
-          await supabaseAdmin.from("audit_logs").insert([{
-            organization_id: DEFAULT_ORG_ID,
-            user_name: "المشرف العام",
-            action: "delete",
-            entity_type: "FixedAsset",
-            entity_id: validId,
-            details: `حذف أصل ثابت بمعرف: ${validId}`,
-          }]);
-        } catch (_) {}
-
-        return noCacheResponse({ success: true, id: validId });
-      }
-
-      // ==========================================
-      // DEPRECIATION SETTINGS (REPORT 10 ADDENDUM)
-      // ==========================================
-      case "save_depreciation_setting": {
-        const { id, accountId, accountCode, accountNameAr, accountNameEn, depreciationRate } = payload;
-        const validOrgId = cleanUUID(payload.organizationId, DEFAULT_ORG_ID);
-        const validAccId = cleanUUID(accountId, null);
-        if (!validAccId) return noCacheResponse({ success: false, message: "Account ID is required" }, 400);
-
-        const settingId = cleanUUID(id, validAccId);
-        const settingObj = {
-          id: settingId,
-          organization_id: validOrgId,
-          account_id: validAccId,
-          account_code: accountCode || "",
-          account_name_ar: accountNameAr || "",
-          account_name_en: accountNameEn || "",
-          depreciation_rate: Number(depreciationRate) || 0,
-          updated_at: new Date().toISOString(),
-        };
-
-        // 1. Database persistence via audit_logs
-        try {
-          await supabaseAdmin
-            .from("audit_logs")
-            .delete()
-            .eq("entity_type", "depreciation_settings_record")
-            .eq("entity_id", settingId);
-
-          await supabaseAdmin.from("audit_logs").insert([{
-            organization_id: validOrgId,
-            user_name: "المشرف العام",
-            action: "save_setting",
-            entity_type: "depreciation_settings_record",
-            entity_id: settingId,
-            details: JSON.stringify(settingObj),
-          }]);
-        } catch (dbErr) {
-          console.warn("Error persisting depreciation setting to audit_logs:", dbErr);
-        }
-
-        // 2. Local storage
-        try {
-          const locals = loadLocalDepreciationSettings();
-          const filtered = locals.filter(s => s.id !== settingId && s.account_id !== validAccId);
-          filtered.push(settingObj);
-          saveLocalDepreciationSettings(filtered);
-        } catch (_) {}
-
-        return noCacheResponse({ success: true, data: mapDepreciationSetting(settingObj) });
-      }
-
-      case "delete_depreciation_setting": {
-        const rawId = extractEntityId(payload);
-        const validId = cleanUUID(rawId, rawId || null);
-        if (!validId) return noCacheResponse({ success: false, message: "Valid setting ID required" }, 400);
-
-        try {
-          await supabaseAdmin
-            .from("audit_logs")
-            .delete()
-            .eq("entity_type", "depreciation_settings_record")
-            .eq("entity_id", validId);
-        } catch (_) {}
-
-        try {
-          const locals = loadLocalDepreciationSettings();
-          const filtered = locals.filter(s => s.id !== validId && s.account_id !== validId);
-          saveLocalDepreciationSettings(filtered);
-        } catch (_) {}
-
-        return noCacheResponse({ success: true, id: validId });
-      }
-
-      // ==========================================
-      // USER MANAGEMENT & PERMISSIONS (REQUIREMENT 9)
-      // ==========================================
-      case "create_user": {
-        const { id, organizationId, email, name, role, branchId, avatarUrl, isActive, password, permissions } = payload;
-        if (!email || !name) {
-          return noCacheResponse({ success: false, message: "Email and name are required" }, 400);
-        }
-
-        const validId: string = cleanUUID(id, generateId()) || generateId();
-        const validOrgId = cleanUUID(organizationId, DEFAULT_ORG_ID);
-        const validBranchId = cleanUUID(branchId, null);
-
-        // Optional: Create in Supabase Auth if password provided
-        if (password) {
-          try {
-            await supabaseAdmin.auth.admin.createUser({
-              id: validId || undefined,
-              email: email.trim().toLowerCase(),
-              password: password,
-              email_confirm: true,
-              user_metadata: { name: name.trim(), role: role || "accountant" },
-            });
-          } catch (authErr: any) {
-            console.warn("Notice: Supabase Auth admin user creation returned:", authErr?.message || authErr);
-          }
-        }
-
-        const insertRow: any = {
-          id: validId,
-          organization_id: validOrgId,
-          email: email.trim().toLowerCase(),
-          name: name.trim(),
-          role: role || "accountant",
-          branch_id: validBranchId,
-          avatar_url: avatarUrl || null,
-          is_active: isActive !== false,
-          created_at: new Date().toISOString(),
-        };
-
-        const { data: newUser, error: userErr } = await supabaseAdmin
-          .from("users")
-          .insert(insertRow)
-          .select()
-          .single();
-
-        if (userErr) throw userErr;
-
-        // Persist granular permissions
-        if (permissions && Array.isArray(permissions)) {
-          const allPerms = loadLocalUserPermissions();
-          allPerms[validId] = permissions;
-          saveLocalUserPermissions(allPerms);
-        }
-
-        // Audit Trail (strictly excluding password)
-        try {
-          await supabaseAdmin.from("audit_logs").insert({
-            organization_id: validOrgId,
-            action: "create_user",
-            entity_type: "users",
-            entity_id: validId,
-            details: JSON.stringify({ email: insertRow.email, name: insertRow.name, role: insertRow.role }),
-            created_at: new Date().toISOString(),
-          });
-        } catch (_) {}
-
-        return noCacheResponse({
-          success: true,
-          data: mapUser(newUser, permissions || []),
-        });
-      }
-
-      case "update_user": {
-        const rawId = extractEntityId(payload);
-        const validId = cleanUUID(rawId, rawId || null);
-        if (!validId) return noCacheResponse({ success: false, message: "Valid user ID required" }, 400);
-        const targetUserId: string = validId;
-
-        const { email, name, role, branchId, avatarUrl, isActive, permissions } = payload;
-        const updateRow: any = {};
-        if (email !== undefined) updateRow.email = email.trim().toLowerCase();
-        if (name !== undefined) updateRow.name = name.trim();
-        if (role !== undefined) updateRow.role = role;
-        if (branchId !== undefined) updateRow.branch_id = cleanUUID(branchId, null);
-        if (avatarUrl !== undefined) updateRow.avatar_url = avatarUrl || null;
-        if (isActive !== undefined) updateRow.is_active = Boolean(isActive);
-
-        const { data: updatedUser, error: updateErr } = await supabaseAdmin
-          .from("users")
-          .update(updateRow)
-          .eq("id", targetUserId)
-          .select()
-          .single();
-
-        if (updateErr) throw updateErr;
-
-        const allPerms = loadLocalUserPermissions();
-        if (permissions && Array.isArray(permissions)) {
-          allPerms[targetUserId] = permissions;
-          saveLocalUserPermissions(allPerms);
-        }
-
-        // Audit Trail
-        try {
-          await supabaseAdmin.from("audit_logs").insert({
-            organization_id: updatedUser?.organization_id || DEFAULT_ORG_ID,
-            action: "update_user",
-            entity_type: "users",
-            entity_id: targetUserId,
-            details: JSON.stringify({ name: updateRow.name, role: updateRow.role, isActive: updateRow.is_active }),
-            created_at: new Date().toISOString(),
-          });
-        } catch (_) {}
-
-        return noCacheResponse({
-          success: true,
-          data: mapUser(updatedUser, allPerms[targetUserId] || []),
-        });
-      }
-
-      case "delete_user": {
-        const rawId = extractEntityId(payload);
-        const validId = cleanUUID(rawId, rawId || null);
-        if (!validId) return noCacheResponse({ success: false, message: "Valid user ID required" }, 400);
-        const targetUserId: string = validId;
-
-        // Safety: Check if user is super_admin
-        const { data: existingUser } = await supabaseAdmin
-          .from("users")
-          .select("role, email")
-          .eq("id", targetUserId)
-          .maybeSingle();
-
-        if (existingUser?.role === "super_admin" || existingUser?.role === "tenant_admin") {
-          const { count } = await supabaseAdmin
-            .from("users")
-            .select("id", { count: "exact", head: true })
-            .in("role", ["super_admin", "tenant_admin"]);
-
-          if (count && count <= 1) {
-            return noCacheResponse({
-              success: false,
-              message: "لا يمكن حذف المسؤول الأخير لمنع إغلاق النظام",
-            }, 400);
-          }
-        }
-
-        const { error: delErr } = await supabaseAdmin
-          .from("users")
-          .delete()
-          .eq("id", targetUserId);
-
-        if (delErr) throw delErr;
-
-        // Clean up local permissions
-        try {
-          const allPerms = loadLocalUserPermissions();
-          delete allPerms[targetUserId];
-          saveLocalUserPermissions(allPerms);
-        } catch (_) {}
-
-        // Audit Trail
-        try {
-          await supabaseAdmin.from("audit_logs").insert({
-            organization_id: DEFAULT_ORG_ID,
-            action: "delete_user",
-            entity_type: "users",
-            entity_id: targetUserId,
-            details: JSON.stringify({ email: existingUser?.email, role: existingUser?.role }),
-            created_at: new Date().toISOString(),
-          });
-        } catch (_) {}
-
-        return noCacheResponse({ success: true, id: targetUserId });
-      }
-
-      case "reset_user_password": {
-        const { id, newPassword } = payload;
-        const validId = cleanUUID(id, null);
-        if (!validId || !newPassword) {
-          return noCacheResponse({ success: false, message: "User ID and new password are required" }, 400);
-        }
-        const targetUserId: string = validId;
-
-        try {
-          await supabaseAdmin.auth.admin.updateUserById(targetUserId, {
-            password: newPassword,
-          });
-        } catch (err: any) {
-          console.warn("Supabase Auth admin password reset attempt:", err?.message || err);
-        }
-
-        // Audit Trail (never log password)
-        try {
-          await supabaseAdmin.from("audit_logs").insert({
-            organization_id: DEFAULT_ORG_ID,
-            action: "reset_password",
-            entity_type: "users",
-            entity_id: targetUserId,
-            details: JSON.stringify({ note: "Password reset executed by administrator" }),
-            created_at: new Date().toISOString(),
-          });
-        } catch (_) {}
-
-        return noCacheResponse({ success: true, message: "تم تحديث كلمة المرور بنجاح" });
-      }
-
-      case "save_user_permissions": {
-        const { userId, permissions } = payload;
-        const validId = cleanUUID(userId, null);
-        if (!validId || !Array.isArray(permissions)) {
-          return noCacheResponse({ success: false, message: "Valid userId and permissions array required" }, 400);
-        }
-        const targetUserId: string = validId;
-
-        const allPerms = loadLocalUserPermissions();
-        allPerms[targetUserId] = permissions;
-        saveLocalUserPermissions(allPerms);
-
-        // Primary cloud persistence in tenant's Supabase audit_logs table (survives Render/Vercel redeploys)
-        try {
-          await supabaseAdmin.from("audit_logs").insert({
-            organization_id: getActiveTenantDefaults().organizationId,
-            action: "update_permissions",
-            entity_type: "user_permissions_matrix",
-            entity_id: targetUserId,
-            details: JSON.stringify({ permissions, permissionsCount: permissions.length }),
-            created_at: new Date().toISOString(),
-          });
-        } catch (_) {}
-
-        return noCacheResponse({ success: true, userId: targetUserId, permissions });
-      }
-
-      default:
-        return noCacheResponse({ success: false, message: `Unknown action: ${action}` }, 400);
     }
+  }
+
+  // Adjust Supplier Balance or Treasury
+  if (validSuppId && (refundMethod === "supplier_balance" || !refundMethod)) {
+    const { data: s } = await supabaseAdmin.from("suppliers").select("current_balance").eq("id", validSuppId).single();
+    if (s) {
+      await supabaseAdmin.from("suppliers").update({
+        current_balance: Math.max(0, (Number(s.current_balance) || 0) - numGrandTotal)
+      }).eq("id", validSuppId);
+    }
+  } else if (refundMethod === "treasury" && treasuryAccountId) {
+    const validTreasury = cleanUUID(treasuryAccountId, getTenantTreasuryIdFallback());
+    const { data: t } = await supabaseAdmin.from("treasury_accounts").select("balance").eq("id", validTreasury).single();
+    if (t) {
+      await supabaseAdmin.from("treasury_accounts").update({
+        balance: (Number(t.balance) || 0) + numGrandTotal
+      }).eq("id", validTreasury);
+    }
+  }
+
+  // Auto-post live journal entry for purchase return
+  if (pret?.id) {
+    await autoPostDocumentJournal("purchase_return", pret, mappedItems, validOrgId || getTenantOrgIdFallback(), validBranchId || getTenantBranchIdFallback() || "");
+    await syncStoredBalancesFromJournal(supabaseAdmin);
+  }
+
+  const mappedPRet = mapPurchaseReturn(pret, mappedItems);
+  if (pret?.id) {
+    await recordAuditLog({
+      entityType: "purchase_return",
+      entityId: pret.id,
+      action: "post",
+      summary: `مرتجع مشتريات رقم ${pret.return_number} — ${pret.supplier_name} (${numGrandTotal})`,
+      after: mappedPRet,
+      organizationId: validOrgId,
     });
-  } catch (error: any) {
-    if (error instanceof TenantAccessError) {
-      return noCacheResponse(
-        { success: false, code: error.code, error: error.message },
-        error.statusCode
+  }
+  return noCacheResponse({ success: true, data: mappedPRet });
+}
+
+        case "delete_purchase_return": {
+  const rawId = extractEntityId(payload);
+  const validId = cleanUUID(rawId, rawId || null);
+  if (!validId) return noCacheResponse({ success: false, message: "Valid purchase return ID is required" }, 400);
+
+  try {
+    await supabaseAdmin.from("purchase_return_items").delete().eq("purchase_return_id", validId);
+    await supabaseAdmin.from("purchase_returns").delete().eq("id", validId);
+  } catch (e) {
+    console.warn("purchase_returns delete skipped:", e);
+  }
+  await supabaseAdmin.from("stock_movements").delete().eq("reference_id", validId);
+
+  // Clean up journal lines & entries
+  const { data: oldJEs } = await supabaseAdmin.from("journal_entries").select("id").eq("reference_id", validId);
+  if (oldJEs && oldJEs.length > 0) {
+    const jeIds = oldJEs.map((j: any) => j.id);
+    await supabaseAdmin.from("journal_lines").delete().in("journal_entry_id", jeIds);
+    await supabaseAdmin.from("journal_entries").delete().in("id", jeIds);
+  }
+
+  await syncStoredBalancesFromJournal(supabaseAdmin);
+  await recordAuditLog({
+    entityType: "purchase_return",
+    entityId: validId,
+    action: "delete",
+    summary: `حذف مرتجع مشتريات: ${validId}`,
+    before: { id: validId },
+    after: null,
+  });
+  return noCacheResponse({ success: true, id: validId });
+}
+
+        // ==========================================
+        // TREASURY ACCOUNTS (CREATE, UPDATE, DELETE)
+        // ==========================================
+        case "create_treasury_account": {
+  const { id, organizationId, branchId, glAccountId, code, nameAr, nameEn, type, currency, balance, bankName, accountNumber, isDefault } = payload;
+  const validId = cleanUUID(id, null);
+  const validOrgId = cleanUUID(organizationId, getTenantOrgIdFallback());
+  const validBranchId = cleanUUID(branchId, getTenantBranchIdFallback());
+
+  let finalCode = (code || "").trim();
+  if (!finalCode) finalCode = "TRS-" + Date.now().toString().slice(-4);
+
+  const insertRow: any = {
+    organization_id: validOrgId,
+    branch_id: validBranchId,
+    gl_account_id: cleanUUID(glAccountId, "00000000-0000-0000-0000-000000000101"),
+    code: finalCode,
+    name_ar: nameAr || "خزينة / حساب بنكي",
+    name_en: nameEn || nameAr || "Treasury Account",
+    type: type || "cash",
+    currency: currency || "EGP",
+    balance: Number(balance) || 0,
+    bank_name: bankName || null,
+    account_number: accountNumber || null,
+    is_default: Boolean(isDefault),
+  };
+  if (validId) insertRow.id = validId;
+
+  const { data: t, error: tErr } = await supabaseAdmin
+    .from("treasury_accounts")
+    .insert([insertRow])
+    .select()
+    .single();
+
+  if (tErr) throw tErr;
+  await recordAuditLog({
+    entityType: "treasury_account",
+    entityId: t.id,
+    action: "create",
+    summary: `إضافة حساب خزينة/بنك: ${t.name_ar} (${t.code})`,
+    after: { id: t.id, code: t.code, nameAr: t.name_ar, type: t.type },
+    organizationId: t.organization_id || validOrgId,
+  });
+  return noCacheResponse({ success: true, data: mapTreasuryAccount(t) });
+}
+
+        case "update_treasury_account": {
+  const { id, code, nameAr, nameEn, type, currency, balance, bankName, accountNumber, isDefault } = payload;
+  const validId = cleanUUID(id, null);
+  if (!validId) return noCacheResponse({ success: false, message: "Valid treasury account ID is required" }, 400);
+
+  const updateRow: any = {};
+  if (code !== undefined) updateRow.code = code;
+  if (nameAr !== undefined) updateRow.name_ar = nameAr;
+  if (nameEn !== undefined) updateRow.name_en = nameEn;
+  if (type !== undefined) updateRow.type = type;
+  if (currency !== undefined) updateRow.currency = currency;
+  if (balance !== undefined) updateRow.balance = Number(balance);
+  if (bankName !== undefined) updateRow.bank_name = bankName;
+  if (accountNumber !== undefined) updateRow.account_number = accountNumber;
+  if (isDefault !== undefined) updateRow.is_default = Boolean(isDefault);
+
+  const { data: t, error: tErr } = await supabaseAdmin
+    .from("treasury_accounts")
+    .update(updateRow)
+    .eq("id", validId)
+    .select()
+    .single();
+
+  if (tErr) throw tErr;
+  await recordAuditLog({
+    entityType: "treasury_account",
+    entityId: validId,
+    action: "update",
+    summary: `تحديث حساب خزينة/بنك: ${t.name_ar}`,
+    after: { id: t.id, code: t.code, nameAr: t.name_ar },
+    organizationId: t.organization_id || activeTenantOrgId,
+  });
+  return noCacheResponse({ success: true, data: mapTreasuryAccount(t) });
+}
+
+        case "delete_treasury_account": {
+  const rawId = extractEntityId(payload);
+  const validId = cleanUUID(rawId, rawId || null);
+  if (!validId) return noCacheResponse({ success: false, message: "Valid treasury account ID is required" }, 400);
+
+  const { data: prevT } = await supabaseAdmin.from("treasury_accounts").select("id, name_ar, code").eq("id", validId).maybeSingle();
+  try {
+    const { error: delErr } = await supabaseAdmin.from("treasury_accounts").delete().eq("id", validId);
+    if (delErr && delErr.code === "23503") {
+      await supabaseAdmin.from("treasury_accounts").update({ is_default: false }).eq("id", validId);
+      return noCacheResponse({ success: true, id: validId });
+    }
+    if (delErr) throw delErr;
+  } catch (err: any) {
+    if (err?.code === "23503") {
+      return noCacheResponse({ success: true, id: validId });
+    }
+    throw err;
+  }
+
+  await recordAuditLog({
+    entityType: "treasury_account",
+    entityId: validId,
+    action: "delete",
+    summary: `حذف حساب خزينة/بنك: ${prevT?.name_ar || validId}`,
+    before: prevT || { id: validId },
+    after: null,
+  });
+  return noCacheResponse({ success: true, id: validId });
+}
+
+        // ==========================================
+        // CASH RECEIPTS (CREATE, UPDATE, DELETE) — Server-side JE + ledger balance sync
+        // ==========================================
+        case "create_cash_receipt": {
+  const { id, organizationId, branchId, receiptNumber, date, treasuryAccountId, amount, currency, receivedFrom, customerId, creditAccountId, costCenterId, notes, createdBy, invoiceAllocations } = payload;
+  const validId = cleanUUID(id, null);
+  const validOrgId = cleanUUID(organizationId, getTenantOrgIdFallback());
+  const validBranchId = cleanUUID(branchId, getTenantBranchIdFallback());
+  const validTreasuryId = cleanUUID(treasuryAccountId, getTenantTreasuryIdFallback());
+  const validCustId = cleanUUID(customerId, null);
+  const numAmount = Number(amount) || 0;
+  const rcpDate = date || new Date().toISOString().split("T")[0];
+
+  const { data: treasRow } = await supabaseAdmin
+    .from("treasury_accounts")
+    .select("id, name_ar, type, gl_account_id, balance")
+    .eq("id", validTreasuryId)
+    .maybeSingle();
+  if (!treasRow) {
+    throw new ArabicBusinessError("الخزينة أو الحساب البنكي المختار غير موجود.", 400, "TREASURY_NOT_FOUND");
+  }
+
+  let finalReceiptNum = (receiptNumber || "").trim();
+  if (isLegacyRandomNumber(finalReceiptNum, "RCP")) {
+    finalReceiptNum = await getNextSequentialNumber("RCP", "cash_receipts", "receipt_number", validOrgId, rcpDate);
+  }
+
+  // Resolve valid credit account in tenant COA (fallback to 1102001 Customers)
+  let validCreditAccId = cleanUUID(creditAccountId, null);
+  if (validCreditAccId) {
+    const { data: accMatch } = await supabaseAdmin.from("accounts").select("id").eq("id", validCreditAccId).maybeSingle();
+    if (!accMatch) validCreditAccId = null;
+  }
+  if (!validCreditAccId) {
+    const { data: fallbackAcc } = await supabaseAdmin
+      .from("accounts")
+      .select("id")
+      .in("code", validCustId ? ["1102001", "1102", "1120"] : ["4101001", "1102001"])
+      .limit(1)
+      .maybeSingle();
+    validCreditAccId = fallbackAcc?.id || null;
+  }
+  if (!validCreditAccId) {
+    const { data: anyAcc } = await supabaseAdmin.from("accounts").select("id").limit(1).maybeSingle();
+    validCreditAccId = anyAcc?.id || null;
+  }
+
+  const allocList: InvoiceAllocationEntry[] = Array.isArray(invoiceAllocations) ? invoiceAllocations : [];
+  const encodedNotes = encodeAllocationsInNotes(notes, allocList);
+
+  const insertRow: any = {
+    organization_id: validOrgId,
+    branch_id: validBranchId,
+    receipt_number: finalReceiptNum,
+    date: rcpDate,
+    treasury_account_id: validTreasuryId,
+    amount: numAmount,
+    currency: currency || "EGP",
+    received_from: receivedFrom || "عميل / جهة توريد",
+    customer_id: validCustId,
+    credit_account_id: validCreditAccId,
+    cost_center_id: cleanUUID(costCenterId, null),
+    notes: encodedNotes,
+    created_by: createdBy || null,
+  };
+  if (validId) insertRow.id = validId;
+
+  const { data: rcp, error: rcpErr } = await supabaseAdmin
+    .from("cash_receipts")
+    .insert([insertRow])
+    .select()
+    .single();
+
+  if (rcpErr) throw rcpErr;
+
+  let mappedJE: any = null;
+  let appliedAllocs = false;
+  const mappedRcp = mapCashReceipt(rcp);
+  try {
+    mappedJE = await postVoucherJournal("cash_receipt", rcp, validOrgId || getTenantOrgIdFallback(), validBranchId || getTenantBranchIdFallback() || "");
+    if (allocList.length > 0) {
+      await applyInvoiceAllocations("sales", allocList, 1);
+      appliedAllocs = true;
+    }
+    await syncStoredBalancesFromJournal(supabaseAdmin);
+    await recordAuditLog({
+      entityType: "cash_receipt",
+      entityId: rcp.id,
+      action: "create",
+      summary: `سند قبض رقم ${rcp.receipt_number} بمبلغ ${numAmount} من ${rcp.received_from}`,
+      after: mappedRcp,
+      organizationId: validOrgId,
+    });
+  } catch (postErr) {
+    if (appliedAllocs) {
+      await applyInvoiceAllocations("sales", allocList, -1).catch(() => { });
+    }
+    if (mappedJE?.id) {
+      await supabaseAdmin.from("journal_lines").delete().eq("journal_entry_id", mappedJE.id);
+      await supabaseAdmin.from("journal_entries").delete().eq("id", mappedJE.id);
+    }
+    if (rcp?.id) {
+      await supabaseAdmin.from("cash_receipts").delete().eq("id", rcp.id);
+    }
+    throw postErr;
+  }
+
+  return noCacheResponse({ success: true, data: mappedRcp, journalEntry: mappedJE });
+}
+
+        case "update_cash_receipt": {
+    const { id, receiptNumber, date, treasuryAccountId, amount, currency, receivedFrom, customerId, creditAccountId, costCenterId, notes, invoiceAllocations } = payload;
+    const validId = cleanUUID(id, null);
+    if (!validId) return noCacheResponse({ success: false, message: "Valid cash receipt ID is required" }, 400);
+
+    const { data: prevRcp } = await supabaseAdmin.from("cash_receipts").select("*").eq("id", validId).maybeSingle();
+    const prevAllocs = extractAllocationsFromNotes(prevRcp?.notes);
+
+    const updateRow: any = {};
+    if (receiptNumber !== undefined) updateRow.receipt_number = receiptNumber;
+    if (date !== undefined) updateRow.date = date;
+    if (treasuryAccountId !== undefined) {
+      const nextTrId = cleanUUID(treasuryAccountId, getTenantTreasuryIdFallback());
+      const { data: treasRow } = await supabaseAdmin.from("treasury_accounts").select("id").eq("id", nextTrId).maybeSingle();
+      if (!treasRow) throw new ArabicBusinessError("الخزينة أو الحساب البنكي المختار غير موجود.", 400, "TREASURY_NOT_FOUND");
+      updateRow.treasury_account_id = nextTrId;
+    }
+    if (amount !== undefined) updateRow.amount = Number(amount);
+    if (currency !== undefined) updateRow.currency = currency;
+    if (receivedFrom !== undefined) updateRow.received_from = receivedFrom;
+    if (customerId !== undefined) updateRow.customer_id = cleanUUID(customerId, null);
+    if (creditAccountId !== undefined) updateRow.credit_account_id = cleanUUID(creditAccountId, null);
+    if (costCenterId !== undefined) updateRow.cost_center_id = cleanUUID(costCenterId, null);
+    if (notes !== undefined || invoiceAllocations !== undefined) {
+      const nextAllocs = invoiceAllocations !== undefined ? invoiceAllocations : prevAllocs;
+      updateRow.notes = encodeAllocationsInNotes(notes !== undefined ? notes : prevRcp?.notes, nextAllocs);
+    }
+
+    if (prevAllocs.length > 0 && invoiceAllocations !== undefined) {
+      await applyInvoiceAllocations("sales", prevAllocs, -1);
+    }
+
+    const { data: rcp, error: rcpErr } = await supabaseAdmin
+      .from("cash_receipts")
+      .update(updateRow)
+      .eq("id", validId)
+      .select()
+      .single();
+
+    if (rcpErr) throw rcpErr;
+
+    if (Array.isArray(invoiceAllocations) && invoiceAllocations.length > 0) {
+      await applyInvoiceAllocations("sales", invoiceAllocations, 1);
+    }
+
+    const mappedJE = await postVoucherJournal(
+      "cash_receipt",
+      rcp,
+      rcp.organization_id || getTenantOrgIdFallback(),
+      rcp.branch_id || getTenantBranchIdFallback() || ""
+    );
+    await syncStoredBalancesFromJournal(supabaseAdmin);
+    const mappedRcp = mapCashReceipt(rcp);
+    await recordAuditLog({
+      entityType: "cash_receipt",
+      entityId: validId,
+      action: "update",
+      summary: `تعديل سند قبض رقم ${rcp.receipt_number} (${Number(rcp.amount) || 0})`,
+      before: mapCashReceipt(prevRcp),
+      after: mappedRcp,
+    });
+    return noCacheResponse({ success: true, data: mappedRcp, journalEntry: mappedJE });
+  }
+
+        case "delete_cash_receipt": {
+    const rawId = extractEntityId(payload);
+    const validId = cleanUUID(rawId, rawId || null);
+    if (!validId) return noCacheResponse({ success: false, message: "Valid cash receipt ID is required" }, 400);
+
+    const { data: prevRcp } = await supabaseAdmin.from("cash_receipts").select("*").eq("id", validId).maybeSingle();
+    const prevAllocs = extractAllocationsFromNotes(prevRcp?.notes);
+    if (prevAllocs.length > 0) {
+      await applyInvoiceAllocations("sales", prevAllocs, -1);
+    }
+
+    const { data: oldJEs } = await supabaseAdmin.from("journal_entries").select("id").eq("reference_id", validId);
+    if (oldJEs && oldJEs.length > 0) {
+      const jeIds = oldJEs.map((j: any) => j.id);
+      await supabaseAdmin.from("journal_lines").delete().in("journal_entry_id", jeIds);
+      await supabaseAdmin.from("journal_entries").delete().in("id", jeIds);
+    }
+
+    const { error: delErr } = await supabaseAdmin.from("cash_receipts").delete().eq("id", validId);
+    if (delErr) throw delErr;
+
+    await syncStoredBalancesFromJournal(supabaseAdmin);
+    await recordAuditLog({
+      entityType: "cash_receipt",
+      entityId: validId,
+      action: "delete",
+      summary: `حذف سند قبض رقم ${prevRcp?.receipt_number || validId}`,
+      before: mapCashReceipt(prevRcp),
+    });
+    return noCacheResponse({ success: true, id: validId });
+  }
+
+        // ==========================================
+        // CASH PAYMENTS (CREATE, UPDATE, DELETE) — Server-side JE + ledger balance sync
+        // ==========================================
+        case "create_cash_payment": {
+    const { id, organizationId, branchId, paymentNumber, date, treasuryAccountId, amount, currency, paidTo, supplierId, debitAccountId, costCenterId, notes, createdBy, invoiceAllocations, allowNegativeOverride } = payload;
+    const validId = cleanUUID(id, null);
+    const validOrgId = cleanUUID(organizationId, getTenantOrgIdFallback());
+    const validBranchId = cleanUUID(branchId, getTenantBranchIdFallback());
+    const validTreasuryId = cleanUUID(treasuryAccountId, getTenantTreasuryIdFallback());
+    const validSuppId = cleanUUID(supplierId, null);
+    const numAmount = Number(amount) || 0;
+    const payDate = date || new Date().toISOString().split("T")[0];
+
+    if (!validTreasuryId) {
+      throw new ArabicBusinessError("يرجى اختيار الخزينة أو الحساب البنكي أولاً.", 400, "TREASURY_REQUIRED");
+    }
+    const [{ data: treasRow }, policies, ledgerState] = await Promise.all([
+      supabaseAdmin.from("treasury_accounts").select("id, name_ar, type, gl_account_id, balance").eq("id", validTreasuryId).maybeSingle(),
+      getTenantBusinessPolicies(validOrgId || activeTenantOrgId),
+      syncStoredBalancesFromJournal(supabaseAdmin),
+    ]);
+    if (!treasRow) {
+      throw new ArabicBusinessError("الخزينة أو الحساب البنكي المختار غير موجود.", 400, "TREASURY_NOT_FOUND");
+    }
+    const availableTreasBal = ledgerState.treasuryBalances[validTreasuryId] ?? (Number(treasRow.balance) || 0);
+    if (numAmount > availableTreasBal + 0.0001 && !policies.allowNegativeTreasury && !allowNegativeOverride) {
+      throw new ArabicBusinessError(
+        `رصيد الخزينة / البنك (${treasRow.name_ar}) هو ${availableTreasBal.toFixed(2)} ولا يكفي لصرف مبلغ ${numAmount.toFixed(2)}.`,
+        400,
+        "INSUFFICIENT_TREASURY_BALANCE"
       );
     }
-    console.error("Error in POST /api/erp/data:", error);
-    return noCacheResponse({ success: false, error: error.message || "Failed to persist to database" }, 500);
+
+    let finalPayNum = (paymentNumber || "").trim();
+    if (isLegacyRandomNumber(finalPayNum, "PAY")) {
+      finalPayNum = await getNextSequentialNumber("PAY", "cash_payments", "payment_number", validOrgId, payDate);
+    }
+
+    // Resolve valid debit account in tenant COA (fallback to 2101001 Suppliers or 5201 Admin Expense)
+    let validDebitAccId = cleanUUID(debitAccountId, null);
+    if (validDebitAccId) {
+      const { data: accMatch } = await supabaseAdmin.from("accounts").select("id").eq("id", validDebitAccId).maybeSingle();
+      if (!accMatch) validDebitAccId = null;
+    }
+    if (!validDebitAccId) {
+      const { data: fallbackAcc } = await supabaseAdmin
+        .from("accounts")
+        .select("id")
+        .in("code", validSuppId ? ["2101001", "2101", "2110"] : ["5201001", "5201", "2101001"])
+        .limit(1)
+        .maybeSingle();
+      validDebitAccId = fallbackAcc?.id || null;
+    }
+    if (!validDebitAccId) {
+      const { data: anyAcc } = await supabaseAdmin.from("accounts").select("id").limit(1).maybeSingle();
+      validDebitAccId = anyAcc?.id || null;
+    }
+
+    const allocList: InvoiceAllocationEntry[] = Array.isArray(invoiceAllocations) ? invoiceAllocations : [];
+    const encodedNotes = encodeAllocationsInNotes(notes, allocList);
+
+    const insertRow: any = {
+      organization_id: validOrgId,
+      branch_id: validBranchId,
+      payment_number: finalPayNum,
+      date: payDate,
+      treasury_account_id: validTreasuryId,
+      amount: numAmount,
+      currency: currency || "EGP",
+      paid_to: paidTo || "مورد / جهة صرف",
+      supplier_id: validSuppId,
+      debit_account_id: validDebitAccId,
+      cost_center_id: cleanUUID(costCenterId, null),
+      notes: encodedNotes,
+      created_by: createdBy || null,
+    };
+    if (validId) insertRow.id = validId;
+
+    const { data: pay, error: payErr } = await supabaseAdmin
+      .from("cash_payments")
+      .insert([insertRow])
+      .select()
+      .single();
+
+    if (payErr) throw payErr;
+
+    let mappedJE: any = null;
+    let appliedAllocs = false;
+    const mappedPay = mapCashPayment(pay);
+    try {
+      mappedJE = await postVoucherJournal("cash_payment", pay, validOrgId || getTenantOrgIdFallback(), validBranchId || getTenantBranchIdFallback() || "");
+      if (allocList.length > 0) {
+        await applyInvoiceAllocations("purchase", allocList, 1);
+        appliedAllocs = true;
+      }
+      await syncStoredBalancesFromJournal(supabaseAdmin);
+      await recordAuditLog({
+        entityType: "cash_payment",
+        entityId: pay.id,
+        action: "create",
+        summary: `سند صرف رقم ${pay.payment_number} بمبلغ ${numAmount} لصالح ${pay.paid_to}`,
+        after: mappedPay,
+        organizationId: validOrgId,
+      });
+    } catch (postErr) {
+      if (appliedAllocs) {
+        await applyInvoiceAllocations("purchase", allocList, -1).catch(() => { });
+      }
+      if (mappedJE?.id) {
+        await supabaseAdmin.from("journal_lines").delete().eq("journal_entry_id", mappedJE.id);
+        await supabaseAdmin.from("journal_entries").delete().eq("id", mappedJE.id);
+      }
+      if (pay?.id) {
+        await supabaseAdmin.from("cash_payments").delete().eq("id", pay.id);
+      }
+      throw postErr;
+    }
+
+    return noCacheResponse({ success: true, data: mappedPay, journalEntry: mappedJE });
   }
+
+        case "update_cash_payment": {
+    const { id, paymentNumber, date, treasuryAccountId, amount, currency, paidTo, supplierId, debitAccountId, costCenterId, notes, invoiceAllocations, allowNegativeOverride } = payload;
+    const validId = cleanUUID(id, null);
+    if (!validId) return noCacheResponse({ success: false, message: "Valid cash payment ID is required" }, 400);
+
+    const { data: prevPay } = await supabaseAdmin.from("cash_payments").select("*").eq("id", validId).maybeSingle();
+    const prevAllocs = extractAllocationsFromNotes(prevPay?.notes);
+
+    const targetTrId = treasuryAccountId !== undefined ? cleanUUID(treasuryAccountId, getTenantTreasuryIdFallback()) : prevPay?.treasury_account_id;
+    const targetAmt = amount !== undefined ? Number(amount) : (Number(prevPay?.amount) || 0);
+    const [{ data: treasRow }, policies, ledgerState] = await Promise.all([
+      supabaseAdmin.from("treasury_accounts").select("id, name_ar, balance").eq("id", targetTrId).maybeSingle(),
+      getTenantBusinessPolicies(prevPay?.organization_id || activeTenantOrgId),
+      syncStoredBalancesFromJournal(supabaseAdmin),
+    ]);
+    if (!treasRow) throw new ArabicBusinessError("الخزينة أو الحساب البنكي المختار غير موجود.", 400, "TREASURY_NOT_FOUND");
+    const existingSameTrRefund = prevPay && prevPay.treasury_account_id === targetTrId ? (Number(prevPay.amount) || 0) : 0;
+    const availBal = (ledgerState.treasuryBalances[targetTrId] ?? (Number(treasRow.balance) || 0)) + existingSameTrRefund;
+    if (targetAmt > availBal + 0.0001 && !policies.allowNegativeTreasury && !allowNegativeOverride) {
+      throw new ArabicBusinessError(
+        `رصيد الخزينة / البنك (${treasRow.name_ar}) هو ${availBal.toFixed(2)} ولا يكفي لصرف مبلغ ${targetAmt.toFixed(2)}.`,
+        400,
+        "INSUFFICIENT_TREASURY_BALANCE"
+      );
+    }
+
+    const updateRow: any = {};
+    if (paymentNumber !== undefined) updateRow.payment_number = paymentNumber;
+    if (date !== undefined) updateRow.date = date;
+    if (treasuryAccountId !== undefined) updateRow.treasury_account_id = targetTrId;
+    if (amount !== undefined) updateRow.amount = Number(amount);
+    if (currency !== undefined) updateRow.currency = currency;
+    if (paidTo !== undefined) updateRow.paid_to = paidTo;
+    if (supplierId !== undefined) updateRow.supplier_id = cleanUUID(supplierId, null);
+    if (debitAccountId !== undefined) updateRow.debit_account_id = cleanUUID(debitAccountId, null);
+    if (costCenterId !== undefined) updateRow.cost_center_id = cleanUUID(costCenterId, null);
+    if (notes !== undefined || invoiceAllocations !== undefined) {
+      const nextAllocs = invoiceAllocations !== undefined ? invoiceAllocations : prevAllocs;
+      updateRow.notes = encodeAllocationsInNotes(notes !== undefined ? notes : prevPay?.notes, nextAllocs);
+    }
+
+    if (prevAllocs.length > 0 && invoiceAllocations !== undefined) {
+      await applyInvoiceAllocations("purchase", prevAllocs, -1);
+    }
+
+    const { data: pay, error: payErr } = await supabaseAdmin
+      .from("cash_payments")
+      .update(updateRow)
+      .eq("id", validId)
+      .select()
+      .single();
+
+    if (payErr) throw payErr;
+
+    if (Array.isArray(invoiceAllocations) && invoiceAllocations.length > 0) {
+      await applyInvoiceAllocations("purchase", invoiceAllocations, 1);
+    }
+
+    const mappedJE = await postVoucherJournal(
+      "cash_payment",
+      pay,
+      pay.organization_id || getTenantOrgIdFallback(),
+      pay.branch_id || getTenantBranchIdFallback() || ""
+    );
+    await syncStoredBalancesFromJournal(supabaseAdmin);
+    const mappedPay = mapCashPayment(pay);
+    await recordAuditLog({
+      entityType: "cash_payment",
+      entityId: validId,
+      action: "update",
+      summary: `تعديل سند صرف رقم ${pay.payment_number} (${Number(pay.amount) || 0})`,
+      before: mapCashPayment(prevPay),
+      after: mappedPay,
+    });
+    return noCacheResponse({ success: true, data: mappedPay, journalEntry: mappedJE });
+  }
+
+        case "delete_cash_payment": {
+    const rawId = extractEntityId(payload);
+    const validId = cleanUUID(rawId, rawId || null);
+    if (!validId) return noCacheResponse({ success: false, message: "Valid cash payment ID is required" }, 400);
+
+    const { data: prevPay } = await supabaseAdmin.from("cash_payments").select("*").eq("id", validId).maybeSingle();
+    const prevAllocs = extractAllocationsFromNotes(prevPay?.notes);
+    if (prevAllocs.length > 0) {
+      await applyInvoiceAllocations("purchase", prevAllocs, -1);
+    }
+
+    const { data: oldJEs } = await supabaseAdmin.from("journal_entries").select("id").eq("reference_id", validId);
+    if (oldJEs && oldJEs.length > 0) {
+      const jeIds = oldJEs.map((j: any) => j.id);
+      await supabaseAdmin.from("journal_lines").delete().in("journal_entry_id", jeIds);
+      await supabaseAdmin.from("journal_entries").delete().in("id", jeIds);
+    }
+
+    const { error: delErr } = await supabaseAdmin.from("cash_payments").delete().eq("id", validId);
+    if (delErr) throw delErr;
+
+    await syncStoredBalancesFromJournal(supabaseAdmin);
+    await recordAuditLog({
+      entityType: "cash_payment",
+      entityId: validId,
+      action: "delete",
+      summary: `حذف سند صرف رقم ${prevPay?.payment_number || validId}`,
+      before: mapCashPayment(prevPay),
+    });
+    return noCacheResponse({ success: true, id: validId });
+  }
+
+        // ==========================================
+        // CHECK RECORDS (CREATE, UPDATE, STATUS, DELETE)
+        // ==========================================
+        case "create_check": {
+    const {
+      id, organizationId, branchId, checkNumber, bankName, type, partyName,
+      customerId, supplierId, accountId, costCenterId, amount, issueDate, dueDate,
+      status, targetTreasuryId, draweeBank, collectionBank, voucherNumber, notes, createdBy
+    } = payload;
+    const validId = cleanUUID(id, null);
+    const validOrgId = cleanUUID(organizationId, getTenantOrgIdFallback());
+    const validBranchId = cleanUUID(branchId, getTenantBranchIdFallback());
+
+    const metaNotes = [
+      notes || "",
+      voucherNumber ? `[VOUCHER:${voucherNumber}]` : "",
+      accountId ? `[ACC:${accountId}]` : "",
+      costCenterId ? `[CC:${costCenterId}]` : "",
+      draweeBank ? `[DRAWEE:${draweeBank}]` : "",
+      collectionBank ? `[COLL_BANK:${collectionBank}]` : "",
+    ].filter(Boolean).join(" ");
+
+    const rawRow: any = {
+      organization_id: validOrgId,
+      branch_id: validBranchId,
+      check_number: checkNumber || ("CHK-" + Date.now().toString().slice(-6)),
+      bank_name: bankName || draweeBank || "",
+      type: type || "incoming",
+      party_name: partyName || (type === "incoming" ? "عميل" : "مورد"),
+      customer_id: cleanUUID(customerId, null),
+      supplier_id: cleanUUID(supplierId, null),
+      amount: Number(amount) || 0,
+      issue_date: issueDate || new Date().toISOString().split("T")[0],
+      due_date: dueDate || issueDate || new Date().toISOString().split("T")[0],
+      status: status || (type === "outgoing" ? "pending" : "in_treasury"),
+      target_treasury_id: cleanUUID(targetTreasuryId, null),
+      notes: metaNotes || null,
+    };
+    if (validId) rawRow.id = validId;
+
+    const insertRow = sanitizeRowForTable("check_records", rawRow);
+
+    const { data: chk, error: chkErr } = await supabaseAdmin
+      .from("check_records")
+      .insert([insertRow])
+      .select()
+      .single();
+
+    if (chkErr) throw chkErr;
+    const mappedCheck = mapCheck(chk);
+    await recordAuditLog({
+      entityType: "check_record",
+      entityId: chk.id,
+      action: "create",
+      summary: `تسجيل شيك رقم ${chk.check_number} بمبلغ ${chk.amount} (${chk.party_name})`,
+      after: mappedCheck,
+      organizationId: chk.organization_id || activeTenantOrgId,
+    });
+    return noCacheResponse({ success: true, data: mappedCheck });
+  }
+
+        case "update_check": {
+    const {
+      id, checkNumber, bankName, type, partyName,
+      customerId, supplierId, accountId, costCenterId, amount, issueDate, dueDate,
+      status, targetTreasuryId, draweeBank, collectionBank, voucherNumber, notes
+    } = payload;
+    const validId = cleanUUID(id, null);
+    if (!validId) return noCacheResponse({ success: false, message: "Valid check ID is required" }, 400);
+
+    const metaNotes = [
+      notes || "",
+      voucherNumber ? `[VOUCHER:${voucherNumber}]` : "",
+      accountId ? `[ACC:${accountId}]` : "",
+      costCenterId ? `[CC:${costCenterId}]` : "",
+      draweeBank ? `[DRAWEE:${draweeBank}]` : "",
+      collectionBank ? `[COLL_BANK:${collectionBank}]` : "",
+    ].filter(Boolean).join(" ");
+
+    const rawUpdate: any = {};
+    if (checkNumber !== undefined) rawUpdate.check_number = checkNumber;
+    if (bankName !== undefined || draweeBank !== undefined) rawUpdate.bank_name = bankName || draweeBank;
+    if (type !== undefined) rawUpdate.type = type;
+    if (partyName !== undefined) rawUpdate.party_name = partyName;
+    if (customerId !== undefined) rawUpdate.customer_id = cleanUUID(customerId, null);
+    if (supplierId !== undefined) rawUpdate.supplier_id = cleanUUID(supplierId, null);
+    if (amount !== undefined) rawUpdate.amount = Number(amount);
+    if (issueDate !== undefined) rawUpdate.issue_date = issueDate;
+    if (dueDate !== undefined) rawUpdate.due_date = dueDate;
+    if (status !== undefined) rawUpdate.status = status;
+    if (targetTreasuryId !== undefined) rawUpdate.target_treasury_id = cleanUUID(targetTreasuryId, null);
+    if (metaNotes) rawUpdate.notes = metaNotes;
+
+    const updateRow = sanitizeRowForTable("check_records", rawUpdate);
+
+    const { data: chk, error: chkErr } = await supabaseAdmin
+      .from("check_records")
+      .update(updateRow)
+      .eq("id", validId)
+      .select()
+      .single();
+
+    if (chkErr) throw chkErr;
+    const mappedCheck = mapCheck(chk);
+    await recordAuditLog({
+      entityType: "check_record",
+      entityId: chk.id,
+      action: "update",
+      summary: `تعديل شيك رقم ${chk.check_number} بمبلغ ${chk.amount}`,
+      after: mappedCheck,
+      organizationId: chk.organization_id || activeTenantOrgId,
+    });
+    return noCacheResponse({ success: true, data: mappedCheck });
+  }
+
+        case "update_check_status": {
+    const { checkId, newStatus, targetTreasuryId, collectionBank, notes } = payload;
+    const validCheckId = cleanUUID(checkId, null);
+    if (!validCheckId) return noCacheResponse({ success: false, message: "Invalid check ID" }, 400);
+
+    const updateRow: any = { status: newStatus };
+    if (newStatus === "collected") {
+      updateRow.collection_date = new Date().toISOString().split("T")[0];
+      if (targetTreasuryId) updateRow.target_treasury_id = cleanUUID(targetTreasuryId, null);
+    }
+
+    if (collectionBank || notes) {
+      const { data: existingCheck } = await supabaseAdmin.from("check_records").select("notes").eq("id", validCheckId).single();
+      let currentNotes = existingCheck?.notes || "";
+      if (notes) {
+        currentNotes = `${notes} ${currentNotes}`.trim();
+      }
+      if (collectionBank) {
+        if (currentNotes.includes("[COLL_BANK:")) {
+          currentNotes = currentNotes.replace(/\[COLL_BANK:[^\]]*\]/g, `[COLL_BANK:${collectionBank}]`);
+        } else {
+          currentNotes = `${currentNotes} [COLL_BANK:${collectionBank}]`.trim();
+        }
+      }
+      updateRow.notes = currentNotes;
+    }
+
+    const { data: chk, error: chkErr } = await supabaseAdmin
+      .from("check_records")
+      .update(updateRow)
+      .eq("id", validCheckId)
+      .select()
+      .single();
+
+    if (chkErr) throw chkErr;
+
+    // If collected/paid, update treasury balance (incoming adds, outgoing deducts)
+    if ((newStatus === "collected" || newStatus === "paid") && chk) {
+      const checkAmount = Number(chk.amount) || 0;
+      const delta = chk.type === "incoming" ? checkAmount : -checkAmount;
+      const validTreasury = cleanUUID(targetTreasuryId, null);
+      if (validTreasury) {
+        const { data: t } = await supabaseAdmin.from("treasury_accounts").select("balance").eq("id", validTreasury).single();
+        if (t) {
+          await supabaseAdmin.from("treasury_accounts").update({
+            balance: (Number(t.balance) || 0) + delta
+          }).eq("id", validTreasury);
+        }
+      }
+    }
+
+    // Report 18 Items 3 & 10: If bounced/returned, update Customer (incoming) or Supplier (outgoing) balance in DB
+    if ((newStatus === "bounced" || newStatus === "returned") && chk) {
+      const checkAmount = Number(chk.amount) || 0;
+      if (chk.type === "incoming" && chk.customer_id) {
+        const { data: cust } = await supabaseAdmin.from("customers").select("current_balance").eq("id", chk.customer_id).maybeSingle();
+        if (cust) {
+          await supabaseAdmin.from("customers").update({
+            current_balance: (Number(cust.current_balance) || 0) + checkAmount
+          }).eq("id", chk.customer_id);
+        }
+      } else if (chk.type === "outgoing" && chk.supplier_id) {
+        const { data: supp } = await supabaseAdmin.from("suppliers").select("current_balance").eq("id", chk.supplier_id).maybeSingle();
+        if (supp) {
+          await supabaseAdmin.from("suppliers").update({
+            current_balance: (Number(supp.current_balance) || 0) + checkAmount
+          }).eq("id", chk.supplier_id);
+        }
+      }
+    }
+
+    const mappedCheck = mapCheck(chk);
+  await recordAuditLog({
+    entityType: "check_record",
+    entityId: chk.id,
+    action: "update",
+    summary: `تعديل شيك رقم ${chk.check_number} بمبلغ ${chk.amount}`,
+    after: mappedCheck,
+    organizationId: chk.organization_id || activeTenantOrgId,
+  });
+  return noCacheResponse({ success: true, data: mappedCheck });
+}
+
+        case "delete_check": {
+  const rawId = extractEntityId(payload);
+  const validId = cleanUUID(rawId, rawId || null);
+  if (!validId) return noCacheResponse({ success: false, message: "Valid check ID is required" }, 400);
+
+  const { data: prevCheck } = await supabaseAdmin.from("check_records").select("id, check_number, amount, type").eq("id", validId).maybeSingle();
+  const { error: delErr } = await supabaseAdmin.from("check_records").delete().eq("id", validId);
+  if (delErr) throw delErr;
+
+  await recordAuditLog({
+    entityType: "check",
+    entityId: validId,
+    action: "delete",
+    summary: `حذف شيك رقم: ${prevCheck?.check_number || validId}`,
+    before: prevCheck || { id: validId },
+    after: null,
+  });
+  return noCacheResponse({ success: true, id: validId });
+}
+
+        // ==========================================
+        // JOURNAL ENTRIES (CREATE, DELETE)
+        // ==========================================
+        case "create_journal_entry": {
+  const { id, organizationId, branchId, entryNumber, date, referenceType, referenceId, description, lines, totalDebit, totalCredit, isBalanced, status, createdBy, allowUnlinkedInventoryLine } = payload;
+  const validId = cleanUUID(id, null);
+  const validOrgId = cleanUUID(organizationId, getTenantOrgIdFallback());
+  const validBranchId = cleanUUID(branchId, getTenantBranchIdFallback());
+  const validRefId = cleanUUID(referenceId, null);
+  const jeDate = date || new Date().toISOString().split("T")[0];
+  let finalEntryNum = (entryNumber || "").trim();
+  if (isLegacyRandomNumber(finalEntryNum, "JE")) {
+    finalEntryNum = await getNextSequentialNumber("JE", "journal_entries", "entry_number", validOrgId, jeDate);
+  }
+  const effRefType = referenceType || "manual";
+
+  // Step 4 rule: Block manual journal entries hitting the Inventory control account (1103001/1103/1130)
+  // unless explicitly linked to items/movements or system-generated.
+  if (effRefType === "manual" && !allowUnlinkedInventoryLine && Array.isArray(lines)) {
+    const { data: allAccs } = await supabaseAdmin.from("accounts").select("id,code,name_ar,type");
+    const invAccIds = new Set(
+      (allAccs || [])
+        .filter((a: any) => a.code === "1103001" || a.code === "1103" || a.code === "1130")
+        .map((a: any) => a.id)
+    );
+    const hasUnlinkedInv = lines.some((l: any) => {
+      const c = String(l.accountCode || l.account_code || "");
+      const isInv = invAccIds.has(l.accountId) || c === "1103001" || c === "1103" || c === "1130";
+      const linked = Boolean(validRefId) || /\[ITEM:[^\]]+\]/.test(`${l.description || ""} ${description || ""}`);
+      return isInv && !linked && (Number(l.debit) > 0 || Number(l.credit) > 0);
+    });
+    if (hasUnlinkedInv) {
+      throw new ArabicBusinessError(
+        "لا يُسمح بقيد يدوي مباشر على حساب المخزون (1103001) بدون ربطه بأصناف أو حركات مخزنية — استخدم شاشة المخزون أو التسويات الجردية لضمان مطابقة الأستاذ العام.",
+        400,
+        "UNLINKED_INVENTORY_JE"
+      );
+    }
+  }
+
+  // Idempotency: Deduplicate if an entry with the same reference_type and reference_id OR entry_number already exists
+  let existingId: string | null = null;
+  if (validRefId && referenceType && referenceType !== "manual") {
+    const { data: existingRefJE } = await supabaseAdmin
+      .from("journal_entries")
+      .select("id")
+      .eq("reference_type", referenceType)
+      .eq("reference_id", validRefId)
+      .maybeSingle();
+    if (existingRefJE) existingId = existingRefJE.id;
+  }
+
+  if (!existingId && finalEntryNum) {
+    const { data: existingNumJE } = await supabaseAdmin
+      .from("journal_entries")
+      .select("id")
+      .eq("entry_number", finalEntryNum)
+      .maybeSingle();
+    if (existingNumJE) existingId = existingNumJE.id;
+  }
+
+  if (existingId) {
+    const { data: existingLines } = await supabaseAdmin
+      .from("journal_lines")
+      .select("*")
+      .eq("journal_entry_id", existingId);
+    const { data: fullJE } = await supabaseAdmin
+      .from("journal_entries")
+      .select("*")
+      .eq("id", existingId)
+      .single();
+    const mappedLines = (existingLines || []).map((l: any) => ({
+      id: l.id,
+      accountId: l.account_id,
+      accountCode: l.account_code,
+      accountName: l.account_name,
+      debit: Number(l.debit) || 0,
+      credit: Number(l.credit) || 0,
+      costCenterId: l.cost_center_id,
+      description: l.description,
+    }));
+    return noCacheResponse({ success: true, data: mapJournalEntry(fullJE, mappedLines) });
+  }
+
+  const insertRow: any = {
+    organization_id: validOrgId,
+    branch_id: validBranchId,
+    entry_number: finalEntryNum,
+    date: date || new Date().toISOString().split("T")[0],
+    reference_type: referenceType || "manual",
+    reference_id: validRefId,
+    description: description || "قيد يومية عام",
+    total_debit: Number(totalDebit) || 0,
+    total_credit: Number(totalCredit) || 0,
+    is_balanced: Boolean(isBalanced),
+    status: status || "posted",
+    created_by: createdBy || null,
+  };
+  if (validId) insertRow.id = validId;
+
+  const { data: je, error: jeErr } = await supabaseAdmin
+    .from("journal_entries")
+    .insert([insertRow])
+    .select()
+    .single();
+
+  if (jeErr) throw jeErr;
+
+  const mappedLines: any[] = [];
+  if (lines && lines.length > 0 && je?.id) {
+    const lineRows = lines.map((l: any) => {
+      const lineId = cleanUUID(l.id, generateId());
+      return {
+        id: lineId,
+        journal_entry_id: je.id,
+        account_id: cleanUUID(l.accountId, "00000000-0000-0000-0000-000000000101"),
+        account_code: l.accountCode || "101",
+        account_name: l.accountName || "حساب",
+        debit: Number(l.debit) || 0,
+        credit: Number(l.credit) || 0,
+        cost_center_id: cleanUUID(l.costCenterId, null),
+        description: l.description || null,
+      };
+    });
+
+    await supabaseAdmin.from("journal_lines").insert(lineRows);
+
+    lineRows.forEach((l: any) => {
+      mappedLines.push({
+        id: l.id,
+        accountId: l.account_id,
+        accountCode: l.account_code,
+        accountName: l.account_name,
+        debit: l.debit,
+        credit: l.credit,
+        costCenterId: l.cost_center_id,
+        description: l.description,
+      });
+    });
+  }
+
+  const mappedJE = mapJournalEntry(je, mappedLines);
+  await syncStoredBalancesFromJournal(supabaseAdmin);
+  await recordAuditLog({
+    entityType: "journal_entry",
+    entityId: je.id,
+    action: je.status === "cancelled" ? "cancel" : "post",
+    summary: `قيد يومية رقم ${je.entry_number} (${je.total_debit}) — ${je.description}`,
+    after: mappedJE,
+    organizationId: validOrgId,
+  });
+  return noCacheResponse({ success: true, data: mappedJE });
+}
+
+        case "delete_journal_entry": {
+  const rawId = extractEntityId(payload);
+  const validId = cleanUUID(rawId, rawId || null);
+  if (!validId) return noCacheResponse({ success: false, message: "Valid journal entry ID is required" }, 400);
+
+  const { data: prevJE } = await supabaseAdmin.from("journal_entries").select("*").eq("id", validId).maybeSingle();
+  await supabaseAdmin.from("journal_lines").delete().eq("journal_entry_id", validId);
+  const { error: delErr } = await supabaseAdmin.from("journal_entries").delete().eq("id", validId);
+  if (delErr) throw delErr;
+
+  await syncStoredBalancesFromJournal(supabaseAdmin);
+  await recordAuditLog({
+    entityType: "journal_entry",
+    entityId: validId,
+    action: "delete",
+    summary: `حذف قيد يومية رقم ${prevJE?.entry_number || validId}`,
+    before: prevJE || null,
+  });
+  return noCacheResponse({ success: true, id: validId });
+}
+
+        case "update_journal_entry": {
+  const { id, date, description, lines, totalDebit, totalCredit, isBalanced, status } = payload;
+  const validId = cleanUUID(id, null);
+  if (!validId) return noCacheResponse({ success: false, message: "Valid journal entry ID is required" }, 400);
+
+  const updateRow: any = {};
+  if (date !== undefined) updateRow.date = date;
+  if (description !== undefined) updateRow.description = description;
+  if (totalDebit !== undefined) updateRow.total_debit = Number(totalDebit);
+  if (totalCredit !== undefined) updateRow.total_credit = Number(totalCredit);
+  if (isBalanced !== undefined) updateRow.is_balanced = Boolean(isBalanced);
+  if (status !== undefined) updateRow.status = status;
+
+  const { data: je, error: jeErr } = await supabaseAdmin
+    .from("journal_entries")
+    .update(updateRow)
+    .eq("id", validId)
+    .select()
+    .single();
+
+  if (jeErr) throw jeErr;
+
+  let mappedLines: any[] = [];
+  if (lines && Array.isArray(lines)) {
+    // Replace existing lines with updated lines
+    await supabaseAdmin.from("journal_lines").delete().eq("journal_entry_id", validId);
+
+    const lineRows = lines.map((l: any) => ({
+      id: cleanUUID(l.id, generateId()),
+      journal_entry_id: validId,
+      account_id: cleanUUID(l.accountId, "00000000-0000-0000-0000-000000000101"),
+      account_code: l.accountCode || "101",
+      account_name: l.accountName || "حساب",
+      debit: Number(l.debit) || 0,
+      credit: Number(l.credit) || 0,
+      cost_center_id: cleanUUID(l.costCenterId, null),
+      description: l.description || null,
+    }));
+
+    await supabaseAdmin.from("journal_lines").insert(lineRows);
+
+    mappedLines = lineRows.map((l: any) => ({
+      id: l.id,
+      accountId: l.account_id,
+      accountCode: l.account_code,
+      accountName: l.account_name,
+      debit: l.debit,
+      credit: l.credit,
+      costCenterId: l.cost_center_id,
+      description: l.description,
+    }));
+  } else {
+    const { data: existingLines } = await supabaseAdmin
+      .from("journal_lines")
+      .select("*")
+      .eq("journal_entry_id", validId);
+    mappedLines = (existingLines || []).map((l: any) => ({
+      id: l.id,
+      accountId: l.account_id,
+      accountCode: l.account_code,
+      accountName: l.account_name,
+      debit: Number(l.debit) || 0,
+      credit: Number(l.credit) || 0,
+      costCenterId: l.cost_center_id,
+      description: l.description,
+    }));
+  }
+
+  const mappedJE = mapJournalEntry(je, mappedLines);
+  await syncStoredBalancesFromJournal(supabaseAdmin);
+  await recordAuditLog({
+    entityType: "journal_entry",
+    entityId: validId,
+    action: "update",
+    summary: `تعديل قيد يومية رقم ${je.entry_number || validId}`,
+    after: mappedJE,
+    organizationId: je.organization_id || activeTenantOrgId,
+  });
+  return noCacheResponse({ success: true, data: mappedJE });
+}
+
+        // ==========================================
+        // ACCOUNTS / CHART OF ACCOUNTS (CREATE, UPDATE, DELETE)
+        // ==========================================
+        case "create_account": {
+    const { id, organizationId, code, nameAr, nameEn, type, parentId, level, nature, balance, currency, isActive, isSystem } = payload;
+    const validId = cleanUUID(id, null);
+    const validOrgId = cleanUUID(organizationId, getTenantOrgIdFallback());
+    const cleanParentId = cleanUUID(parentId, null);
+
+    let finalCode = (code || "").trim();
+    if (!finalCode) finalCode = "ACC-" + Date.now().toString().slice(-4);
+
+    // 1. Validate Code Uniqueness
+    const { data: existingCode } = await supabaseAdmin
+      .from("accounts")
+      .select("id")
+      .eq("organization_id", validOrgId)
+      .eq("code", finalCode)
+      .maybeSingle();
+
+    if (existingCode) {
+      return noCacheResponse({ success: false, message: `كود الحساب (${finalCode}) مسجل مسبقاً، يرجى اختيار كود فريد.` }, 400);
+    }
+
+    // 2. Derive Level and Type from Parent if provided
+    let derivedLevel = Number(level) || 1;
+    let derivedType = type || "assets";
+    let derivedNature = nature || "debit";
+
+    if (cleanParentId) {
+      const { data: parentAcc } = await supabaseAdmin
+        .from("accounts")
+        .select("level, type, nature")
+        .eq("id", cleanParentId)
+        .maybeSingle();
+
+      if (parentAcc) {
+        derivedLevel = (Number(parentAcc.level) || 1) + 1;
+        if (!type) derivedType = parentAcc.type;
+        if (!nature) derivedNature = parentAcc.nature;
+      }
+    }
+
+    const insertRow: any = {
+      organization_id: validOrgId,
+      code: finalCode,
+      name_ar: nameAr || "حساب جديد",
+      name_en: nameEn || nameAr || "New Account",
+      type: derivedType,
+      parent_id: cleanParentId,
+      level: derivedLevel,
+      nature: derivedNature,
+      balance: Number(balance) || 0,
+      currency: currency || "EGP",
+      is_active: isActive !== false,
+      is_system: Boolean(isSystem),
+    };
+    if (validId) insertRow.id = validId;
+
+    const { data: acc, error: accErr } = await supabaseAdmin
+      .from("accounts")
+      .insert([insertRow])
+      .select()
+      .single();
+
+    if (accErr) throw accErr;
+    await recordAuditLog({
+      entityType: "account",
+      entityId: acc.id,
+      action: "create",
+      summary: `إضافة حساب: ${acc.code} ${acc.name_ar}`,
+      after: { id: acc.id, code: acc.code, nameAr: acc.name_ar, type: acc.type },
+      organizationId: acc.organization_id || validOrgId,
+    });
+    return noCacheResponse({ success: true, data: mapAccount(acc) });
+  }
+
+        case "update_account": {
+  const { id, code, nameAr, nameEn, type, parentId, level, nature, balance, isActive } = payload;
+  const validId = cleanUUID(id, null);
+  if (!validId) return noCacheResponse({ success: false, message: "Valid account ID is required" }, 400);
+
+  const updateRow: any = {};
+  if (code !== undefined) {
+    const trimmedCode = (code || "").trim();
+    // Check uniqueness
+    const { data: existingCode } = await supabaseAdmin
+      .from("accounts")
+      .select("id")
+      .eq("code", trimmedCode)
+      .neq("id", validId)
+      .maybeSingle();
+
+    if (existingCode) {
+      return noCacheResponse({ success: false, message: `كود الحساب (${trimmedCode}) مسجل لحساب آخر.` }, 400);
+    }
+    updateRow.code = trimmedCode;
+  }
+
+  if (nameAr !== undefined) updateRow.name_ar = nameAr;
+  if (nameEn !== undefined) updateRow.name_en = nameEn;
+  if (type !== undefined) updateRow.type = type;
+  if (nature !== undefined) updateRow.nature = nature;
+  if (balance !== undefined) updateRow.balance = Number(balance);
+  if (isActive !== undefined) updateRow.is_active = Boolean(isActive);
+
+  if (parentId !== undefined) {
+    const cleanParentId = cleanUUID(parentId, null);
+    updateRow.parent_id = cleanParentId;
+
+    if (cleanParentId) {
+      const { data: parentAcc } = await supabaseAdmin
+        .from("accounts")
+        .select("level, type")
+        .eq("id", cleanParentId)
+        .maybeSingle();
+
+      if (parentAcc) {
+        updateRow.level = (Number(parentAcc.level) || 1) + 1;
+        if (type === undefined) updateRow.type = parentAcc.type;
+      }
+    } else {
+      updateRow.level = 1;
+    }
+  } else if (level !== undefined) {
+    updateRow.level = Number(level);
+  }
+
+  const { data: acc, error: accErr } = await supabaseAdmin
+    .from("accounts")
+    .update(updateRow)
+    .eq("id", validId)
+    .select()
+    .single();
+
+  if (accErr) throw accErr;
+  await recordAuditLog({
+    entityType: "account",
+    entityId: validId,
+    action: "update",
+    summary: `تحديث حساب: ${acc.code} ${acc.name_ar}`,
+    after: { id: acc.id, code: acc.code, nameAr: acc.name_ar, isActive: acc.is_active },
+    organizationId: acc.organization_id || activeTenantOrgId,
+  });
+  return noCacheResponse({ success: true, data: mapAccount(acc) });
+}
+
+        case "delete_account": {
+  const rawId = extractEntityId(payload);
+  const validId = cleanUUID(rawId, rawId || null);
+  if (!validId) return noCacheResponse({ success: false, message: "Valid account ID is required" }, 400);
+
+  // 1. Check if account has subaccounts
+  const { data: children } = await supabaseAdmin
+    .from("accounts")
+    .select("id, name_ar")
+    .eq("parent_id", validId);
+
+  if (children && children.length > 0) {
+    return noCacheResponse({
+      success: false,
+      message: `لا يمكن حذف هذا الحساب لوجود (${children.length}) حسابات فرعية تابعة له. يرجى نقلها أو حذفها أولاً.`
+    }, 400);
+  }
+
+  try {
+    const { data: prevAcc } = await supabaseAdmin.from("accounts").select("id, code, name_ar").eq("id", validId).maybeSingle();
+    const { error: delErr } = await supabaseAdmin.from("accounts").delete().eq("id", validId);
+    if (delErr && delErr.code === "23503") {
+      await supabaseAdmin.from("accounts").update({ is_active: false }).eq("id", validId);
+      await recordAuditLog({
+        entityType: "account",
+        entityId: validId,
+        action: "update",
+        summary: `تعطيل حساب لوجود قيود مرتبطة: ${prevAcc?.code || validId}`,
+        before: prevAcc || { id: validId },
+        after: { id: validId, isActive: false },
+      });
+      return noCacheResponse({ success: true, id: validId, note: "Account deactivated due to foreign key references" });
+    }
+    if (delErr) throw delErr;
+    await recordAuditLog({
+      entityType: "account",
+      entityId: validId,
+      action: "delete",
+      summary: `حذف حساب: ${prevAcc?.code || validId} ${prevAcc?.name_ar || ""}`.trim(),
+      before: prevAcc || { id: validId },
+      after: null,
+    });
+  } catch (err: any) {
+    if (err?.code === "23503") {
+      await supabaseAdmin.from("accounts").update({ is_active: false }).eq("id", validId);
+      return noCacheResponse({ success: true, id: validId });
+    }
+    throw err;
+  }
+
+  return noCacheResponse({ success: true, id: validId });
+}
+
+        // ==========================================
+        // PRODUCT CATEGORIES (CREATE, UPDATE, DELETE)
+        // ==========================================
+        case "create_product_category":
+        case "create_category": {
+    const { id, organizationId, code, nameAr, nameEn, parentId } = payload;
+    const validId = cleanUUID(id, null);
+    const validOrgId = cleanUUID(organizationId, getTenantOrgIdFallback());
+
+  let finalCode = (code || "").trim();
+  if (!finalCode) finalCode = "CAT-" + Date.now().toString().slice(-4);
+
+  const insertRow: any = {
+    organization_id: validOrgId,
+    code: finalCode,
+    name_ar: nameAr || "تصنيف جديد",
+    name_en: nameEn || nameAr || "New Category",
+    parent_id: cleanUUID(parentId, null),
+  };
+  if (validId) insertRow.id = validId;
+
+  const { data: cat, error: catErr } = await supabaseAdmin
+    .from("product_categories")
+    .insert([insertRow])
+    .select()
+    .single();
+
+  if (catErr) throw catErr;
+  return noCacheResponse({ success: true, data: mapCategory(cat) });
+}
+
+        case "update_product_category":
+        case "update_category": {
+  const { id, code, nameAr, nameEn, parentId } = payload;
+  const validId = cleanUUID(id, null);
+  if (!validId) return noCacheResponse({ success: false, message: "Valid category ID required" }, 400);
+
+  const updateRow: any = {};
+  if (code !== undefined) updateRow.code = code;
+  if (nameAr !== undefined) updateRow.name_ar = nameAr;
+  if (nameEn !== undefined) updateRow.name_en = nameEn;
+  if (parentId !== undefined) updateRow.parent_id = cleanUUID(parentId, null);
+
+  const { data: cat, error: catErr } = await supabaseAdmin
+    .from("product_categories")
+    .update(updateRow)
+    .eq("id", validId)
+    .select()
+    .single();
+
+  if (catErr) throw catErr;
+  return noCacheResponse({ success: true, data: mapCategory(cat) });
+}
+
+        case "delete_product_category":
+        case "delete_category": {
+  const rawId = extractEntityId(payload);
+  const validId = cleanUUID(rawId, rawId || null);
+  if (!validId) return noCacheResponse({ success: false, message: "Valid category ID required" }, 400);
+
+  try {
+    const { error: delErr } = await supabaseAdmin.from("product_categories").delete().eq("id", validId);
+    if (delErr && delErr.code === "23503") {
+      return noCacheResponse({ success: true, id: validId });
+    }
+    if (delErr) throw delErr;
+  } catch (err: any) {
+    if (err?.code === "23503") {
+      return noCacheResponse({ success: true, id: validId });
+    }
+    throw err;
+  }
+
+  return noCacheResponse({ success: true, id: validId });
+}
+
+        // ==========================================
+        // PRODUCT UNITS (CREATE, UPDATE, DELETE)
+        // ==========================================
+        case "create_unit": {
+    const { id, organizationId, code, nameAr, nameEn, symbol } = payload;
+    const validId = cleanUUID(id, null);
+    const validOrgId = cleanUUID(organizationId, getTenantOrgIdFallback());
+
+  let finalCode = (code || "").trim();
+  if (!finalCode) finalCode = "UNIT-" + Date.now().toString().slice(-4);
+
+  const insertRow: any = {
+    organization_id: validOrgId,
+    code: finalCode,
+    name_ar: nameAr || "وحدة جديدة",
+    name_en: nameEn || nameAr || "New Unit",
+    symbol: symbol || "قطعة",
+  };
+  if (validId) insertRow.id = validId;
+
+  const { data: u, error: uErr } = await supabaseAdmin
+    .from("product_units")
+    .insert([insertRow])
+    .select()
+    .single();
+
+  if (uErr) throw uErr;
+  return noCacheResponse({ success: true, data: mapUnit(u) });
+}
+
+        case "update_unit": {
+  const { id, code, nameAr, nameEn, symbol } = payload;
+  const validId = cleanUUID(id, null);
+  if (!validId) return noCacheResponse({ success: false, message: "Valid unit ID required" }, 400);
+
+  const updateRow: any = {};
+  if (code !== undefined) updateRow.code = code;
+  if (nameAr !== undefined) updateRow.name_ar = nameAr;
+  if (nameEn !== undefined) updateRow.name_en = nameEn;
+  if (symbol !== undefined) updateRow.symbol = symbol;
+
+  const { data: u, error: uErr } = await supabaseAdmin
+    .from("product_units")
+    .update(updateRow)
+    .eq("id", validId)
+    .select()
+    .single();
+
+  if (uErr) throw uErr;
+  return noCacheResponse({ success: true, data: mapUnit(u) });
+}
+
+        case "delete_unit": {
+  const rawId = extractEntityId(payload);
+  const validId = cleanUUID(rawId, rawId || null);
+  if (!validId) return noCacheResponse({ success: false, message: "Valid unit ID required" }, 400);
+
+  try {
+    const { error: delErr } = await supabaseAdmin.from("product_units").delete().eq("id", validId);
+    if (delErr && delErr.code === "23503") {
+      return noCacheResponse({ success: true, id: validId });
+    }
+    if (delErr) throw delErr;
+  } catch (err: any) {
+    if (err?.code === "23503") {
+      return noCacheResponse({ success: true, id: validId });
+    }
+    throw err;
+  }
+
+  return noCacheResponse({ success: true, id: validId });
+}
+
+        // ==========================================
+        // STOCK MOVEMENTS (CREATE / MANUAL ADJUSTMENT)
+        // ==========================================
+        case "create_stock_movement": {
+    const { organizationId, productId, warehouseId, movementType, referenceId, referenceNumber, date, quantity, unitCost, balanceQuantity, notes, skipWarehouseStockUpdate, skipJournal } = payload;
+    const validOrgId = cleanUUID(organizationId, getTenantOrgIdFallback());
+    const validBranchId = tenantStore.defaults.branchId || getTenantBranchIdFallback() || "";
+    const validProdId = cleanUUID(productId, null);
+    const validWhId = cleanUUID(warehouseId, getTenantWarehouseIdFallback());
+    const numQty = Number(quantity) || 0;
+    const numUnitCost = Number(unitCost) || 0;
+
+  if (!validProdId || !validWhId) {
+    return noCacheResponse({ success: false, message: "Valid productId and warehouseId are required" }, 400);
+  }
+
+  const { data: prodRow } = await supabaseAdmin
+    .from("products")
+    .select("id, sku, name_ar, cost_price")
+    .eq("id", validProdId)
+    .maybeSingle();
+
+  const { data: currentStockRow } = await supabaseAdmin
+    .from("product_warehouse_stock")
+    .select("quantity")
+    .eq("product_id", validProdId)
+    .eq("warehouse_id", validWhId)
+    .maybeSingle();
+
+  const prevQty = Number(currentStockRow?.quantity) || 0;
+  const nextQty = skipWarehouseStockUpdate ? (balanceQuantity !== undefined ? Number(balanceQuantity) : prevQty) : prevQty + numQty;
+
+  const effectiveCost = numUnitCost || Number(prodRow?.cost_price) || 0;
+  const movType = movementType || "adjustment";
+  const smDate =
+    movType === "opening_balance" && !date
+      ? getFiscalYearOpeningDate(tenantStore.context.company.fiscalYearStart)
+      : date || new Date().toISOString().split("T")[0];
+  let finalMovNum = (referenceNumber || "").trim();
+  if (isLegacyRandomNumber(finalMovNum, "MOV")) {
+    finalMovNum = await getNextSequentialNumber("MOV", "stock_movements", "reference_number", validOrgId, smDate);
+  }
+
+  const rawRow = {
+    organization_id: validOrgId,
+    product_id: validProdId,
+    warehouse_id: validWhId,
+    movement_type: movType,
+    reference_id: cleanUUID(referenceId, null),
+    reference_number: finalMovNum,
+    date: smDate,
+    quantity: numQty,
+    unit_cost: effectiveCost,
+    total_cost: Math.abs(numQty * effectiveCost),
+    balance_quantity: nextQty,
+    notes: notes || "حركة مخزون",
+  };
+
+  const insertRow = sanitizeRowForTable("stock_movements", rawRow);
+  const { data: sm, error: smErr } = await supabaseAdmin
+    .from("stock_movements")
+    .insert([insertRow])
+    .select()
+    .single();
+
+  if (smErr) throw smErr;
+
+  if (!skipWarehouseStockUpdate) {
+    await supabaseAdmin
+      .from("product_warehouse_stock")
+      .upsert([{
+        product_id: validProdId,
+        warehouse_id: validWhId,
+        quantity: nextQty,
+      }], { onConflict: "product_id,warehouse_id" });
+  }
+
+  await recalculateProductStockMovementRunningBalances(validProdId, validWhId);
+
+    let mappedJE: any = null;
+    if (!skipJournal && (movType === "adjustment" || movType === "opening_balance") && Math.abs(numQty * effectiveCost) > 0) {
+      try {
+        mappedJE = await postInventoryJournal({
+          kind: movType === "opening_balance" ? "opening_balance" : "adjustment",
+          referenceId: sm.id,
+          referenceNumber: sm.reference_number,
+          date: smDate,
+          productId: validProdId,
+          productName: prodRow?.name_ar || "صنف",
+          sku: prodRow?.sku || "PRD",
+          quantityDelta: numQty,
+          unitCost: effectiveCost,
+          organizationId: validOrgId || getTenantOrgIdFallback(),
+          branchId: validBranchId,
+          createdBy: tenantStore.context.user.fullName || "النظام",
+          notes: sm.notes,
+        });
+        await syncStoredBalancesFromJournal(supabaseAdmin);
+      } catch (jeErr) {
+        await supabaseAdmin.from("stock_movements").delete().eq("id", sm.id);
+        if (!skipWarehouseStockUpdate) {
+          await supabaseAdmin
+            .from("product_warehouse_stock")
+            .upsert([{ product_id: validProdId, warehouse_id: validWhId, quantity: prevQty }], { onConflict: "product_id,warehouse_id" });
+        }
+        throw jeErr;
+      }
+    }
+
+  const mappedSM = mapStockMovement(sm);
+  await recordAuditLog({
+    entityType: "stock_movement",
+    entityId: sm.id,
+    action: "create",
+    summary: `حركة مخزون (${movType}) رقم ${sm.reference_number} كمية ${numQty}`,
+    after: mappedSM,
+    organizationId: validOrgId,
+  });
+  return noCacheResponse({ success: true, data: mappedSM, journalEntry: mappedJE });
+}
+
+        // ==========================================
+        // FIXED ASSETS CRUD (REPORT 10 & ADDENDUM - DUAL LAYER PERSISTENCE)
+        // ==========================================
+        case "create_fixed_asset": {
+  const {
+    id, code, name, assetType, accountId,
+    accumulatedAccountId, expenseAccountId, purchaseDate,
+    purchaseValue, beginningDepreciation, depreciationRate,
+    status, costCenterId, notes, createdBy
+  } = payload;
+
+    const validOrgId = cleanUUID(payload.organizationId, getTenantOrgIdFallback());
+    const validBranchId = cleanUUID(payload.branchId, getTenantBranchIdFallback());
+    const validAccId = cleanUUID(accountId, null);
+    const validAccumAccId = cleanUUID(accumulatedAccountId, null);
+    const validExpAccId = cleanUUID(expenseAccountId, null);
+    const validCCId = cleanUUID(costCenterId, null);
+
+  if (!name || !String(name).trim()) {
+    return noCacheResponse({ success: false, message: "Asset name is required" }, 400);
+  }
+
+  const validId = cleanUUID(id, generateId());
+  const assetCode = (code || "").trim() || `AST-${Date.now().toString().slice(-4)}`;
+
+  const assetRecord = {
+    id: validId,
+    organization_id: validOrgId,
+    branch_id: validBranchId,
+    code: assetCode,
+    name: String(name).trim(),
+    asset_type: assetType === "opening" ? "opening" : "purchased",
+    account_id: validAccId,
+    accumulated_account_id: validAccumAccId,
+    expense_account_id: validExpAccId,
+    purchase_date: purchaseDate || new Date().toISOString().split("T")[0],
+    purchase_value: Number(purchaseValue) || 0,
+    beginning_depreciation: Number(beginningDepreciation) || 0,
+    depreciation_rate: Number(depreciationRate) || 0,
+    status: status === "inactive" ? "inactive" : "active",
+    cost_center_id: validCCId,
+    notes: notes || "",
+    created_by: createdBy || "المشرف العام",
+    created_at: new Date().toISOString(),
+  };
+
+  // 1. Try table insertion if fixed_assets exists
+  try {
+    const insertRow = sanitizeRowForTable("fixed_assets", assetRecord);
+    await supabaseAdmin
+      .from("fixed_assets")
+      .insert([insertRow]);
+  } catch (_) { }
+
+  // 2. Physical persistence in database via audit_logs table
+  try {
+    await supabaseAdmin.from("audit_logs").insert([{
+      organization_id: validOrgId,
+      user_name: createdBy || "المشرف العام",
+      action: "save",
+      entity_type: "fixed_asset_record",
+      entity_id: validId,
+      details: JSON.stringify(assetRecord),
+    }]);
+  } catch (dbErr) {
+    console.warn("audit_logs save error for fixed_asset_record:", dbErr);
+  }
+
+  // 3. Local filesystem persistence
+  try {
+    const locals = loadLocalFixedAssets();
+    const filtered = locals.filter(a => a.id !== validId);
+    filtered.unshift(assetRecord);
+    saveLocalFixedAssets(filtered);
+  } catch (_) { }
+
+  // 4. Audit trail entry
+  try {
+    await supabaseAdmin.from("audit_logs").insert([{
+      organization_id: validOrgId,
+      user_name: createdBy || "المشرف العام",
+      action: "create",
+      entity_type: "FixedAsset",
+      entity_id: validId,
+      details: `إضافة أصل جديد: [${assetCode}] ${assetRecord.name} (القيمة: ${assetRecord.purchase_value}, النسبة: ${assetRecord.depreciation_rate}%)`,
+    }]);
+  } catch (_) { }
+
+  return noCacheResponse({ success: true, data: mapFixedAsset(assetRecord) });
+}
+
+        case "update_fixed_asset": {
+  const {
+    id, code, name, assetType, accountId, accumulatedAccountId,
+    expenseAccountId, purchaseDate, purchaseValue, beginningDepreciation,
+    depreciationRate, status, costCenterId, notes, updatedBy
+  } = payload;
+
+  const validId = cleanUUID(id, null);
+  if (!validId) return noCacheResponse({ success: false, message: "Valid asset ID is required" }, 400);
+
+    const locals = loadLocalFixedAssets();
+    let existing = locals.find(a => a.id === validId) || {};
+    if (!existing.id || !existing.asset_type) {
+      try {
+        const { data: dbAsset } = await supabaseAdmin.from("fixed_assets").select("*").eq("id", validId).maybeSingle();
+        if (dbAsset) existing = { ...dbAsset, ...existing, asset_type: dbAsset.asset_type || existing.asset_type };
+      } catch (_) { }
+    }
+    if (!existing.id || !existing.asset_type) {
+      try {
+        const { data: auditRow } = await supabaseAdmin
+          .from("audit_logs")
+          .select("details")
+          .eq("entity_type", "fixed_asset_record")
+          .eq("entity_id", validId)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (auditRow?.details) {
+          const parsed = JSON.parse(auditRow.details);
+          if (parsed) {
+            existing = { ...parsed, ...existing, asset_type: parsed.asset_type || existing.asset_type };
+          }
+        }
+      } catch (_) { }
+    }
+
+    // Strict preservation: Opening asset never automatically degrades to purchased (Requirement 1)
+    const isExistingOpening = existing.asset_type === "opening" || existing.assetType === "opening" || (typeof existing.code === "string" && existing.code.startsWith("AST-OP"));
+    let resolvedAssetType: "opening" | "purchased" = "purchased";
+    if (assetType === "opening") {
+      resolvedAssetType = "opening";
+    } else if (assetType === "purchased") {
+      resolvedAssetType = "purchased";
+    } else if (isExistingOpening) {
+      resolvedAssetType = "opening";
+    } else {
+      resolvedAssetType = (existing.asset_type || existing.assetType || "purchased") === "opening" ? "opening" : "purchased";
+    }
+
+    const updatedRecord = {
+      ...existing,
+      id: validId,
+      organization_id: existing.organization_id || getTenantOrgIdFallback(),
+      branch_id: existing.branch_id || getTenantBranchIdFallback() || "",
+      code: code !== undefined ? String(code).trim() : (existing.code || `AST-${validId.slice(0, 8).toUpperCase()}`),
+      name: name !== undefined ? String(name).trim() : existing.name,
+      asset_type: resolvedAssetType,
+      account_id: accountId !== undefined ? cleanUUID(accountId, null) : existing.account_id,
+      accumulated_account_id: accumulatedAccountId !== undefined ? cleanUUID(accumulatedAccountId, null) : existing.accumulated_account_id,
+      expense_account_id: expenseAccountId !== undefined ? cleanUUID(expenseAccountId, null) : existing.expense_account_id,
+      purchase_date: purchaseDate !== undefined ? purchaseDate : (existing.purchase_date || "2026-01-01"),
+      purchase_value: purchaseValue !== undefined ? (Number(purchaseValue) || 0) : (existing.purchase_value || 0),
+      beginning_depreciation: beginningDepreciation !== undefined ? (Number(beginningDepreciation) || 0) : (existing.beginning_depreciation || 0),
+      depreciation_rate: depreciationRate !== undefined ? (Number(depreciationRate) || 0) : (existing.depreciation_rate || 0),
+      status: status !== undefined ? status : (existing.status || "active"),
+      cost_center_id: costCenterId !== undefined ? cleanUUID(costCenterId, null) : existing.cost_center_id,
+      notes: notes !== undefined ? notes : (existing.notes || ""),
+      updated_at: new Date().toISOString(),
+    };
+
+    // 1. Try table update
+    try {
+    const updateRow = sanitizeRowForTable("fixed_assets", updatedRecord);
+    await supabaseAdmin
+      .from("fixed_assets")
+      .update(updateRow)
+      .eq("id", validId);
+  } catch (_) { }
+
+  // 2. Database persistence via audit_logs
+  try {
+    await supabaseAdmin
+      .from("audit_logs")
+      .delete()
+      .eq("entity_type", "fixed_asset_record")
+      .eq("entity_id", validId);
+
+    await supabaseAdmin.from("audit_logs").insert([{
+      organization_id: updatedRecord.organization_id,
+      user_name: updatedBy || "المشرف العام",
+      action: "update",
+      entity_type: "fixed_asset_record",
+      entity_id: validId,
+      details: JSON.stringify(updatedRecord),
+    }]);
+  } catch (_) { }
+
+  // 3. Local storage update
+  try {
+    const filtered = locals.filter(a => a.id !== validId);
+    filtered.unshift(updatedRecord);
+    saveLocalFixedAssets(filtered);
+  } catch (_) { }
+
+  // 4. Audit trail log
+  try {
+    await supabaseAdmin.from("audit_logs").insert([{
+      organization_id: updatedRecord.organization_id,
+      user_name: updatedBy || "المشرف العام",
+      action: status !== undefined ? "status_change" : "update",
+      entity_type: "FixedAsset",
+      entity_id: validId,
+      details: `تحديث بيانات الأصل: [${updatedRecord.code}] ${updatedRecord.name} (الحالة: ${updatedRecord.status}, القيمة: ${updatedRecord.purchase_value})`,
+    }]);
+  } catch (_) { }
+
+  return noCacheResponse({ success: true, data: mapFixedAsset(updatedRecord) });
+}
+
+        case "delete_fixed_asset": {
+  const rawId = extractEntityId(payload);
+  const validId = cleanUUID(rawId, rawId || null);
+  if (!validId) return noCacheResponse({ success: false, message: "Valid asset ID required" }, 400);
+
+  try {
+    await supabaseAdmin
+      .from("fixed_assets")
+      .delete()
+      .eq("id", validId);
+  } catch (_) { }
+
+  try {
+    await supabaseAdmin
+      .from("audit_logs")
+      .delete()
+      .eq("entity_type", "fixed_asset_record")
+      .eq("entity_id", validId);
+  } catch (_) { }
+
+  try {
+    const locals = loadLocalFixedAssets();
+    const filtered = locals.filter(a => a.id !== validId);
+    saveLocalFixedAssets(filtered);
+  } catch (_) { }
+
+    try {
+      await supabaseAdmin.from("audit_logs").insert([{
+        organization_id: getTenantOrgIdFallback(),
+        user_name: "المشرف العام",
+        action: "delete",
+        entity_type: "FixedAsset",
+        entity_id: validId,
+        details: `حذف أصل ثابت بمعرف: ${validId}`,
+      }]);
+    } catch (_) { }
+
+  return noCacheResponse({ success: true, id: validId });
+}
+
+        // ==========================================
+        // DEPRECIATION SETTINGS (REPORT 10 ADDENDUM)
+        // ==========================================
+        case "save_depreciation_setting": {
+    const { id, accountId, accountCode, accountNameAr, accountNameEn, depreciationRate } = payload;
+    const validOrgId = cleanUUID(payload.organizationId, getTenantOrgIdFallback());
+    const validAccId = cleanUUID(accountId, null);
+    if (!validAccId) return noCacheResponse({ success: false, message: "Account ID is required" }, 400);
+
+  const settingId = cleanUUID(id, validAccId);
+  const settingObj = {
+    id: settingId,
+    organization_id: validOrgId,
+    account_id: validAccId,
+    account_code: accountCode || "",
+    account_name_ar: accountNameAr || "",
+    account_name_en: accountNameEn || "",
+    depreciation_rate: Number(depreciationRate) || 0,
+    updated_at: new Date().toISOString(),
+  };
+
+  // 1. Database persistence via audit_logs
+  try {
+    await supabaseAdmin
+      .from("audit_logs")
+      .delete()
+      .eq("entity_type", "depreciation_settings_record")
+      .eq("entity_id", settingId);
+
+    await supabaseAdmin.from("audit_logs").insert([{
+      organization_id: validOrgId,
+      user_name: "المشرف العام",
+      action: "save_setting",
+      entity_type: "depreciation_settings_record",
+      entity_id: settingId,
+      details: JSON.stringify(settingObj),
+    }]);
+  } catch (dbErr) {
+    console.warn("Error persisting depreciation setting to audit_logs:", dbErr);
+  }
+
+  // 2. Local storage
+  try {
+    const locals = loadLocalDepreciationSettings();
+    const filtered = locals.filter(s => s.id !== settingId && s.account_id !== validAccId);
+    filtered.push(settingObj);
+    saveLocalDepreciationSettings(filtered);
+  } catch (_) { }
+
+  return noCacheResponse({ success: true, data: mapDepreciationSetting(settingObj) });
+}
+
+        case "delete_depreciation_setting": {
+  const rawId = extractEntityId(payload);
+  const validId = cleanUUID(rawId, rawId || null);
+  if (!validId) return noCacheResponse({ success: false, message: "Valid setting ID required" }, 400);
+
+  try {
+    await supabaseAdmin
+      .from("audit_logs")
+      .delete()
+      .eq("entity_type", "depreciation_settings_record")
+      .eq("entity_id", validId);
+  } catch (_) { }
+
+  try {
+    const locals = loadLocalDepreciationSettings();
+    const filtered = locals.filter(s => s.id !== validId && s.account_id !== validId);
+    saveLocalDepreciationSettings(filtered);
+  } catch (_) { }
+
+  return noCacheResponse({ success: true, id: validId });
+}
+
+        // ==========================================
+        // USER MANAGEMENT & PERMISSIONS (REQUIREMENT 9)
+        // ==========================================
+        case "create_user": {
+  const { id, organizationId, email, name, role, branchId, avatarUrl, isActive, password, permissions } = payload;
+  if (!email || !name) {
+    return noCacheResponse({ success: false, message: "Email and name are required" }, 400);
+  }
+
+    const validId: string = cleanUUID(id, generateId()) || generateId();
+    const validOrgId = cleanUUID(organizationId, getTenantOrgIdFallback());
+    const validBranchId = cleanUUID(branchId, null);
+
+  // Optional: Create in Supabase Auth if password provided
+  if (password) {
+    try {
+      await supabaseAdmin.auth.admin.createUser({
+        id: validId || undefined,
+        email: email.trim().toLowerCase(),
+        password: password,
+        email_confirm: true,
+        user_metadata: { name: name.trim(), role: role || "accountant" },
+      });
+    } catch (authErr: any) {
+      console.warn("Notice: Supabase Auth admin user creation returned:", authErr?.message || authErr);
+    }
+  }
+
+  const insertRow: any = {
+    id: validId,
+    organization_id: validOrgId,
+    email: email.trim().toLowerCase(),
+    name: name.trim(),
+    role: role || "accountant",
+    branch_id: validBranchId,
+    avatar_url: avatarUrl || null,
+    is_active: isActive !== false,
+    created_at: new Date().toISOString(),
+  };
+
+  const { data: newUser, error: userErr } = await supabaseAdmin
+    .from("users")
+    .insert(insertRow)
+    .select()
+    .single();
+
+  if (userErr) throw userErr;
+
+  // Persist granular permissions
+  if (permissions && Array.isArray(permissions)) {
+    const allPerms = loadLocalUserPermissions();
+    allPerms[validId] = permissions;
+    saveLocalUserPermissions(allPerms);
+  }
+
+  // Audit Trail (strictly excluding password)
+  try {
+    await supabaseAdmin.from("audit_logs").insert({
+      organization_id: validOrgId,
+      action: "create_user",
+      entity_type: "users",
+      entity_id: validId,
+      details: JSON.stringify({ email: insertRow.email, name: insertRow.name, role: insertRow.role }),
+      created_at: new Date().toISOString(),
+    });
+  } catch (_) { }
+
+  return noCacheResponse({
+    success: true,
+    data: mapUser(newUser, permissions || []),
+  });
+}
+
+        case "update_user": {
+  const rawId = extractEntityId(payload);
+  const validId = cleanUUID(rawId, rawId || null);
+  if (!validId) return noCacheResponse({ success: false, message: "Valid user ID required" }, 400);
+  const targetUserId: string = validId;
+
+  const { email, name, role, branchId, avatarUrl, isActive, permissions } = payload;
+  const updateRow: any = {};
+  if (email !== undefined) updateRow.email = email.trim().toLowerCase();
+  if (name !== undefined) updateRow.name = name.trim();
+  if (role !== undefined) updateRow.role = role;
+  if (branchId !== undefined) updateRow.branch_id = cleanUUID(branchId, null);
+  if (avatarUrl !== undefined) updateRow.avatar_url = avatarUrl || null;
+  if (isActive !== undefined) updateRow.is_active = Boolean(isActive);
+
+  const { data: updatedUser, error: updateErr } = await supabaseAdmin
+    .from("users")
+    .update(updateRow)
+    .eq("id", targetUserId)
+    .select()
+    .single();
+
+  if (updateErr) throw updateErr;
+
+  const allPerms = loadLocalUserPermissions();
+  if (permissions && Array.isArray(permissions)) {
+    allPerms[targetUserId] = permissions;
+    saveLocalUserPermissions(allPerms);
+  }
+
+    // Audit Trail
+    try {
+      await supabaseAdmin.from("audit_logs").insert({
+        organization_id: updatedUser?.organization_id || getTenantOrgIdFallback(),
+        action: "update_user",
+        entity_type: "users",
+        entity_id: targetUserId,
+        details: JSON.stringify({ name: updateRow.name, role: updateRow.role, isActive: updateRow.is_active }),
+        created_at: new Date().toISOString(),
+      });
+    } catch (_) { }
+
+    return noCacheResponse({
+      success: true,
+      data: mapUser(updatedUser, allPerms[targetUserId] || []),
+    });
+  }
+
+        case "delete_user": {
+  const rawId = extractEntityId(payload);
+  const validId = cleanUUID(rawId, rawId || null);
+  if (!validId) return noCacheResponse({ success: false, message: "Valid user ID required" }, 400);
+  const targetUserId: string = validId;
+
+  // Safety: Check if user is super_admin
+  const { data: existingUser } = await supabaseAdmin
+    .from("users")
+    .select("role, email")
+    .eq("id", targetUserId)
+    .maybeSingle();
+
+  if (existingUser?.role === "super_admin" || existingUser?.role === "tenant_admin") {
+    const { count } = await supabaseAdmin
+      .from("users")
+      .select("id", { count: "exact", head: true })
+      .in("role", ["super_admin", "tenant_admin"]);
+
+    if (count && count <= 1) {
+      return noCacheResponse({
+        success: false,
+        message: "لا يمكن حذف المسؤول الأخير لمنع إغلاق النظام",
+      }, 400);
+    }
+  }
+
+  const { error: delErr } = await supabaseAdmin
+    .from("users")
+    .delete()
+    .eq("id", targetUserId);
+
+  if (delErr) throw delErr;
+
+  // Clean up local permissions
+  try {
+    const allPerms = loadLocalUserPermissions();
+    delete allPerms[targetUserId];
+    saveLocalUserPermissions(allPerms);
+  } catch (_) { }
+
+    // Audit Trail
+    try {
+      await supabaseAdmin.from("audit_logs").insert({
+        organization_id: getTenantOrgIdFallback(),
+        action: "delete_user",
+        entity_type: "users",
+        entity_id: targetUserId,
+        details: JSON.stringify({ email: existingUser?.email, role: existingUser?.role }),
+        created_at: new Date().toISOString(),
+      });
+    } catch (_) { }
+
+  return noCacheResponse({ success: true, id: targetUserId });
+}
+
+        case "reset_user_password": {
+  const { id, newPassword } = payload;
+  const validId = cleanUUID(id, null);
+  if (!validId || !newPassword) {
+    return noCacheResponse({ success: false, message: "User ID and new password are required" }, 400);
+  }
+  const targetUserId: string = validId;
+
+  try {
+    await supabaseAdmin.auth.admin.updateUserById(targetUserId, {
+      password: newPassword,
+    });
+  } catch (err: any) {
+    console.warn("Supabase Auth admin password reset attempt:", err?.message || err);
+  }
+
+    // Audit Trail (never log password)
+    try {
+      await supabaseAdmin.from("audit_logs").insert({
+        organization_id: getTenantOrgIdFallback(),
+        action: "reset_password",
+        entity_type: "users",
+        entity_id: targetUserId,
+        details: JSON.stringify({ note: "Password reset executed by administrator" }),
+        created_at: new Date().toISOString(),
+      });
+    } catch (_) { }
+
+  return noCacheResponse({ success: true, message: "تم تحديث كلمة المرور بنجاح" });
+}
+
+        case "save_user_permissions": {
+  const { userId, permissions } = payload;
+  const validId = cleanUUID(userId, null);
+  if (!validId || !Array.isArray(permissions)) {
+    return noCacheResponse({ success: false, message: "Valid userId and permissions array required" }, 400);
+  }
+  const targetUserId: string = validId;
+
+  const allPerms = loadLocalUserPermissions();
+  allPerms[targetUserId] = permissions;
+  saveLocalUserPermissions(allPerms);
+
+  // Primary cloud persistence in tenant's Supabase audit_logs table (survives Render/Vercel redeploys)
+  try {
+    await supabaseAdmin.from("audit_logs").insert({
+      organization_id: getActiveTenantDefaults().organizationId,
+      action: "update_permissions",
+      entity_type: "user_permissions_matrix",
+      entity_id: targetUserId,
+      details: JSON.stringify({ permissions, permissionsCount: permissions.length }),
+      created_at: new Date().toISOString(),
+    });
+  } catch (_) { }
+
+  return noCacheResponse({ success: true, userId: targetUserId, permissions });
+}
+
+        default:
+return noCacheResponse({ success: false, message: `Unknown action: ${action}` }, 400);
+}
+            });
+  } catch (error: any) {
+  if (error instanceof TenantAccessError) {
+    return noCacheResponse(
+      { success: false, code: error.code, error: error.message },
+      error.statusCode
+    );
+  }
+  if (error instanceof ArabicBusinessError) {
+    return noCacheResponse(
+      { success: false, code: error.code, error: error.userMessage },
+      error.statusCode
+    );
+  }
+  const arabicError = mapDatabaseErrorToArabic(error, currentAction);
+  return noCacheResponse({ success: false, error: arabicError }, 500);
+}
 }

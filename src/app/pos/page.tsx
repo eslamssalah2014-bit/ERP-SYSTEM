@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { useERP } from "@/context/erp-context";
 import { formatCurrency } from "@/lib/utils";
-import { Product } from "@/types/erp";
+import { PaymentSplitLine, PosPaymentMethod, Product } from "@/types/erp";
 import ZatcaInvoiceModal from "@/components/ui/ZatcaInvoiceModal";
 import TableSkeleton from "@/components/ui/TableSkeleton";
 import {
@@ -32,9 +32,12 @@ interface CartItem {
 
 export default function PosTerminal() {
   const {
-    products, categories, customers, warehouses, createSalesInvoice,
+    products, categories, customers, warehouses, treasuryAccounts, users, createSalesInvoice,
+    posShifts, openPosShift, closePosShift,
     organization, activeBranchId, currentUser, locale, showToast, isLoadingData
   } = useERP();
+  const activeShift = posShifts.find((s) => s.status === "open") || null;
+  const [shiftBusy, setShiftBusy] = useState(false);
 
   const isAr = locale === "ar";
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
@@ -42,7 +45,29 @@ export default function PosTerminal() {
   const [selectedCustomerId, setSelectedCustomerId] = useState<string>(customers[0]?.id || "");
   const [cart, setCart] = useState<CartItem[]>([]);
   const [discountPercent, setDiscountPercent] = useState<number>(0);
-  const [paymentMethod, setPaymentMethod] = useState<"cash" | "card" | "credit">("cash");
+  const [paymentMethod, setPaymentMethod] = useState<PosPaymentMethod>("cash");
+
+  const cashTreasuries = treasuryAccounts.filter((t) => t.type === "cash_box" || (t.type as string) === "cash");
+  const bankTreasuries = treasuryAccounts.filter((t) => t.type === "bank_account" || (t.type as string) === "bank");
+  const [selectedCashTreasuryId, setSelectedCashTreasuryId] = useState<string>("");
+  const [selectedCardTreasuryId, setSelectedCardTreasuryId] = useState<string>("");
+  const [splitCashAmount, setSplitCashAmount] = useState<number>(0);
+  const [splitCardAmount, setSplitCardAmount] = useState<number>(0);
+  const [splitCreditAmount, setSplitCreditAmount] = useState<number>(0);
+
+  const effectiveCashTreasuryId =
+    selectedCashTreasuryId ||
+    cashTreasuries.find((t) => t.isDefault)?.id ||
+    cashTreasuries[0]?.id ||
+    treasuryAccounts[0]?.id ||
+    "";
+  const effectiveCardTreasuryId =
+    selectedCardTreasuryId ||
+    bankTreasuries.find((t) => t.isDefault)?.id ||
+    bankTreasuries[0]?.id ||
+    treasuryAccounts[0]?.id ||
+    "";
+
   const [lastIssuedInvoice, setLastIssuedInvoice] = useState<any>(null);
   const [showZatcaModal, setShowZatcaModal] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -72,7 +97,7 @@ export default function PosTerminal() {
         product,
         quantity: 1,
         unitPrice: product.sellingPrice,
-        taxRate: product.taxRate || organization.defaultVatRate,
+        taxRate: Number(product.taxRate) > 0 ? Number(product.taxRate) : (organization.defaultVatRate ?? 14),
       }];
     });
   };
@@ -106,7 +131,7 @@ export default function PosTerminal() {
 
     setIsSubmitting(true);
     try {
-      const defaultWarehouseId = warehouses[0]?.id || "00000000-0000-0000-0000-000000000004";
+      const defaultWarehouseId = warehouses[0]?.id || "";
       const fallbackCustomer = customers.find(c => c.code === "CUST-POS-CASH" || c.id === "00000000-0000-0000-0000-000000000099") || customers[0] || {
         id: "00000000-0000-0000-0000-000000000099",
         nameAr: isAr ? "عميل نقدي عام (نقاط البيع)" : "Walk-in Cash Customer",
@@ -114,43 +139,91 @@ export default function PosTerminal() {
         taxNumber: "",
       };
       const customer = customers.find(c => c.id === selectedCustomerId) || fallbackCustomer;
-      const invoiceNumber = "POS-" + Date.now().toString().slice(-6);
+      const invoiceNumber = "";
 
-      const invoiceItems = cart.map((item, idx) => ({
-        id: "pos_item_" + idx,
-        productId: item.product.id,
-        productName: item.product.nameAr,
-        warehouseId: defaultWarehouseId,
-        quantity: item.quantity,
-        unitPrice: item.unitPrice,
-        costPrice: item.product.costPrice,
-        discountPercent: 0,
-        discountAmount: 0,
-        taxRate: organization.defaultVatRate,
-        taxAmount: (item.unitPrice * item.quantity * organization.defaultVatRate) / 100,
-        total: (item.unitPrice * item.quantity) * (1 + organization.defaultVatRate / 100),
-      }));
+      const defaultRate = organization.defaultVatRate ?? 14;
+      const invoiceItems = cart.map((item, idx) => {
+        const rate = Number(item.taxRate) > 0 ? Number(item.taxRate) : defaultRate;
+        const lineSub = item.unitPrice * item.quantity;
+        const taxAmt = (lineSub * rate) / 100;
+        return {
+          id: "pos_item_" + idx,
+          productId: item.product.id,
+          productName: item.product.nameAr,
+          warehouseId: defaultWarehouseId,
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+          costPrice: item.product.costPrice,
+          discountPercent: 0,
+          discountAmount: 0,
+          taxRate: rate,
+          taxAmount: taxAmt,
+          total: lineSub + taxAmt,
+        };
+      });
+
+      let paidAmount = grandTotal;
+      let dueAmount = 0;
+      let effectiveStatus: "paid" | "partially_paid" | "unpaid" = "paid";
+      let paymentSplits: PaymentSplitLine[] | undefined;
+
+      if (paymentMethod === "credit") {
+        paidAmount = 0;
+        dueAmount = grandTotal;
+        effectiveStatus = "unpaid";
+        paymentSplits = [{ method: "credit", amount: grandTotal }];
+      } else if (paymentMethod === "cash") {
+        paymentSplits = [{ method: "cash", amount: grandTotal, treasuryAccountId: effectiveCashTreasuryId || undefined }];
+      } else if (paymentMethod === "card") {
+        paymentSplits = [{ method: "card", amount: grandTotal, treasuryAccountId: effectiveCardTreasuryId || undefined }];
+      } else if (paymentMethod === "split") {
+        const sCash = Math.max(0, Number(splitCashAmount) || 0);
+        const sCard = Math.max(0, Number(splitCardAmount) || 0);
+        const sCredit = Math.max(0, Number(splitCreditAmount) || 0);
+        if (Math.abs(sCash + sCard + sCredit - grandTotal) > 0.05) {
+          showToast(
+            isAr
+              ? "مجموع الدفع المقسم (نقدي + بطاقة + آجل) يجب أن يساوي الإجمالي النهائي."
+              : "Split payment amounts must sum to grand total.",
+            "error"
+          );
+          setIsSubmitting(false);
+          return;
+        }
+        paymentSplits = [
+          ...(sCash > 0 ? [{ method: "cash" as const, amount: sCash, treasuryAccountId: effectiveCashTreasuryId || undefined }] : []),
+          ...(sCard > 0 ? [{ method: "card" as const, amount: sCard, treasuryAccountId: effectiveCardTreasuryId || undefined }] : []),
+          ...(sCredit > 0 ? [{ method: "credit" as const, amount: sCredit }] : []),
+        ];
+        paidAmount = sCash + sCard;
+        dueAmount = sCredit;
+        effectiveStatus = dueAmount <= 0.01 ? "paid" : paidAmount > 0 ? "partially_paid" : "unpaid";
+      }
 
       const created = await createSalesInvoice({
         organizationId: organization.id,
         branchId: activeBranchId,
         invoiceNumber,
+        source: "pos",
         date: new Date().toISOString().split("T")[0],
         dueDate: new Date().toISOString().split("T")[0],
         customerId: customer.id,
         customerName: customer.nameAr,
         customerTaxNumber: customer.taxNumber,
-        salesRepId: currentUser.id,
+        salesRepId: users.some((u) => u.id === currentUser.id) ? currentUser.id : undefined,
         salesRepName: currentUser.name,
         warehouseId: defaultWarehouseId,
-        status: paymentMethod === "credit" ? "unpaid" : "paid",
+        status: effectiveStatus,
+        paymentMethod,
+        treasuryAccountId: paymentMethod === "card" ? effectiveCardTreasuryId : effectiveCashTreasuryId,
+        paymentSplits,
         items: invoiceItems,
         subtotal,
         discountTotal,
         taxTotal,
         grandTotal,
-        paidAmount: paymentMethod === "credit" ? 0 : grandTotal,
-        dueAmount: paymentMethod === "credit" ? grandTotal : 0,
+        paidAmount,
+        dueAmount,
         notes: "نقطة بيع كاشير سريعة (POS)",
         createdBy: currentUser.name,
       });
@@ -175,6 +248,51 @@ export default function PosTerminal() {
     <div className="h-[calc(100vh-6.5rem)] flex flex-col lg:flex-row gap-4">
       {/* Left Product Catalog Section */}
       <div className="flex-1 flex flex-col bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] p-4 overflow-hidden">
+        {/* Active POS Shift Status Banner */}
+        <div className={`mb-3 px-3 py-2 rounded-[var(--radius-md)] border flex flex-wrap items-center justify-between gap-2 text-xs ${activeShift
+          ? "bg-[var(--positive-subtle)] border-[var(--border-strong)] text-[var(--positive)]"
+          : "bg-[var(--warning-subtle)] border-[var(--border-strong)] text-[var(--warning)]"
+          }`}>
+          <div className="font-semibold">
+            {activeShift
+              ? (isAr ? `الوردية مفتوحة (${activeShift.user_name || currentUser.name})` : `Shift Open (${activeShift.user_name || currentUser.name})`)
+              : (isAr ? "لا توجد وردية كاشير مفتوحة — افتح وردية للبدء بالبيع" : "No open POS shift — open a shift to sell")}
+          </div>
+          {activeShift ? (
+            <button
+              type="button"
+              disabled={shiftBusy}
+              onClick={async () => {
+                setShiftBusy(true);
+                try {
+                  await closePosShift({ shiftId: activeShift.id });
+                } finally {
+                  setShiftBusy(false);
+                }
+              }}
+              className="px-3 py-1 rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border-strong)] text-[var(--text-primary)] font-semibold hover:bg-[var(--bg-subtle)] cursor-pointer disabled:opacity-50"
+            >
+              {isAr ? "إغلاق الوردية" : "Close Shift"}
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={shiftBusy}
+              onClick={async () => {
+                setShiftBusy(true);
+                try {
+                  await openPosShift({ treasuryAccountId: effectiveCashTreasuryId, openingBalance: 0 });
+                } finally {
+                  setShiftBusy(false);
+                }
+              }}
+              className="px-3 py-1 rounded-[var(--radius-sm)] bg-[var(--brand)] text-[var(--brand-on)] font-semibold hover:bg-[var(--brand-hover)] cursor-pointer disabled:opacity-50"
+            >
+              {isAr ? "فتح وردية كاشير" : "Open POS Shift"}
+            </button>
+          )}
+        </div>
+
         {/* Search & Category Tabs */}
         <div className="space-y-3 mb-4">
           <div className="relative">
@@ -359,41 +477,136 @@ export default function PosTerminal() {
         {/* Calculation Summary & Payment Section */}
         <div className="space-y-3 pt-3 border-t border-[var(--border)]">
           {/* Payment Method Selector */}
-          <div className="grid grid-cols-3 gap-1.5 text-xs font-bold">
+          <div className="grid grid-cols-4 gap-1.5 text-[11px] font-bold">
             <button
+              type="button"
               onClick={() => setPaymentMethod("cash")}
-              className={"py-2 rounded-[var(--radius-sm)] flex items-center justify-center gap-1.5 border transition-all " + (
+              className={"py-2 rounded-[var(--radius-sm)] flex items-center justify-center gap-1 border transition-all cursor-pointer " + (
                 paymentMethod === "cash"
                   ? "bg-[var(--positive-subtle)] text-[var(--positive)] border-[var(--border-strong)]"
-                  : "bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border)] hover:bg-[var(--bg-subtle)]"
+                  : "bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border)]"
               )}
             >
               <Banknote className="w-3.5 h-3.5" />
               <span>{isAr ? "نقدي" : "Cash"}</span>
             </button>
             <button
+              type="button"
               onClick={() => setPaymentMethod("card")}
-              className={"py-2 rounded-[var(--radius-sm)] flex items-center justify-center gap-1.5 border transition-all " + (
+              className={"py-2 rounded-[var(--radius-sm)] flex items-center justify-center gap-1 border transition-all cursor-pointer " + (
                 paymentMethod === "card"
                   ? "bg-[var(--brand-subtle)] text-[var(--brand)] border-[var(--border-strong)]"
-                  : "bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border)] hover:bg-[var(--bg-subtle)]"
+                  : "bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border)]"
               )}
             >
               <CreditCard className="w-3.5 h-3.5" />
-              <span>{isAr ? "شبكة/بطاقة" : "Card"}</span>
+              <span>{isAr ? "بطاقة" : "Card"}</span>
             </button>
             <button
+              type="button"
               onClick={() => setPaymentMethod("credit")}
-              className={"py-2 rounded-[var(--radius-sm)] flex items-center justify-center gap-1.5 border transition-all " + (
+              className={"py-2 rounded-[var(--radius-sm)] flex items-center justify-center gap-1 border transition-all cursor-pointer " + (
                 paymentMethod === "credit"
                   ? "bg-[var(--brand-subtle)] text-[var(--brand)] border-[var(--border-strong)]"
-                  : "bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border)] hover:bg-[var(--bg-subtle)]"
+                  : "bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border)]"
               )}
             >
               <User className="w-3.5 h-3.5" />
-              <span>{isAr ? "آجل (ذمم)" : "Credit"}</span>
+              <span>{isAr ? "آجل" : "Credit"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPaymentMethod("split");
+                setSplitCashAmount(Number(grandTotal.toFixed(2)));
+                setSplitCardAmount(0);
+                setSplitCreditAmount(0);
+              }}
+              className={"py-2 rounded-[var(--radius-sm)] flex items-center justify-center gap-1 border transition-all cursor-pointer " + (
+                paymentMethod === "split"
+                  ? "bg-[var(--brand-subtle)] text-[var(--brand)] border-[var(--border-strong)]"
+                  : "bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border)]"
+              )}
+            >
+              <span>{isAr ? "مقسم" : "Split"}</span>
             </button>
           </div>
+
+          {/* Treasury / Safe selector for Cash or Card */}
+          {(paymentMethod === "cash" || paymentMethod === "card") && (
+            <div>
+              <label className="text-[11px] font-bold text-[var(--text-secondary)] block mb-1">
+                {paymentMethod === "cash"
+                  ? (isAr ? "الخزينة المستلمة:" : "Receiving Safe:")
+                  : (isAr ? "حساب البنك / شبكة الدفع:" : "Card/Bank Clearing:")}
+              </label>
+              <select
+                value={paymentMethod === "cash" ? effectiveCashTreasuryId : effectiveCardTreasuryId}
+                onChange={(e) =>
+                  paymentMethod === "cash"
+                    ? setSelectedCashTreasuryId(e.target.value)
+                    : setSelectedCardTreasuryId(e.target.value)
+                }
+                className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-[var(--radius-sm)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
+              >
+                {(paymentMethod === "cash"
+                  ? cashTreasuries.length > 0 ? cashTreasuries : treasuryAccounts
+                  : bankTreasuries.length > 0 ? bankTreasuries : treasuryAccounts
+                ).map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.nameAr}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {/* Split Payment Inputs */}
+          {paymentMethod === "split" && (
+            <div className="bg-[var(--bg-subtle)] p-2.5 rounded-[var(--radius-sm)] border border-[var(--border)] space-y-2 text-[11px]">
+              <div className="grid grid-cols-3 gap-1.5">
+                <div>
+                  <label className="text-[10px] text-[var(--text-secondary)] block mb-0.5">{isAr ? "نقدي" : "Cash"}</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={splitCashAmount}
+                    onChange={(e) => setSplitCashAmount(parseFloat(e.target.value) || 0)}
+                    className="w-full bg-[var(--bg-surface)] border border-[var(--border)] rounded px-2 py-1 text-xs font-mono text-[var(--text-primary)]"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] text-[var(--text-secondary)] block mb-0.5">{isAr ? "بطاقة" : "Card"}</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={splitCardAmount}
+                    onChange={(e) => setSplitCardAmount(parseFloat(e.target.value) || 0)}
+                    className="w-full bg-[var(--bg-surface)] border border-[var(--border)] rounded px-2 py-1 text-xs font-mono text-[var(--text-primary)]"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] text-[var(--text-secondary)] block mb-0.5">{isAr ? "آجل" : "Credit"}</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={splitCreditAmount}
+                    onChange={(e) => setSplitCreditAmount(parseFloat(e.target.value) || 0)}
+                    className="w-full bg-[var(--bg-surface)] border border-[var(--border)] rounded px-2 py-1 text-xs font-mono text-[var(--text-primary)]"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-between text-[10px] text-[var(--text-secondary)]">
+                <span>{isAr ? "المتبقي للتوزيع:" : "Remaining:"}</span>
+                <span className="font-mono font-bold">
+                  {(grandTotal - (splitCashAmount + splitCardAmount + splitCreditAmount)).toFixed(2)}
+                </span>
+              </div>
+            </div>
+          )}
 
           {/* Breakdown */}
           <div className="bg-[var(--bg-subtle)] p-3 rounded-[var(--radius-md)] border border-[var(--border)] space-y-1.5 text-xs">
@@ -413,8 +626,9 @@ export default function PosTerminal() {
 
           {/* Checkout Button */}
           <button
-            disabled={cart.length === 0 || isSubmitting}
+            disabled={cart.length === 0 || isSubmitting || !activeShift}
             onClick={handleCheckout}
+            title={!activeShift ? (isAr ? "افتح وردية أولاً" : "Open shift first") : undefined}
             className="w-full py-3 bg-[var(--brand)] hover:opacity-95 disabled:opacity-50 disabled:cursor-not-allowed text-[var(--brand-on)] text-sm font-bold rounded-[var(--radius-md)] flex items-center justify-center gap-2 transition-all active:scale-98 cursor-pointer"
           >
             {isSubmitting ? (

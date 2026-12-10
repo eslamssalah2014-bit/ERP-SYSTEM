@@ -41,7 +41,7 @@ yarn-error.log*
 next-env.d.ts
 
 # scratch & generator scripts
-test*
+/test*
 *writer.js
 build_seed_and_engine.js
 builder_engine.js

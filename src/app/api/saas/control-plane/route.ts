@@ -12,7 +12,7 @@ import crypto from 'crypto';
 export const dynamic = 'force-dynamic';
 
 function requirePlatformAdmin(request: Request) {
-  const { userId } = TenantResolver.extractRequestIdentity(request);
+  const { userId } = TenantResolver.extractRequestIdentity(request, { requireCompanyId: false });
   const user = CentralControlPlane.getUserById(userId);
   const allowedRoles = ['super_admin', 'platform_admin', 'support_admin', 'billing_admin'];
   if (!user || !allowedRoles.includes(user.platformRole)) {
@@ -33,7 +33,7 @@ export async function GET(request: Request) {
     const storageDiagnostics = CentralControlPlane.getStorageDiagnostics();
 
     const latestVersion =
-      state.migrationRegistry[state.migrationRegistry.length - 1]?.versionNumber || '00010';
+      state.migrationRegistry[state.migrationRegistry.length - 1]?.versionNumber || '00011';
 
     // Build enriched company list WITHOUT exposing encryptedSecrets
     const companiesWithDetails = state.companies.map((c) => {
@@ -61,6 +61,8 @@ export async function GET(request: Request) {
       const pendingMigrationsCount = state.migrationRegistry.filter(
         (m) => !appliedSet.has(m.versionNumber)
       ).length;
+      const isBehindLatestMigration =
+        (db?.schemaVersion || '00001') < latestVersion || pendingMigrationsCount > 0;
 
       return {
         ...c,
@@ -70,6 +72,7 @@ export async function GET(request: Request) {
         members,
         migrationsCount: migrations.length,
         pendingMigrationsCount,
+        isBehindLatestMigration,
         backupsCount: backups.length,
         latestBackup: backups[0] || null,
       };
@@ -273,6 +276,19 @@ export async function POST(request: Request) {
             result,
           });
         }
+      }
+
+      case 'run_all_pending_migrations': {
+        const summary = await TenantMigrationService.runAllPendingMigrations({
+          actorUserId: adminUser.id,
+          actorEmail: adminUser.email,
+        });
+        await CentralControlPlane.flushToCloud();
+        return NextResponse.json({
+          success: true,
+          message: `تم فحص الترقيات: ترقية ${summary.migrated.length} شركة، وفشل ${summary.failed.length} شركة.`,
+          summary,
+        });
       }
 
       case 'create_backup': {

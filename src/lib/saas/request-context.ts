@@ -4,7 +4,7 @@ import {
   TenantAccessError,
   TenantConnectionManager,
 } from './tenant-connection-manager';
-import { COMPANY_001_ID, CentralControlPlane } from './control-plane';
+import { CentralControlPlane } from './control-plane';
 
 if (typeof window !== 'undefined') {
   throw new Error('SECURITY_VIOLATION: request-context.ts is strictly server-only.');
@@ -13,16 +13,8 @@ if (typeof window !== 'undefined') {
 // =============================================================================
 // SANAD ERP - REQUEST-SCOPED TENANT CONTEXT (AsyncLocalStorage)
 // Guarantees 100% concurrency safety across simultaneous multi-tenant requests.
-// Dynamically resolves per-tenant default entity UUIDs so NO new tenant ever
-// collides with Company 001's legacy default UUIDs.
+// Dynamically resolves per-tenant default entity UUIDs with zero fallback to any default company.
 // =============================================================================
-
-export const LEGACY_DEFAULT_ORG_ID = '00000000-0000-0000-0000-000000000001';
-export const LEGACY_DEFAULT_BRANCH_ID = '00000000-0000-0000-0000-000000000002';
-export const LEGACY_DEFAULT_WAREHOUSE_ID = '00000000-0000-0000-0000-000000000004';
-export const LEGACY_DEFAULT_UNIT_ID = '00000000-0000-0000-0000-000000000011';
-export const LEGACY_DEFAULT_CATEGORY_ID = '00000000-0000-0000-0000-000000000021';
-export const LEGACY_DEFAULT_TREASURY_ID = '00000000-0000-0000-0000-000000000301';
 
 export interface TenantResolvedDefaults {
   organizationId: string;
@@ -51,15 +43,12 @@ export async function resolveTenantEntityDefaults(
   companyId: string,
   forceRefresh = false
 ): Promise<TenantResolvedDefaults> {
-  if (companyId === COMPANY_001_ID) {
-    return {
-      organizationId: LEGACY_DEFAULT_ORG_ID,
-      branchId: LEGACY_DEFAULT_BRANCH_ID,
-      warehouseId: LEGACY_DEFAULT_WAREHOUSE_ID,
-      categoryId: LEGACY_DEFAULT_CATEGORY_ID,
-      unitId: LEGACY_DEFAULT_UNIT_ID,
-      treasuryId: LEGACY_DEFAULT_TREASURY_ID,
-    };
+  if (!companyId) {
+    throw new TenantAccessError(
+      'TENANT_CONTEXT_REQUIRED',
+      'لم يتم تحديد الشركة النشطة.',
+      400
+    );
   }
 
   const cached = tenantDefaultsCache.get(companyId);
@@ -68,11 +57,11 @@ export async function resolveTenantEntityDefaults(
   }
 
   let organizationId = companyId;
-  let branchId = LEGACY_DEFAULT_BRANCH_ID;
-  let warehouseId = LEGACY_DEFAULT_WAREHOUSE_ID;
-  let categoryId = LEGACY_DEFAULT_CATEGORY_ID;
-  let unitId = LEGACY_DEFAULT_UNIT_ID;
-  let treasuryId = LEGACY_DEFAULT_TREASURY_ID;
+  let branchId = '';
+  let warehouseId = '';
+  let categoryId = '';
+  let unitId = '';
+  let treasuryId = '';
 
   try {
     const [orgRes, branchRes, whRes, catRes, unitRes, trRes] = await Promise.all([
@@ -91,7 +80,7 @@ export async function resolveTenantEntityDefaults(
     if (unitRes?.data?.id) unitId = unitRes.data.id;
     if (trRes?.data?.id) treasuryId = trRes.data.id;
   } catch {
-    // Keep safe fallbacks until bootstrap completes
+    // Keep partial defaults until bootstrap completes
   }
 
   const defaults: TenantResolvedDefaults = {
@@ -132,38 +121,29 @@ export function getActiveTenantStore(): RequestTenantStore | null {
 
 export function getActiveTenantCompanyId(): string {
   const store = tenantAsyncStorage.getStore();
-  return store?.context.company.id || COMPANY_001_ID;
+  if (!store?.context?.company?.id) {
+    throw new TenantAccessError(
+      'TENANT_CONTEXT_REQUIRED',
+      'سياق الشركة غير محدد لهذا الطلب.',
+      400
+    );
+  }
+  return store.context.company.id;
 }
 
 export function getActiveTenantDefaults(): TenantResolvedDefaults {
   const store = tenantAsyncStorage.getStore();
-  if (store?.defaults) return store.defaults;
-  return {
-    organizationId: LEGACY_DEFAULT_ORG_ID,
-    branchId: LEGACY_DEFAULT_BRANCH_ID,
-    warehouseId: LEGACY_DEFAULT_WAREHOUSE_ID,
-    categoryId: LEGACY_DEFAULT_CATEGORY_ID,
-    unitId: LEGACY_DEFAULT_UNIT_ID,
-    treasuryId: LEGACY_DEFAULT_TREASURY_ID,
-  };
+  if (!store?.defaults) {
+    throw new TenantAccessError(
+      'TENANT_CONTEXT_REQUIRED',
+      'إعدادات الشركة النشطة غير متوفرة.',
+      400
+    );
+  }
+  return store.defaults;
 }
 
-/**
- * Remaps any legacy hardcoded Company 001 sentinel UUID to the active tenant's
- * real database UUID when executing on a tenant other than Company 001.
- */
 export function remapLegacyUuidForActiveTenant(uuid: string | null): string | null {
-  if (!uuid) return uuid;
-  const companyId = getActiveTenantCompanyId();
-  if (companyId === COMPANY_001_ID) return uuid;
-
-  const d = getActiveTenantDefaults();
-  if (uuid === LEGACY_DEFAULT_ORG_ID) return d.organizationId;
-  if (uuid === LEGACY_DEFAULT_BRANCH_ID) return d.branchId;
-  if (uuid === LEGACY_DEFAULT_WAREHOUSE_ID) return d.warehouseId;
-  if (uuid === LEGACY_DEFAULT_CATEGORY_ID) return d.categoryId;
-  if (uuid === LEGACY_DEFAULT_UNIT_ID) return d.unitId;
-  if (uuid === LEGACY_DEFAULT_TREASURY_ID) return d.treasuryId;
   return uuid;
 }
 
@@ -171,16 +151,22 @@ export function remapLegacyUuidForActiveTenant(uuid: string | null): string | nu
  * Request-scoped Proxy for `supabaseAdmin`.
  * Every property access (.from, .auth, .storage, .rpc) is dynamically routed to
  * the isolated database client of the current HTTP request's tenant context.
+ * Never falls back to any default company.
  */
 export const requestScopedSupabaseAdmin: any = new Proxy(
   {},
   {
     get(_target, prop) {
       const store = tenantAsyncStorage.getStore();
-      const client =
-        store?.client || TenantConnectionManager.getClientForCompany(COMPANY_001_ID);
-      const val = client[prop];
-      return typeof val === 'function' ? val.bind(client) : val;
+      if (!store?.client) {
+        throw new TenantAccessError(
+          'TENANT_CONTEXT_REQUIRED',
+          'لا يمكن الوصول إلى قاعدة البيانات بدون تحديد شركة نشطة.',
+          400
+        );
+      }
+      const val = store.client[prop];
+      return typeof val === 'function' ? val.bind(store.client) : val;
     },
   }
 );

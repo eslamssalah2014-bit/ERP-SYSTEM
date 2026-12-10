@@ -21,9 +21,26 @@ export interface Organization {
   country: 'EG' | 'SA' | 'AE';
   currency: Currency;
   defaultVatRate: number;
+  allowNegativeStock?: boolean;
+  allowNegativeTreasury?: boolean;
   address?: string;
   logoUrl?: string;
   planTier: 'starter' | 'professional' | 'enterprise';
+}
+
+export interface PosShift {
+  id: string;
+  organization_id?: string;
+  branch_id?: string;
+  treasury_account_id?: string;
+  user_id?: string;
+  user_name?: string;
+  opening_balance: number;
+  closing_balance?: number | null;
+  status: 'open' | 'closed';
+  notes?: string | null;
+  opened_at: string;
+  closed_at?: string | null;
 }
 
 export interface Branch {
@@ -217,6 +234,13 @@ export interface SalesInvoiceItem {
 export type InvoiceStatus = 'draft' | 'paid' | 'partially_paid' | 'unpaid' | 'cancelled' | 'returned';
 export type InvoiceType = 'tax_invoice' | 'quotation';
 export type DiscountType = 'percentage' | 'fixed';
+export type PosPaymentMethod = 'cash' | 'card' | 'credit' | 'split';
+
+export interface PaymentSplitLine {
+  method: 'cash' | 'card' | 'credit';
+  amount: number;
+  treasuryAccountId?: string;
+}
 
 export interface SalesInvoice {
   id: string;
@@ -233,6 +257,9 @@ export interface SalesInvoice {
   salesRepName?: string;
   warehouseId: string;
   status: InvoiceStatus;
+  paymentMethod?: PosPaymentMethod;
+  treasuryAccountId?: string;
+  paymentSplits?: PaymentSplitLine[];
   items: SalesInvoiceItem[];
   subtotal: number;
   discountType?: DiscountType;
@@ -244,6 +271,7 @@ export interface SalesInvoice {
   dueAmount: number;
   qrCodePayload?: string;
   notes?: string;
+  source?: 'web' | 'pos';
   createdBy: string;
   createdAt?: string;
 }
@@ -402,6 +430,11 @@ export interface TreasuryAccount {
   isDefault: boolean;
 }
 
+export interface InvoiceAllocation {
+  invoiceId: string;
+  amount: number;
+}
+
 export interface CashReceipt {
   id: string;
   organizationId: string;
@@ -416,6 +449,7 @@ export interface CashReceipt {
   creditAccountId: string;
   costCenterId?: string;
   notes?: string;
+  invoiceAllocations?: InvoiceAllocation[];
   createdBy: string;
   createdAt?: string;
 }
@@ -434,6 +468,7 @@ export interface CashPayment {
   debitAccountId: string;
   costCenterId?: string;
   notes?: string;
+  invoiceAllocations?: InvoiceAllocation[];
   createdBy: string;
   createdAt?: string;
 }

@@ -97,8 +97,8 @@ export async function loadControlPlaneFromSupabase(
       };
     }
 
-    // Empty central DB -> needs initial seed
-    if (!companiesRes.data || companiesRes.data.length === 0) {
+    // Brand-new empty central DB (no users and no companies yet) -> needs initial seed
+    if ((!usersRes.data || usersRes.data.length === 0) && (!companiesRes.data || companiesRes.data.length === 0)) {
       return { state: null };
     }
 

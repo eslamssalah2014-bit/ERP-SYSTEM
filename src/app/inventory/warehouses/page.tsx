@@ -66,7 +66,7 @@ export default function WarehousesPage() {
     try {
       await addWarehouse({
         organizationId: organization.id,
-        branchId: branchId || branches[0]?.id || "00000000-0000-0000-0000-000000000002",
+        branchId: branchId || branches[0]?.id || "",
         code,
         nameAr,
         nameEn: nameEn || nameAr,

@@ -56,14 +56,14 @@ export default function PurchasesPage() {
   const [statusFilter, setStatusFilter] = useState<"all" | "paid" | "unpaid" | "partially_paid">("all");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
-  
+
   // Modals state
   const [selectedInvoice, setSelectedInvoice] = useState<PurchaseInvoice | null>(null);
   const [printInvoice, setPrintInvoice] = useState<PurchaseInvoice | null>(null);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingInvoice, setEditingInvoice] = useState<PurchaseInvoice | null>(null);
   const [deletingInvoice, setDeletingInvoice] = useState<PurchaseInvoice | null>(null);
-  
+
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -215,9 +215,10 @@ export default function PurchasesPage() {
       current.productId = prod.id;
       current.productName = isAr ? prod.nameAr : prod.nameEn;
       current.unitCost = prod.costPrice || 0;
-      current.taxRate = (prod.taxRate !== undefined && prod.taxRate !== null && !isNaN(Number(prod.taxRate)))
-        ? Number(prod.taxRate)
-        : (organization.defaultVatRate || 0);
+      current.taxRate =
+        prod.taxRate !== undefined && prod.taxRate !== null && !isNaN(Number(prod.taxRate)) && Number(prod.taxRate) > 0
+          ? Number(prod.taxRate)
+          : (organization.defaultVatRate ?? 14);
 
       const lineSubtotal = current.unitCost * current.quantity;
       current.taxAmount = (lineSubtotal * current.taxRate) / 100;
@@ -314,7 +315,7 @@ export default function PurchasesPage() {
           supplierName: supp.nameAr,
           supplierTaxNumber: supp.taxNumber,
           supplierInvoiceRef: supplierInvoiceRef || undefined,
-          warehouseId: warehouseId || warehouses[0]?.id || "00000000-0000-0000-0000-000000000004",
+          warehouseId: warehouseId || warehouses[0]?.id || "",
           date,
           dueDate,
           status,
@@ -357,7 +358,7 @@ export default function PurchasesPage() {
           supplierId: supp.id,
           supplierName: supp.nameAr,
           supplierTaxNumber: supp.taxNumber,
-          warehouseId: warehouseId || warehouses[0]?.id || "00000000-0000-0000-0000-000000000004",
+          warehouseId: warehouseId || warehouses[0]?.id || "",
           status,
           items: items.map(item => ({ ...item, id: generateId() })),
           subtotal: itemsSubtotal,
@@ -844,18 +845,16 @@ export default function PurchasesPage() {
                     <button
                       type="button"
                       onClick={() => setDiscountType("percentage")}
-                      className={`px-3 py-1.5 rounded-[var(--radius-sm)] text-xs font-bold transition-all cursor-pointer ${
-                        discountType === "percentage" ? "bg-[var(--brand)] text-[var(--brand-on)]" : "bg-[var(--bg-subtle)] text-[var(--text-secondary)]"
-                      }`}
+                      className={`px-3 py-1.5 rounded-[var(--radius-sm)] text-xs font-bold transition-all cursor-pointer ${discountType === "percentage" ? "bg-[var(--brand)] text-[var(--brand-on)]" : "bg-[var(--bg-subtle)] text-[var(--text-secondary)]"
+                        }`}
                     >
                       % نسبة
                     </button>
                     <button
                       type="button"
                       onClick={() => setDiscountType("fixed")}
-                      className={`px-3 py-1.5 rounded-[var(--radius-sm)] text-xs font-bold transition-all cursor-pointer ${
-                        discountType === "fixed" ? "bg-[var(--brand)] text-[var(--brand-on)]" : "bg-[var(--bg-subtle)] text-[var(--text-secondary)]"
-                      }`}
+                      className={`px-3 py-1.5 rounded-[var(--radius-sm)] text-xs font-bold transition-all cursor-pointer ${discountType === "fixed" ? "bg-[var(--brand)] text-[var(--brand-on)]" : "bg-[var(--bg-subtle)] text-[var(--text-secondary)]"
+                        }`}
                     >
                       مبلغ ثابت
                     </button>

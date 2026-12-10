@@ -70,9 +70,9 @@ export function buildBaselineTenantSeed(
     { id: crypto.randomUUID(), code: '4', name_ar: 'الإيرادات (Revenue)', name_en: 'Revenue', type: 'revenue', parent_id: null, is_system: true, is_active: true, balance: 0 },
     { id: crypto.randomUUID(), code: '4101', name_ar: 'إيرادات المبيعات', name_en: 'Sales Revenue', type: 'revenue', parent_id: null, is_system: true, is_active: true, balance: 0 },
     { id: crypto.randomUUID(), code: '4101001', name_ar: 'مبيعات البضائع والمنتجات', name_en: 'Product Sales Revenue', type: 'revenue', parent_id: null, is_system: true, is_active: true, balance: 0 },
-    { id: crypto.randomUUID(), code: '5', name_ar: 'المصروفات والتكاليف (Expenses)', name_en: 'Expenses', type: 'expenses', parent_id: null, is_system: true, is_active: true, balance: 0 },
-    { id: crypto.randomUUID(), code: '5101', name_ar: 'تكلفة البضاعة المباعة', name_en: 'Cost of Goods Sold', type: 'expenses', parent_id: null, is_system: true, is_active: true, balance: 0 },
-    { id: crypto.randomUUID(), code: '5201', name_ar: 'المصروفات العمومية والإدارية', name_en: 'General & Admin Expenses', type: 'expenses', parent_id: null, is_system: true, is_active: true, balance: 0 },
+    { id: crypto.randomUUID(), code: '5', name_ar: 'المصروفات والتكاليف (Expenses)', name_en: 'Expenses', type: 'expense', parent_id: null, is_system: true, is_active: true, balance: 0 },
+    { id: crypto.randomUUID(), code: '5101', name_ar: 'تكلفة البضاعة المباعة', name_en: 'Cost of Goods Sold', type: 'expense', parent_id: null, is_system: true, is_active: true, balance: 0 },
+    { id: crypto.randomUUID(), code: '5201', name_ar: 'المصروفات العمومية والإدارية', name_en: 'General & Admin Expenses', type: 'expense', parent_id: null, is_system: true, is_active: true, balance: 0 },
   ].map((acc) => ({
     ...acc,
     organization_id: orgId,
@@ -236,6 +236,7 @@ class IsolatedQueryBuilder {
   private filters: Array<(row: Record<string, any>) => boolean> = [];
   private orderSpecs: Array<{ column: string; ascending: boolean }> = [];
   private limitCount: number | null = null;
+  private rangeSpec: { from: number; to: number } | null = null;
   private expectSingle = false;
   private expectMaybeSingle = false;
 
@@ -317,8 +318,8 @@ class IsolatedQueryBuilder {
         const val = parts.slice(2).join('.');
         const rowVal = String(row[col] ?? '');
         if (op === 'eq') return rowVal === val;
-        if (op === 'ilike') return rowVal.toLowerCase() === val.replace(/%/g, '').toLowerCase();
-        if (op === 'like') return rowVal === val.replace(/%/g, '');
+        if (op === 'ilike') return rowVal.toLowerCase().includes(val.replace(/%/g, '').toLowerCase());
+        if (op === 'like') return rowVal.includes(val.replace(/%/g, ''));
         return false;
       })
     );
@@ -376,6 +377,11 @@ class IsolatedQueryBuilder {
     return this;
   }
 
+  range(from: number, to: number) {
+    this.rangeSpec = { from: Math.max(0, Number(from) || 0), to: Math.max(0, Number(to) || 0) };
+    return this;
+  }
+
   single() {
     this.expectSingle = true;
     return this;
@@ -411,6 +417,10 @@ class IsolatedQueryBuilder {
           const cmp = va > vb ? 1 : -1;
           return spec.ascending ? cmp : -cmp;
         });
+      }
+
+      if (this.rangeSpec) {
+        rows = rows.slice(this.rangeSpec.from, this.rangeSpec.to + 1);
       }
 
       if (this.limitCount !== null) {

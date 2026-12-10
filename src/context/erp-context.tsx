@@ -7,7 +7,7 @@ import {
   SalesInvoice, PurchaseInvoice, StockMovement, JournalEntry, Notification,
   AuditLog, Language, Direction, Theme, CheckStatus, Warehouse, CashReceipt, CashPayment,
   ProductChangeLog, PeriodClosing, UserRole, CustomerCategory, SalesReturn,
-  PurchaseReturn, PartnerStatement, StatementTransaction, FixedAsset, DepreciationSetting
+  PurchaseReturn, PartnerStatement, StatementTransaction, FixedAsset, DepreciationSetting, PosShift
 } from "@/types/erp";
 import {
   initialOrganization, initialBranches, initialUsers, initialCategories,
@@ -97,6 +97,8 @@ import {
   persistProductChangeLogDB,
   persistPeriodClosingDB,
   updateOrganizationDB,
+  openPosShiftDB,
+  closePosShiftDB,
   persistFixedAssetDB,
   updateFixedAssetDB,
   deleteFixedAssetDB,
@@ -313,6 +315,9 @@ interface ERPContextType {
   // Audit & Notifications
   auditLogs: AuditLog[];
   notifications: Notification[];
+  posShifts: PosShift[];
+  openPosShift: (params?: { treasuryAccountId?: string; openingBalance?: number; notes?: string }) => Promise<PosShift>;
+  closePosShift: (params?: { shiftId?: string; closingBalance?: number; notes?: string }) => Promise<PosShift>;
   addAuditLog: (log: Omit<AuditLog, "id" | "createdAt">) => void;
   markNotificationRead: (id: string) => void;
   resetToDemoData: () => void;
@@ -468,6 +473,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
   const [costCenters, setCostCenters] = useState<CostCenter[]>([]);
   const [stockMovements, setStockMovements] = useState<StockMovement[]>([]);
   const [journalEntries, setJournalEntries] = useState<JournalEntry[]>([]);
+  const [posShifts, setPosShifts] = useState<PosShift[]>([]);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [productChangeLogs, setProductChangeLogs] = useState<ProductChangeLog[]>([]);
@@ -479,12 +485,16 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
   // HYDRATE FROM SUPABASE
   // ==========================================
   const loadDatabaseData = useCallback(async (clearPrevious = false) => {
+    const pathname = typeof window !== "undefined" ? window.location.pathname : "";
     if (
       !clearPrevious &&
       typeof window !== "undefined" &&
-      (window.location.pathname.startsWith("/login") ||
-        window.location.pathname.startsWith("/signup") ||
-        window.location.pathname.startsWith("/welcome"))
+      (pathname.startsWith("/login") ||
+        pathname.startsWith("/signup") ||
+        pathname.startsWith("/welcome") ||
+        pathname.startsWith("/demo") ||
+        pathname.startsWith("/pricing") ||
+        pathname.startsWith("/solutions"))
     ) {
       setIsLoadingData(false);
       return;
@@ -519,6 +529,30 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
         setAuditLogs([]);
         setFixedAssets([]);
         setDepreciationSettings([]);
+      }
+      if (typeof window !== "undefined" && pathname.startsWith("/super-admin")) {
+        const authRes = await fetch(`/api/saas/auth?t=${Date.now()}`, { cache: "no-store" }).catch(() => null);
+        if (authRes?.ok) {
+          const authJson = await authRes.json().catch(() => null);
+          if (authJson?.authenticated && authJson?.user) {
+            setPlatformRole(authJson.user.platformRole || "super_admin");
+            setCurrentUser({
+              id: authJson.user.id,
+              organizationId: authJson.activeCompany?.id || "",
+              email: authJson.user.email,
+              name: authJson.user.fullName || authJson.user.email,
+              role: "super_admin",
+              isActive: true,
+              createdAt: new Date().toISOString(),
+              permissions: [],
+            });
+            setIsDbConnected(true);
+            setIsLoadingData(false);
+            return;
+          }
+        }
+        setIsLoadingData(false);
+        return;
       }
       const liveData = await fetchFullERPData();
 
@@ -600,8 +634,25 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
         setAuditLogs(liveData.auditLogs || []);
         setFixedAssets(liveData.fixedAssets || []);
         setDepreciationSettings(liveData.depreciationSettings || []);
+        setPosShifts(liveData.posShifts || []);
       } else {
         setIsDbConnected(false);
+        if (typeof window !== "undefined" && !pathname.startsWith("/super-admin")) {
+          const authRes = await fetch(`/api/saas/auth?t=${Date.now()}`, { cache: "no-store" }).catch(() => null);
+          if (authRes?.ok) {
+            const authJson = await authRes.json().catch(() => null);
+            const platformAdminRoles = ["super_admin", "platform_admin", "support_admin", "billing_admin"];
+            if (
+              authJson?.authenticated &&
+              !authJson?.activeCompany &&
+              platformAdminRoles.includes(authJson?.user?.platformRole)
+            ) {
+              setPlatformRole(authJson.user.platformRole);
+              window.location.replace("/super-admin");
+              return;
+            }
+          }
+        }
       }
     } catch (err) {
       console.warn("Could not hydrate ERP from database:", err);
@@ -783,13 +834,11 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
 
     // Opening stock allocations
     const openingMovements: StockMovement[] = [];
-    let totalOpeningQty = 0;
 
     if (savedProduct.warehouseStock) {
       for (const [whId, qty] of Object.entries(savedProduct.warehouseStock)) {
         const numQty = Number(qty) || 0;
         if (numQty > 0) {
-          totalOpeningQty += numQty;
           openingMovements.push({
             id: generateId(),
             organizationId: organization.id,
@@ -797,7 +846,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
             warehouseId: whId,
             movementType: "opening_balance",
             referenceNumber: `OB-${savedProduct.sku}`,
-            date: new Date().toISOString().split("T")[0],
+            date: `${new Date().getFullYear()}-01-01`,
             quantity: numQty,
             unitCost: savedProduct.costPrice,
             totalCost: numQty * savedProduct.costPrice,
@@ -812,6 +861,9 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
 
     if (openingMovements.length > 0) {
       setStockMovements(prev => [...openingMovements, ...prev]);
+    }
+    if (res.journalEntry) {
+      setJournalEntries(prev => [res.journalEntry, ...prev.filter(j => j.id !== res.journalEntry.id)]);
     }
 
     setProducts(prev => [savedProduct, ...prev.filter(x => x.id !== savedProduct.id)]);
@@ -864,27 +916,36 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
           };
 
           setStockMovements(prev => [adjMovement, ...prev]);
+          let serverAdjJE: any = null;
           try {
-            await persistStockMovementDB(adjMovement);
+            const smRes = await persistStockMovementDB({
+              ...adjMovement,
+              skipWarehouseStockUpdate: true,
+            } as any);
+            serverAdjJE = smRes?.journalEntry || null;
           } catch (smErr) {
             console.error("Failed to persist stock adjustment movement:", smErr);
           }
 
-          const adjJournalDraft = generateStockAdjustmentJournal(
-            organization.id,
-            activeBranchId,
-            existing,
-            diff,
-            p.costPrice ?? existing.costPrice,
-            accounts,
-            currentUser.name,
-            adjMovement.notes
-          );
+          if (serverAdjJE) {
+            setJournalEntries(prev => [serverAdjJE, ...prev.filter(j => j.id !== serverAdjJE.id)]);
+          } else {
+            const adjJournalDraft = generateStockAdjustmentJournal(
+              organization.id,
+              activeBranchId,
+              existing,
+              diff,
+              p.costPrice ?? existing.costPrice,
+              accounts,
+              currentUser.name,
+              adjMovement.notes
+            );
 
-          if (adjJournalDraft) {
-            const newJournal: JournalEntry = { ...adjJournalDraft, id: generateId() };
-            setJournalEntries(prev => [newJournal, ...prev]);
-            await persistJournalEntryDB(newJournal);
+            if (adjJournalDraft) {
+              const newJournal: JournalEntry = { ...adjJournalDraft, id: generateId() };
+              setJournalEntries(prev => [newJournal, ...prev]);
+              await persistJournalEntryDB(newJournal);
+            }
           }
         }
       }
@@ -1302,12 +1363,29 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (savedInvoice.status === "unpaid" || savedInvoice.status === "partially_paid") {
-        setCustomers(prev => prev.map(c =>
-          c.id === savedInvoice.customerId ? { ...c, currentBalance: c.currentBalance + savedInvoice.dueAmount } : c
-        ));
+        const creditAmt = savedInvoice.paymentSplits
+          ? savedInvoice.paymentSplits.filter((s) => s.method === "credit").reduce((sum, s) => sum + s.amount, 0)
+          : savedInvoice.dueAmount;
+        if (creditAmt > 0) {
+          setCustomers(prev => prev.map(c =>
+            c.id === savedInvoice.customerId ? { ...c, currentBalance: c.currentBalance + creditAmt } : c
+          ));
+        }
       }
 
-      const journalDraft = generateSalesInvoiceJournal(savedInvoice, accounts, totalCogs);
+      if (savedInvoice.paymentSplits && savedInvoice.paymentSplits.length > 0) {
+        const trAdds = new Map<string, number>();
+        savedInvoice.paymentSplits.forEach((sp) => {
+          if ((sp.method === "cash" || sp.method === "card") && sp.treasuryAccountId && sp.amount > 0) {
+            trAdds.set(sp.treasuryAccountId, (trAdds.get(sp.treasuryAccountId) || 0) + sp.amount);
+          }
+        });
+        if (trAdds.size > 0) {
+          setTreasuryAccounts(prev => prev.map(t => trAdds.has(t.id) ? { ...t, balance: t.balance + (trAdds.get(t.id) || 0) } : t));
+        }
+      }
+
+      const journalDraft = generateSalesInvoiceJournal(savedInvoice, accounts, totalCogs, treasuryAccounts);
       if (journalDraft) {
         const newJournal: JournalEntry = {
           ...journalDraft,
@@ -1980,18 +2058,27 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
       });
     }
 
-    // 2. Sales Invoices
+    // 2. Sales Invoices (only credit/AR portion — cash/card POS settlements debit cash/bank, not AR)
     salesInvoices.filter(inv => inv.customerId === customerId && inv.invoiceType !== "quotation").forEach(inv => {
-      allTx.push({
-        id: inv.id,
-        date: inv.date,
-        type: "invoice",
-        referenceNumber: inv.invoiceNumber,
-        description: `فاتورة مبيعات ${inv.invoiceNumber}`,
-        debit: Number(inv.grandTotal) || 0,
-        credit: 0,
-        balance: 0,
-      });
+      const arPortion = inv.paymentSplits && inv.paymentSplits.length > 0
+        ? inv.paymentSplits.filter(s => s.method === "credit").reduce((sum, s) => sum + (Number(s.amount) || 0), 0)
+        : inv.paymentMethod === "cash" || inv.paymentMethod === "card"
+        ? 0
+        : (inv.status === "paid" && (Number(inv.dueAmount) || 0) <= 0)
+        ? 0
+        : (Number(inv.grandTotal) || 0);
+      if (arPortion > 0) {
+        allTx.push({
+          id: inv.id,
+          date: inv.date,
+          type: "invoice",
+          referenceNumber: inv.invoiceNumber,
+          description: `فاتورة مبيعات ${inv.invoiceNumber}`,
+          debit: arPortion,
+          credit: 0,
+          balance: 0,
+        });
+      }
     });
 
     // 3. Cash Receipts
@@ -2084,7 +2171,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
       openingBalance: openingBal,
       totalDebit,
       totalCredit,
-      closingBalance,
+      closingBalance: (!fromDate && !toDate && customer?.currentBalance !== undefined) ? Number(customer.currentBalance) : closingBalance,
       transactions: filteredTx,
     };
   }, [customers, salesInvoices, cashReceipts, salesReturns, checks]);
@@ -2234,7 +2321,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
         openingBalance: stmt.openingBalance,
         debitMovements: stmt.totalDebit,
         creditMovements: stmt.totalCredit,
-        currentBalance: stmt.closingBalance,
+        currentBalance: Number(c.currentBalance) ?? stmt.closingBalance,
       };
     });
   }, [customers, getCustomerStatement]);
@@ -2249,7 +2336,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
         openingBalance: stmt.openingBalance,
         debitMovements: stmt.totalDebit,
         creditMovements: stmt.totalCredit,
-        currentBalance: stmt.closingBalance,
+        currentBalance: Number(s.currentBalance) ?? stmt.closingBalance,
       };
     });
   }, [suppliers, getSupplierStatement]);
@@ -2287,23 +2374,21 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
     setCashReceipts(prev => [saved, ...prev]);
     setTreasuryAccounts(prev => prev.map(t => t.id === saved.treasuryAccountId ? { ...t, balance: (Number(t.balance) || 0) + saved.amount } : t));
     if (saved.customerId) {
-      setCustomers(prev => prev.map(c => c.id === saved.customerId ? { ...c, currentBalance: Math.max(0, (Number(c.currentBalance) || 0) - saved.amount) } : c));
+      setCustomers(prev => prev.map(c => c.id === saved.customerId ? { ...c, currentBalance: (Number(c.currentBalance) || 0) - saved.amount } : c));
     }
-    // Auto generate Journal Entry
-    try {
-      const tr = treasuryAccounts.find(t => t.id === saved.treasuryAccountId);
-      const trGlId = tr?.glAccountId || accounts.find(a => a.code === "1101001")?.id || accounts[0]?.id;
-      if (trGlId && accounts.length > 0) {
-        const je = generateReceiptJournal(saved, trGlId, accounts);
-        await persistJournalEntryDB(je as any).then(jr => {
-          if (jr.success && jr.data) {
-            const savedJE = jr.data;
-            setJournalEntries(prev => [savedJE, ...prev]);
-          }
-        });
-      }
-    } catch (e) {
-      console.error("Auto JE for cash receipt error:", e);
+    if (res.journalEntry) {
+      const serverJE = res.journalEntry;
+      setJournalEntries(prev => [serverJE, ...prev.filter(j => j.id !== serverJE.id && j.referenceId !== saved.id)]);
+    }
+    if (saved.invoiceAllocations && saved.invoiceAllocations.length > 0) {
+      const allocMap = new Map(saved.invoiceAllocations.map(a => [a.invoiceId, Number(a.amount) || 0]));
+      setSalesInvoices(prev => prev.map(inv => {
+        const alloc = allocMap.get(inv.id);
+        if (!alloc) return inv;
+        const paid = Math.min(inv.grandTotal, (Number(inv.paidAmount) || 0) + alloc);
+        const due = Math.max(0, inv.grandTotal - paid);
+        return { ...inv, paidAmount: paid, dueAmount: due, status: due <= 0.01 ? "paid" : "partially_paid" };
+      }));
     }
     showToast(locale === "ar" ? `تم تسجيل سند القبض (${saved.receiptNumber}) بنجاح` : "Cash receipt created", "success");
     return saved;
@@ -2340,47 +2425,20 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
         setCustomers(prev => prev.map(c => c.id === oldReceipt.customerId ? { ...c, currentBalance: c.currentBalance + oldAmount } : c));
       }
       if (saved.customerId) {
-        setCustomers(prev => prev.map(c => c.id === saved.customerId ? { ...c, currentBalance: Math.max(0, c.currentBalance - newAmount) } : c));
+        setCustomers(prev => prev.map(c => c.id === saved.customerId ? { ...c, currentBalance: c.currentBalance - newAmount } : c));
       }
     } else if (saved.customerId) {
       const delta = newAmount - oldAmount;
       if (delta !== 0) {
         setCustomers(prev => prev.map(c =>
-          c.id === saved.customerId ? { ...c, currentBalance: Math.max(0, c.currentBalance - delta) } : c
+          c.id === saved.customerId ? { ...c, currentBalance: c.currentBalance - delta } : c
         ));
       }
     }
 
-    // Rebuild Journal Entry
-    const existingJE = journalEntries.find(j =>
-      j.referenceId === saved.id ||
-      j.entryNumber === `JV-RCP-${saved.receiptNumber}` ||
-      (oldReceipt && j.entryNumber === `JV-RCP-${oldReceipt.receiptNumber}`)
-    );
-
-    const stamp = formatAuditStamp(saved.receiptNumber);
-    const tr = treasuryAccounts.find(t => t.id === saved.treasuryAccountId);
-    const trGlId = tr?.glAccountId || accounts.find(a => a.code === "1101001")?.id || accounts[0]?.id;
-
-    if (trGlId && accounts.length > 0) {
-      const journalDraft = generateReceiptJournal(saved, trGlId, accounts);
-      if (existingJE && journalDraft) {
-        const cleanDesc = existingJE.description.replace(/\s*\[تم التعديل[^\]]*\]/g, "").trim();
-        const updatedJE: JournalEntry = {
-          ...existingJE,
-          lines: journalDraft.lines.map(l => ({ ...l, id: generateId() })),
-          totalDebit: journalDraft.totalDebit,
-          totalCredit: journalDraft.totalCredit,
-          date: saved.date || existingJE.date,
-          description: `${cleanDesc} ${stamp}`,
-        };
-        setJournalEntries(prev => prev.map(j => j.id === existingJE.id ? updatedJE : j));
-        try {
-          await updateJournalEntryDB(existingJE.id, updatedJE);
-        } catch (err) {
-          console.warn("Failed to update JE for cash receipt:", err);
-        }
-      }
+    if (res.journalEntry) {
+      const serverJE = res.journalEntry;
+      setJournalEntries(prev => [serverJE, ...prev.filter(j => j.id !== serverJE.id && j.referenceId !== saved.id)]);
     }
 
     setCashReceipts(prev => prev.map(r => r.id === id ? saved : r));
@@ -2398,9 +2456,21 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
   };
 
   const deleteCashReceipt = async (id: string) => {
+    const oldRcp = cashReceipts.find(r => r.id === id);
     const res = await deleteCashReceiptDB(id);
     if (!res.success) throw new Error(res.error || "فشل حذف سند القبض");
     setCashReceipts(prev => prev.filter(r => r.id !== id));
+    setJournalEntries(prev => prev.filter(j => j.referenceId !== id));
+    if (oldRcp?.invoiceAllocations && oldRcp.invoiceAllocations.length > 0) {
+      const allocMap = new Map(oldRcp.invoiceAllocations.map(a => [a.invoiceId, Number(a.amount) || 0]));
+      setSalesInvoices(prev => prev.map(inv => {
+        const alloc = allocMap.get(inv.id);
+        if (!alloc) return inv;
+        const paid = Math.max(0, (Number(inv.paidAmount) || 0) - alloc);
+        const due = Math.max(0, inv.grandTotal - paid);
+        return { ...inv, paidAmount: paid, dueAmount: due, status: due <= 0.01 ? "paid" : paid > 0.01 ? "partially_paid" : "unpaid" };
+      }));
+    }
     showToast(locale === "ar" ? "تم حذف سند القبض بنجاح" : "Receipt deleted", "success");
   };
 
@@ -2411,23 +2481,21 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
     setCashPayments(prev => [saved, ...prev]);
     setTreasuryAccounts(prev => prev.map(t => t.id === saved.treasuryAccountId ? { ...t, balance: (Number(t.balance) || 0) - saved.amount } : t));
     if (saved.supplierId) {
-      setSuppliers(prev => prev.map(s => s.id === saved.supplierId ? { ...s, currentBalance: Math.max(0, (Number(s.currentBalance) || 0) - saved.amount) } : s));
+      setSuppliers(prev => prev.map(s => s.id === saved.supplierId ? { ...s, currentBalance: (Number(s.currentBalance) || 0) - saved.amount } : s));
     }
-    // Auto generate Journal Entry
-    try {
-      const tr = treasuryAccounts.find(t => t.id === saved.treasuryAccountId);
-      const trGlId = tr?.glAccountId || accounts.find(a => a.code === "1101001")?.id || accounts[0]?.id;
-      if (trGlId && accounts.length > 0) {
-        const je = generatePaymentJournal(saved, trGlId, accounts);
-        await persistJournalEntryDB(je as any).then(jr => {
-          if (jr.success && jr.data) {
-            const savedJE = jr.data;
-            setJournalEntries(prev => [savedJE, ...prev]);
-          }
-        });
-      }
-    } catch (e) {
-      console.error("Auto JE for cash payment error:", e);
+    if (res.journalEntry) {
+      const serverJE = res.journalEntry;
+      setJournalEntries(prev => [serverJE, ...prev.filter(j => j.id !== serverJE.id && j.referenceId !== saved.id)]);
+    }
+    if (saved.invoiceAllocations && saved.invoiceAllocations.length > 0) {
+      const allocMap = new Map(saved.invoiceAllocations.map(a => [a.invoiceId, Number(a.amount) || 0]));
+      setPurchaseInvoices(prev => prev.map(inv => {
+        const alloc = allocMap.get(inv.id);
+        if (!alloc) return inv;
+        const paid = Math.min(inv.grandTotal, (Number(inv.paidAmount) || 0) + alloc);
+        const due = Math.max(0, inv.grandTotal - paid);
+        return { ...inv, paidAmount: paid, dueAmount: due, status: due <= 0.01 ? "paid" : "partially_paid" };
+      }));
     }
     showToast(locale === "ar" ? `تم تسجيل سند الصرف (${saved.paymentNumber}) بنجاح` : "Cash payment created", "success");
     return saved;
@@ -2464,47 +2532,20 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
         setSuppliers(prev => prev.map(s => s.id === oldPayment.supplierId ? { ...s, currentBalance: s.currentBalance + oldAmount } : s));
       }
       if (saved.supplierId) {
-        setSuppliers(prev => prev.map(s => s.id === saved.supplierId ? { ...s, currentBalance: Math.max(0, s.currentBalance - newAmount) } : s));
+        setSuppliers(prev => prev.map(s => s.id === saved.supplierId ? { ...s, currentBalance: s.currentBalance - newAmount } : s));
       }
     } else if (saved.supplierId) {
       const delta = newAmount - oldAmount;
       if (delta !== 0) {
         setSuppliers(prev => prev.map(s =>
-          s.id === saved.supplierId ? { ...s, currentBalance: Math.max(0, s.currentBalance - delta) } : s
+          s.id === saved.supplierId ? { ...s, currentBalance: s.currentBalance - delta } : s
         ));
       }
     }
 
-    // Rebuild Journal Entry
-    const existingJE = journalEntries.find(j =>
-      j.referenceId === saved.id ||
-      j.entryNumber === `JV-PAY-${saved.paymentNumber}` ||
-      (oldPayment && j.entryNumber === `JV-PAY-${oldPayment.paymentNumber}`)
-    );
-
-    const stamp = formatAuditStamp(saved.paymentNumber);
-    const tr = treasuryAccounts.find(t => t.id === saved.treasuryAccountId);
-    const trGlId = tr?.glAccountId || accounts.find(a => a.code === "1101001")?.id || accounts[0]?.id;
-
-    if (trGlId && accounts.length > 0) {
-      const journalDraft = generatePaymentJournal(saved, trGlId, accounts);
-      if (existingJE && journalDraft) {
-        const cleanDesc = existingJE.description.replace(/\s*\[تم التعديل[^\]]*\]/g, "").trim();
-        const updatedJE: JournalEntry = {
-          ...existingJE,
-          lines: journalDraft.lines.map(l => ({ ...l, id: generateId() })),
-          totalDebit: journalDraft.totalDebit,
-          totalCredit: journalDraft.totalCredit,
-          date: saved.date || existingJE.date,
-          description: `${cleanDesc} ${stamp}`,
-        };
-        setJournalEntries(prev => prev.map(j => j.id === existingJE.id ? updatedJE : j));
-        try {
-          await updateJournalEntryDB(existingJE.id, updatedJE);
-        } catch (err) {
-          console.warn("Failed to update JE for cash payment:", err);
-        }
-      }
+    if (res.journalEntry) {
+      const serverJE = res.journalEntry;
+      setJournalEntries(prev => [serverJE, ...prev.filter(j => j.id !== serverJE.id && j.referenceId !== saved.id)]);
     }
 
     setCashPayments(prev => prev.map(p => p.id === id ? saved : p));
@@ -2522,10 +2563,50 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
   };
 
   const deleteCashPayment = async (id: string) => {
+    const oldPay = cashPayments.find(p => p.id === id);
     const res = await deleteCashPaymentDB(id);
     if (!res.success) throw new Error(res.error || "فشل حذف سند الصرف");
     setCashPayments(prev => prev.filter(p => p.id !== id));
+    setJournalEntries(prev => prev.filter(j => j.referenceId !== id));
+    if (oldPay?.invoiceAllocations && oldPay.invoiceAllocations.length > 0) {
+      const allocMap = new Map(oldPay.invoiceAllocations.map(a => [a.invoiceId, Number(a.amount) || 0]));
+      setPurchaseInvoices(prev => prev.map(inv => {
+        const alloc = allocMap.get(inv.id);
+        if (!alloc) return inv;
+        const paid = Math.max(0, (Number(inv.paidAmount) || 0) - alloc);
+        const due = Math.max(0, inv.grandTotal - paid);
+        return { ...inv, paidAmount: paid, dueAmount: due, status: due <= 0.01 ? "paid" : paid > 0.01 ? "partially_paid" : "unpaid" };
+      }));
+    }
     showToast(locale === "ar" ? "تم حذف سند الصرف بنجاح" : "Payment deleted", "success");
+  };
+
+  const openPosShift = async (params?: { treasuryAccountId?: string; openingBalance?: number; notes?: string }): Promise<PosShift> => {
+    const res = await openPosShiftDB({
+      organizationId: organization.id,
+      branchId: activeBranchId,
+      treasuryAccountId: params?.treasuryAccountId || treasuryAccounts.find(t => t.isDefault)?.id || treasuryAccounts[0]?.id,
+      openingBalance: params?.openingBalance || 0,
+      notes: params?.notes,
+    });
+    if (!res.success || !res.data) throw new Error(res.error || "فشل فتح وردية الكاشير");
+    const saved = res.data as PosShift;
+    setPosShifts(prev => [saved, ...prev.filter(s => s.id !== saved.id)]);
+    showToast(locale === "ar" ? "تم فتح وردية الكاشير بنجاح" : "POS shift opened", "success");
+    return saved;
+  };
+
+  const closePosShift = async (params?: { shiftId?: string; closingBalance?: number; notes?: string }): Promise<PosShift> => {
+    const res = await closePosShiftDB({
+      shiftId: params?.shiftId || posShifts.find(s => s.status === "open")?.id,
+      closingBalance: params?.closingBalance,
+      notes: params?.notes,
+    });
+    if (!res.success || !res.data) throw new Error(res.error || "فشل إغلاق وردية الكاشير");
+    const updated = res.data as PosShift;
+    setPosShifts(prev => prev.map(s => s.id === updated.id ? updated : s));
+    showToast(locale === "ar" ? "تم إغلاق وردية الكاشير بنجاح" : "POS shift closed", "success");
+    return updated;
   };
 
   const addCheck = async (chk: Omit<CheckRecord, "id">, skipAutoJE = false): Promise<CheckRecord> => {
@@ -3252,7 +3333,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
         addJournalEntry, deleteJournalEntry, postOpeningEntry,
         fixedAssets, addFixedAsset, updateFixedAsset, deleteFixedAsset, postAssetDepreciation, postAllActiveAssetsDepreciation,
         depreciationSettings, saveDepreciationSetting, deleteDepreciationSetting, getAccountDepreciationRate,
-        auditLogs, notifications, addAuditLog, markNotificationRead, resetToDemoData
+        auditLogs, notifications, posShifts, openPosShift, closePosShift, addAuditLog, markNotificationRead, resetToDemoData
       }}
     >
       {children}

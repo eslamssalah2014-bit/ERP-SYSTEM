@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { cn, formatNumber } from "@/lib/utils";
-import { formatCompactNumber } from "@/lib/format-human";
+import { formatCompactNumber, formatCompactNumberParts } from "@/lib/format-human";
 import { Language } from "@/types/erp";
 import { BdiCode, Amount } from "./Numeric";
 import { Tabs, TabOption } from "./Tabs";
@@ -141,7 +141,19 @@ export function SummaryStrip({
                 className="flex items-baseline gap-1.5 flex-wrap"
               >
                 <span className="text-[22px] font-semibold text-[var(--text-primary)] leading-tight tabular-nums">
-                  <BdiCode>{compact}</BdiCode>
+                  {locale === "ar" ? (
+                    (() => {
+                      const parts = formatCompactNumberParts(m.value, locale);
+                      return (
+                        <span dir="rtl" style={{ unicodeBidi: "isolate" }}>
+                          <bdi dir="ltr">{parts.numberText}</bdi>
+                          {parts.suffix ? ` ${parts.suffix}` : ""}
+                        </span>
+                      );
+                    })()
+                  ) : (
+                    <BdiCode>{compact}</BdiCode>
+                  )}
                 </span>
                 {m.unitSuffix && (
                   <span className="text-[12px] font-normal text-[var(--text-muted)]">
@@ -231,14 +243,24 @@ const SEG_COLOR: Record<DistributionSegment["tone"], string> = {
 export function DistributionBar({
   segments,
   activeId,
+  emptyLabel,
   className,
 }: {
   segments: DistributionSegment[];
   activeId?: string;
+  emptyLabel?: string;
   className?: string;
 }) {
   const total = segments.reduce((s, seg) => s + Math.max(0, seg.value), 0);
-  if (total <= 0) return null;
+  if (total <= 0) {
+    if (!emptyLabel) return null;
+    return (
+      <div className={cn("space-y-2", className)}>
+        <div className="h-2 w-full rounded-[4px] bg-[var(--bg-subtle)]" />
+        <div className="text-[12px] text-[var(--text-muted)]">{emptyLabel}</div>
+      </div>
+    );
+  }
 
   return (
     <div className={cn("space-y-2", className)}>

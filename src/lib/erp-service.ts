@@ -3,11 +3,12 @@ import {
   Warehouse, CostCenter, CheckRecord, JournalEntry, Account, TreasuryAccount,
   StockMovement, AuditLog, ProductChangeLog, PeriodClosing, ProductCategory,
   ProductUnit, Organization, Branch, User, CashReceipt, CashPayment,
-  CustomerCategory, SalesReturn, PurchaseReturn, FixedAsset, DepreciationSetting
+  CustomerCategory, SalesReturn, PurchaseReturn, FixedAsset, DepreciationSetting, PosShift
 } from "@/types/erp";
 
 export interface HydratedERPData {
   products: Product[];
+  posShifts?: PosShift[];
   categories?: ProductCategory[];
   customerCategories?: CustomerCategory[];
   units?: ProductUnit[];
@@ -79,6 +80,12 @@ export async function fetchFullERPData(): Promise<HydratedERPData | null> {
       return null;
     }
     if (!res.ok) {
+      if (res.status === 400) {
+        const errJson = await res.json().catch(() => null);
+        if (errJson?.code === "TENANT_CONTEXT_REQUIRED") {
+          return null;
+        }
+      }
       console.warn("Could not fetch live ERP data:", res.statusText);
       return null;
     }
@@ -93,10 +100,51 @@ export async function fetchFullERPData(): Promise<HydratedERPData | null> {
   }
 }
 
+export interface ERPModulePageResponse<T = any> {
+  success: boolean;
+  module: string;
+  items: T[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+  error?: string;
+}
+
+/**
+ * Fetches a single ERP module slice with server-side filtering and pagination.
+ */
+export async function fetchERPModulePage<T = any>(
+  moduleName: string,
+  params: Record<string, string | number | undefined> = {}
+): Promise<ERPModulePageResponse<T>> {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null && String(v) !== "") {
+      qs.set(k, String(v));
+    }
+  }
+  const url = `/api/erp/modules/${encodeURIComponent(moduleName)}?${qs.toString()}`;
+  const res = await fetch(url, { cache: "no-store" });
+  const json = await res.json();
+  if (!res.ok || !json.success) {
+    return {
+      success: false,
+      module: moduleName,
+      items: [],
+      pagination: { page: 1, limit: 25, total: 0, totalPages: 1 },
+      error: json?.error || "تعذر تحميل بيانات القسم.",
+    };
+  }
+  return json;
+}
+
 /**
  * Execute DB mutation on Supabase via server API
  */
-async function mutateERP<T = any>(action: string, payload: unknown): Promise<{ success: boolean; data?: T; error?: string }> {
+async function mutateERP<T = any>(action: string, payload: unknown): Promise<{ success: boolean; data?: T; journalEntry?: any; error?: string }> {
   try {
     const res = await fetch("/api/erp/data", {
       method: "POST",
@@ -105,25 +153,41 @@ async function mutateERP<T = any>(action: string, payload: unknown): Promise<{ s
       cache: "no-store",
     });
     if (!res.ok) {
-      const errText = await res.text();
-      return { success: false, error: `HTTP ${res.status}: ${errText}` };
+      let friendlyMsg = "";
+      try {
+        const errJson = await res.json();
+        friendlyMsg = errJson?.error || errJson?.message || "";
+      } catch {
+        friendlyMsg = "";
+      }
+      return {
+        success: false,
+        error: friendlyMsg || "تعذر إتمام العملية، برجاء المحاولة مرة أخرى أو التواصل مع الدعم.",
+      };
     }
     const json = await res.json();
     if (!json.success) {
       console.error(`DB Mutation failed for action [${action}]:`, json.error || json.message);
-      return { success: false, error: json.error || json.message || "Failed to persist to database" };
+      return { success: false, error: json.error || json.message || "تعذر حفظ البيانات، برجاء المحاولة مرة أخرى." };
     }
-    return { success: true, data: json.data as T };
+    return { success: true, data: json.data as T, journalEntry: json.journalEntry };
   } catch (error: unknown) {
-    const errMessage = error instanceof Error ? error.message : "Network error";
     console.error(`Network error during DB mutation [${action}]:`, error);
-    return { success: false, error: errMessage };
+    return { success: false, error: "تعذر الاتصال بالخادم، برجاء التحقق من الاتصال والمحاولة مرة أخرى." };
   }
 }
 
 // Organization Settings
 export async function updateOrganizationDB(org: Partial<Organization>) {
   return mutateERP<Organization>("update_organization", org);
+}
+
+// POS Shifts
+export async function openPosShiftDB(payload: { organizationId?: string; branchId?: string; treasuryAccountId?: string; openingBalance?: number; notes?: string }) {
+  return mutateERP("open_pos_shift", payload);
+}
+export async function closePosShiftDB(payload: { shiftId?: string; closingBalance?: number; notes?: string }) {
+  return mutateERP("close_pos_shift", payload);
 }
 
 // Products CRUD

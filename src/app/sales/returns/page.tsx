@@ -191,7 +191,7 @@ export default function SalesReturnsPage() {
         date,
         customerId: cust.id,
         customerName: cust.nameAr,
-        warehouseId: warehouseId || warehouses[0]?.id || "00000000-0000-0000-0000-000000000004",
+        warehouseId: warehouseId || warehouses[0]?.id || "",
         status: "completed",
         items: items.map(item => ({ ...item, id: generateId() })),
         subtotal,
@@ -266,7 +266,7 @@ export default function SalesReturnsPage() {
 
         <button
           onClick={handleOpenAddModal}
-          className="flex items-center gap-2 px-4 py-2.5 bg-[var(--warning)] hover:opacity-95 text-[var(--brand-on)] text-xs font-bold rounded-[var(--radius-sm)] transition-all cursor-pointer"
+          className="flex items-center gap-2 px-4 py-2.5 bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-[var(--brand-on)] text-xs font-bold rounded-[var(--radius-sm)] transition-all cursor-pointer"
         >
           <Plus className="w-4 h-4" />
           <span>{isAr ? "إضافة مرتجع مبيعات جديد" : "New Sales Return"}</span>
@@ -596,7 +596,7 @@ export default function SalesReturnsPage() {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="flex items-center gap-2 px-6 py-2.5 bg-[var(--warning)] hover:opacity-90 text-[var(--brand-on)] text-xs font-bold rounded-[var(--radius-sm)] transition-colors cursor-pointer disabled:opacity-50"
+              className="flex items-center gap-2 px-6 py-2.5 bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-[var(--brand-on)] text-xs font-bold rounded-[var(--radius-sm)] transition-colors cursor-pointer disabled:opacity-50"
             >
               {isSubmitting ? (
                 <>

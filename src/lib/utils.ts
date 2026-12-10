@@ -85,6 +85,43 @@ export function formatCurrency(
 }
 
 /**
+ * Formats a customer receivable balance cleanly:
+ * - Negative balance (customer paid in advance / credit) -> "500.00 ج.م له" with neutral tone
+ * - Zero balance -> "0.00 ج.م" in neutral muted grey (never red)
+ * - Positive balance -> "500.00 ج.م" in primary navy
+ */
+export function formatCustomerBalance(
+  balance: number,
+  currency: Currency = "EGP",
+  lang: Language = "ar"
+): { label: string; isCredit: boolean; isZero: boolean; colorClass: string } {
+  const num = Number(balance) || 0;
+  if (Math.abs(num) <= 0.005) {
+    return {
+      label: formatCurrency(0, currency, lang),
+      isCredit: false,
+      isZero: true,
+      colorClass: "text-[var(--text-muted)]",
+    };
+  }
+  if (num < 0) {
+    const absText = formatCurrency(Math.abs(num), currency, lang);
+    return {
+      label: lang === "ar" ? `${absText} له` : `${absText} Cr`,
+      isCredit: true,
+      isZero: false,
+      colorClass: "text-[var(--text-secondary)]",
+    };
+  }
+  return {
+    label: formatCurrency(num, currency, lang),
+    isCredit: false,
+    isZero: false,
+    colorClass: "text-[var(--text-primary)]",
+  };
+}
+
+/**
  * Formats dates consistently as dd/mm/yyyy using Western digits (0-9).
  */
 export function formatDate(dateString: string, _lang: Language = "ar"): string {

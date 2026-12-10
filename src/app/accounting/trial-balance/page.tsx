@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { useERP } from "@/context/erp-context";
 import { computeTrialBalance } from "@/lib/accounting-engine";
 import { formatCurrency } from "@/lib/utils";
@@ -23,12 +23,17 @@ import {
 } from "@phosphor-icons/react";
 
 export default function TrialBalancePage() {
-  const { accounts, journalEntries, organization, locale, isLoadingData } = useERP();
+  const { accounts, journalEntries, organization, locale, fiscalPeriod, isLoadingData } = useERP();
   const isAr = locale === "ar";
+  const fiscalYearStart = `${Number(fiscalPeriod) || new Date().getFullYear()}-01-01`;
 
   // State
-  const [fromDate, setFromDate] = useState<string>("");
+  const [fromDate, setFromDate] = useState<string>(fiscalYearStart);
   const [toDate, setToDate] = useState<string>("");
+
+  useEffect(() => {
+    setFromDate(fiscalYearStart);
+  }, [fiscalYearStart]);
   const [selectedLevel, setSelectedLevel] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedType, setSelectedType] = useState<string>("all");

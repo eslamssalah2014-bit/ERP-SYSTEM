@@ -61,6 +61,7 @@ export default function SalesInvoicesPage() {
     customers,
     products,
     warehouses,
+    users,
     createSalesInvoice,
     updateSalesInvoice,
     deleteSalesInvoice,
@@ -374,9 +375,9 @@ export default function SalesInvoicesPage() {
       current.unitPrice = prod.sellingPrice;
       current.costPrice = prod.costPrice;
       current.taxRate =
-        prod.taxRate !== undefined && prod.taxRate !== null && !Number.isNaN(Number(prod.taxRate))
+        prod.taxRate !== undefined && prod.taxRate !== null && !Number.isNaN(Number(prod.taxRate)) && Number(prod.taxRate) > 0
           ? Number(prod.taxRate)
-          : organization.defaultVatRate || 0;
+          : organization.defaultVatRate ?? 14;
 
       const lineSub = current.unitPrice * current.quantity;
       current.taxAmount = (lineSub * current.taxRate) / 100;
@@ -476,7 +477,7 @@ export default function SalesInvoicesPage() {
 
     setIsSubmitting(true);
     try {
-      const targetWh = warehouseId || warehouses[0]?.id || "00000000-0000-0000-0000-000000000004";
+      const targetWh = warehouseId || warehouses[0]?.id || "";
       if (editingInvoice) {
         await updateSalesInvoice(editingInvoice.id, {
           customerId: cust.id,
@@ -529,7 +530,7 @@ export default function SalesInvoicesPage() {
           customerId: cust.id,
           customerName: cust.nameAr,
           customerTaxNumber: cust.taxNumber,
-          salesRepId: currentUser.id,
+          salesRepId: users.some((u) => u.id === currentUser.id) ? currentUser.id : undefined,
           salesRepName: currentUser.name,
           warehouseId: targetWh,
           status,
@@ -926,6 +927,7 @@ export default function SalesInvoicesPage() {
         <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[var(--radius-md)] px-4 py-3">
           <DistributionBar
             activeId={statusFilter}
+            emptyLabel={isAr ? "لا توجد فواتير مبيعات في هذه الفترة لعرض توزيع الحالات" : "No invoices to display status distribution"}
             segments={[
               {
                 id: "paid",
@@ -1680,6 +1682,32 @@ export default function SalesInvoicesPage() {
                   {isAr ? `عدد البنود: ${items.length}` : `Items: ${items.length}`}
                 </span>
               </div>
+              {(() => {
+                if (organization.allowNegativeStock) return null;
+                const shortages = items
+                  .filter((it) => it.productId)
+                  .map((it) => {
+                    const p = products.find((x) => x.id === it.productId);
+                    const avail = p?.warehouseStock?.[it.warehouseId || warehouseId] ?? 0;
+                    const origQty =
+                      editingInvoice?.items
+                        ?.filter((oi) => oi.productId === it.productId && oi.warehouseId === (it.warehouseId || warehouseId))
+                        .reduce((s, oi) => s + (Number(oi.quantity) || 0), 0) || 0;
+                    const effAvail = avail + origQty;
+                    return Number(it.quantity) > effAvail
+                      ? { name: it.productName || p?.nameAr || "صنف", req: it.quantity, avail: effAvail }
+                      : null;
+                  })
+                  .filter(Boolean) as Array<{ name: string; req: number; avail: number }>;
+                if (shortages.length === 0) return null;
+                return (
+                  <div className="px-3 py-2 bg-[var(--negative-subtle)] border-t border-[var(--border-strong)] text-[12px] text-[var(--negative)] font-medium">
+                    {isAr
+                      ? `تنبيه: الكمية المطلوبة تتجاوز المتاح بالمستودع (${shortages.map((s) => `${s.name}: مطلوب ${s.req} / متاح ${s.avail}`).join(" · ")})`
+                      : `Stock shortage: ${shortages.map((s) => `${s.name}: ${s.req}/${s.avail}`).join(", ")}`}
+                  </div>
+                );
+              })()}
             </div>
           </div>
 

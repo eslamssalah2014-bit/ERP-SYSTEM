@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { useERP } from "@/context/erp-context";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { computeTreasuryStatement } from "@/lib/accounting-engine";
@@ -23,15 +23,20 @@ import {
 export default function TreasuryStatementPage() {
   const {
     treasuryAccounts, cashReceipts, cashPayments, accounts,
-    journalEntries, organization, locale, isLoadingData
+    journalEntries, organization, locale, fiscalPeriod, isLoadingData
   } = useERP();
 
   const isAr = locale === "ar";
+  const fiscalYearStart = `${Number(fiscalPeriod) || new Date().getFullYear()}-01-01`;
 
   // Filter state
   const [selectedTreasuryId, setSelectedTreasuryId] = useState<string>("all");
-  const [startDate, setStartDate] = useState<string>("");
+  const [startDate, setStartDate] = useState<string>(fiscalYearStart);
   const [endDate, setEndDate] = useState<string>("");
+
+  useEffect(() => {
+    setStartDate(fiscalYearStart);
+  }, [fiscalYearStart]);
 
   const { statementResult, rows } = useMemo(() => {
     const res = computeTreasuryStatement(

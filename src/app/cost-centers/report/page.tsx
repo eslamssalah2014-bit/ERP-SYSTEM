@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { useERP } from "@/context/erp-context";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { exportTableToExcel } from "@/lib/excel-export";
@@ -31,8 +31,9 @@ import {
 } from "@phosphor-icons/react";
 
 export default function CostCenterReportPage() {
-  const { costCenters, journalEntries, accounts, organization, locale, isLoadingData } = useERP();
+  const { costCenters, journalEntries, accounts, organization, locale, fiscalPeriod, isLoadingData } = useERP();
   const isAr = locale === "ar";
+  const fiscalYearStart = `${Number(fiscalPeriod) || new Date().getFullYear()}-01-01`;
 
   // Navigation tab: Statement | Analysis | Dashboard
   const [activeTab, setActiveTab] = useState<"statement" | "analysis" | "dashboard">("statement");
@@ -40,8 +41,12 @@ export default function CostCenterReportPage() {
   // Filters State
   const [selectedCostCenterId, setSelectedCostCenterId] = useState<string>("all");
   const [includeChildren, setIncludeChildren] = useState<boolean>(true);
-  const [dateFrom, setDateFrom] = useState<string>("2026-01-01");
+  const [dateFrom, setDateFrom] = useState<string>(fiscalYearStart);
   const [dateTo, setDateTo] = useState<string>(new Date().toISOString().split("T")[0]);
+
+  useEffect(() => {
+    setDateFrom(fiscalYearStart);
+  }, [fiscalYearStart]);
   const [selectedAccountId, setSelectedAccountId] = useState<string>("all");
 
   // Selected Cost Center details

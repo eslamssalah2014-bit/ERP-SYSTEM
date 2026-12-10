@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { useERP } from "@/context/erp-context";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import TableSkeleton from "@/components/ui/TableSkeleton";
@@ -21,15 +21,18 @@ import {
 } from "@phosphor-icons/react";
 
 export default function SupplierBalancesReportPage() {
-  const { suppliers, getSupplierBalancesReport, organization, locale, isLoadingData } = useERP();
+  const { suppliers, getSupplierBalancesReport, organization, locale, fiscalPeriod, isLoadingData } = useERP();
   const isAr = locale === "ar";
+  const fiscalYearStart = `${Number(fiscalPeriod) || new Date().getFullYear()}-01-01`;
 
-  const [fromDate, setFromDate] = useState<string>(
-    new Date(new Date().getFullYear(), 0, 1).toISOString().split("T")[0]
-  );
+  const [fromDate, setFromDate] = useState<string>(fiscalYearStart);
   const [toDate, setToDate] = useState<string>(
     new Date().toISOString().split("T")[0]
   );
+
+  useEffect(() => {
+    setFromDate(fiscalYearStart);
+  }, [fiscalYearStart]);
   const [searchQuery, setSearchQuery] = useState("");
 
   const reportData = useMemo(() => {

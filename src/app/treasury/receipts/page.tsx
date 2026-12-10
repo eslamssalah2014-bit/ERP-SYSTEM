@@ -31,7 +31,7 @@ import SearchableSelect, { SearchableOption } from "@/components/ui/SearchableSe
 
 export default function CashReceiptsPage() {
   const {
-    treasuryAccounts, cashReceipts, customers, suppliers, accounts, costCenters,
+    treasuryAccounts, cashReceipts, salesInvoices, customers, suppliers, accounts, costCenters,
     createCashReceipt, updateCashReceipt, deleteCashReceipt,
     organization, activeBranchId, currentUser, locale, hasPermission, isLoadingData
   } = useERP();
@@ -131,6 +131,27 @@ export default function CashReceiptsPage() {
     costCenterId: "",
     notes: ""
   });
+  const [allocations, setAllocations] = useState<Record<string, number>>({});
+
+  const getNextSeqReceiptNumber = () => {
+    const yr = new Date().getFullYear().toString();
+    const pfx = `RCP-${yr}-`;
+    let maxN = 0;
+    for (const r of cashReceipts) {
+      if (r.receiptNumber?.startsWith(pfx)) {
+        const v = parseInt(r.receiptNumber.slice(pfx.length), 10);
+        if (!isNaN(v) && v > maxN) maxN = v;
+      }
+    }
+    return `${pfx}${String(maxN + 1).padStart(4, "0")}`;
+  };
+
+  const openCustomerInvoices = React.useMemo(() => {
+    if (!formData.customerId) return [];
+    return salesInvoices.filter(
+      (inv) => inv.customerId === formData.customerId && inv.invoiceType !== "quotation" && (Number(inv.dueAmount) || 0) > 0.01
+    );
+  }, [salesInvoices, formData.customerId]);
 
   const handleOpenCreateModal = () => {
     setEditingReceipt(null);
@@ -138,10 +159,11 @@ export default function CashReceiptsPage() {
     setAccSearchQuery("");
     setAccTypeFilter("all");
     setPartyType("customer");
+    setAllocations({});
     const defaultTreasury = treasuryAccounts.find(t => t.isDefault || t.code === "SAFE-MAIN" || t.type === "cash_box")?.id || treasuryAccounts[0]?.id || "";
     const defaultCreditAcc = accounts.find(a => a.code === "1102001" || a.code === "1120")?.id || accounts[0]?.id || "";
     setFormData({
-      receiptNumber: "RCP-" + Date.now().toString().slice(-6),
+      receiptNumber: getNextSeqReceiptNumber(),
       date: new Date().toISOString().split("T")[0],
       treasuryAccountId: defaultTreasury,
       amount: 0,
@@ -158,6 +180,11 @@ export default function CashReceiptsPage() {
   const handleOpenEditModal = (rcp: CashReceipt) => {
     setEditingReceipt(rcp);
     setFormError(null);
+    const map: Record<string, number> = {};
+    (rcp.invoiceAllocations || []).forEach((a) => {
+      if (a.invoiceId && a.amount > 0) map[a.invoiceId] = a.amount;
+    });
+    setAllocations(map);
     setFormData({
       receiptNumber: rcp.receiptNumber,
       date: rcp.date,
@@ -207,6 +234,9 @@ export default function CashReceiptsPage() {
     }
 
     setIsSubmitting(true);
+    const invoiceAllocations = Object.entries(allocations)
+      .filter(([, amt]) => Number(amt) > 0)
+      .map(([invoiceId, amt]) => ({ invoiceId, amount: Number(amt) }));
     try {
       if (editingReceipt) {
         await updateCashReceipt(editingReceipt.id, {
@@ -219,7 +249,8 @@ export default function CashReceiptsPage() {
           customerId: formData.customerId || undefined,
           creditAccountId: formData.creditAccountId || undefined,
           costCenterId: formData.costCenterId || undefined,
-          notes: formData.notes
+          notes: formData.notes,
+          invoiceAllocations,
         });
       } else {
         const saved = await createCashReceipt({
@@ -235,6 +266,7 @@ export default function CashReceiptsPage() {
           creditAccountId: formData.creditAccountId,
           costCenterId: formData.costCenterId || undefined,
           notes: formData.notes,
+          invoiceAllocations,
           createdBy: currentUser.name
         });
 
@@ -502,6 +534,7 @@ export default function CashReceiptsPage() {
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         title={editingReceipt ? (isAr ? "تعديل سند قبض" : "Edit Cash Receipt") : (isAr ? "إنشاء سند قبض نقدي جديد" : "New Cash Receipt Voucher")}
+        unsaved={Boolean(formData.amount > 0 || formData.receivedFrom)}
         maxWidth="lg"
       >
         <form onSubmit={handleSubmit} className="space-y-4 text-xs">
@@ -658,6 +691,49 @@ export default function CashReceiptsPage() {
                 />
               </div>
             </div>
+
+            {partyType === "customer" && openCustomerInvoices.length > 0 && (
+              <div className="pt-2 border-t border-[var(--border)] space-y-1.5">
+                <div className="text-[11px] font-semibold text-[var(--text-primary)]">
+                  {isAr ? "ربط بسداد فواتير مبيعات مفتوحة (اختياري):" : "Allocate to Open Sales Invoices (Optional):"}
+                </div>
+                <div className="max-h-32 overflow-y-auto space-y-1">
+                  {openCustomerInvoices.map((inv) => {
+                    const allocVal = allocations[inv.id] || 0;
+                    return (
+                      <div key={inv.id} className="flex items-center justify-between gap-2 px-2 py-1.5 rounded bg-[var(--bg-surface)] border border-[var(--border)]">
+                        <label className="flex items-center gap-2 cursor-pointer flex-1">
+                          <input
+                            type="checkbox"
+                            checked={allocVal > 0}
+                            onChange={(e) => {
+                              const nextAmt = e.target.checked ? Math.min(Number(inv.dueAmount) || 0, Math.max(0, formData.amount || Number(inv.dueAmount) || 0)) : 0;
+                              setAllocations((prev) => ({ ...prev, [inv.id]: nextAmt }));
+                            }}
+                            className="accent-[var(--brand)]"
+                          />
+                          <span className="font-mono font-semibold text-[var(--text-primary)]">{inv.invoiceNumber}</span>
+                          <span className="text-[var(--text-secondary)]">
+                            ({isAr ? "متبقي:" : "Due:"} {formatCurrency(inv.dueAmount, organization.currency, locale)})
+                          </span>
+                        </label>
+                        {allocVal > 0 && (
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            max={inv.dueAmount}
+                            value={allocVal}
+                            onChange={(e) => setAllocations((prev) => ({ ...prev, [inv.id]: Math.min(Number(inv.dueAmount), parseFloat(e.target.value) || 0) }))}
+                            className="w-24 bg-[var(--bg-subtle)] border border-[var(--border-strong)] rounded px-2 py-1 text-xs font-mono text-end"
+                          />
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Full Chart of Accounts Selection with Search & Type Filter */}

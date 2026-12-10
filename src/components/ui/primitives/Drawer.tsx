@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { X } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
@@ -20,7 +20,8 @@ export interface DrawerProps {
 
 /**
  * Slide-in side Drawer for create/edit ERP forms instead of full page jumps.
- * Enters from inline-end in 180ms ease-out, radius 10px, optional Two-Dots unsaved indicator.
+ * Enters from inline-end in 180ms ease-out, radius 10px, optional Two-Dots unsaved indicator
+ * + confirmation prompt when closing with unsaved changes.
  */
 export function Drawer({
   isOpen,
@@ -33,19 +34,34 @@ export function Drawer({
   footer,
   children,
 }: DrawerProps) {
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) setConfirmDiscard(false);
+  }, [isOpen]);
+
+  const requestClose = () => {
+    if (unsaved && !confirmDiscard) {
+      setConfirmDiscard(true);
+      return;
+    }
+    setConfirmDiscard(false);
+    onClose();
+  };
+
   useEffect(() => {
     if (!isOpen) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") requestClose();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => {
       document.body.style.overflow = prevOverflow;
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [isOpen, onClose]);
+  });
 
   return (
     <AnimatePresence>
@@ -57,7 +73,7 @@ export function Drawer({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.16, ease: [0.4, 0, 0.2, 1] }}
-            onMouseDown={onClose}
+            onMouseDown={requestClose}
             className="fixed inset-0 bg-[var(--bg-overlay)]"
           />
 
@@ -95,7 +111,7 @@ export function Drawer({
 
               <button
                 type="button"
-                onClick={onClose}
+                onClick={requestClose}
                 aria-label="Close"
                 className="h-8 w-8 inline-flex items-center justify-center rounded-[var(--radius-md)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] transition-colors duration-[120ms] cursor-pointer shrink-0"
               >
@@ -103,14 +119,41 @@ export function Drawer({
               </button>
             </div>
 
+            {confirmDiscard && (
+              <div className="px-6 py-2.5 bg-[var(--warning-subtle)] border-b border-[var(--border-strong)] flex flex-wrap items-center justify-between gap-2 text-[12px] shrink-0">
+                <span className="font-medium text-[var(--warning)]">
+                  لديك تغييرات غير محفوظة — هل تريد إغلاق النموذج بدون حفظ؟
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmDiscard(false);
+                      onClose();
+                    }}
+                    className="px-2.5 py-1 rounded-[var(--radius-sm)] bg-[var(--negative)] text-white text-[11px] font-semibold cursor-pointer"
+                  >
+                    نعم، تجاهل
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDiscard(false)}
+                    className="px-2.5 py-1 rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border-strong)] text-[var(--text-primary)] text-[11px] font-medium cursor-pointer"
+                  >
+                    البقاء
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* Body */}
             <div className="flex-1 overflow-y-auto px-6 py-5 custom-scrollbar">
               {children}
             </div>
 
-            {/* Sticky Footer */}
+            {/* Footer */}
             {footer && (
-              <div className="px-6 py-3.5 border-t border-[var(--border)] bg-[var(--bg-app)] shrink-0">
+              <div className="px-6 py-3.5 border-t border-[var(--border)] bg-[var(--bg-surface)] shrink-0">
                 {footer}
               </div>
             )}

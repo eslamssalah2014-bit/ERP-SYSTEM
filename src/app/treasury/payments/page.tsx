@@ -29,7 +29,7 @@ import SearchableSelect, { SearchableOption } from "@/components/ui/SearchableSe
 
 export default function CashPaymentsPage() {
   const {
-    treasuryAccounts, cashPayments, suppliers, customers, accounts, costCenters,
+    treasuryAccounts, cashPayments, purchaseInvoices, suppliers, customers, accounts, costCenters,
     createCashPayment, updateCashPayment, deleteCashPayment,
     organization, activeBranchId, currentUser, locale, hasPermission, isLoadingData
   } = useERP();
@@ -129,6 +129,27 @@ export default function CashPaymentsPage() {
     costCenterId: "",
     notes: ""
   });
+  const [allocations, setAllocations] = useState<Record<string, number>>({});
+
+  const getNextSeqPaymentNumber = () => {
+    const yr = new Date().getFullYear().toString();
+    const pfx = `PAY-${yr}-`;
+    let maxN = 0;
+    for (const p of cashPayments) {
+      if (p.paymentNumber?.startsWith(pfx)) {
+        const v = parseInt(p.paymentNumber.slice(pfx.length), 10);
+        if (!isNaN(v) && v > maxN) maxN = v;
+      }
+    }
+    return `${pfx}${String(maxN + 1).padStart(4, "0")}`;
+  };
+
+  const openSupplierInvoices = React.useMemo(() => {
+    if (!formData.supplierId) return [];
+    return purchaseInvoices.filter(
+      (inv) => inv.supplierId === formData.supplierId && inv.invoiceType !== "purchase_order" && (Number(inv.dueAmount) || 0) > 0.01
+    );
+  }, [purchaseInvoices, formData.supplierId]);
 
   const handleOpenCreateModal = () => {
     setEditingPayment(null);
@@ -136,10 +157,11 @@ export default function CashPaymentsPage() {
     setAccSearchQuery("");
     setAccTypeFilter("all");
     setPartyType("supplier");
+    setAllocations({});
     const defaultTreasury = treasuryAccounts.find(t => t.isDefault || t.code === "SAFE-MAIN" || t.type === "cash_box")?.id || treasuryAccounts[0]?.id || "";
     const defaultDebitAcc = accounts.find(a => a.code === "2101001" || a.code === "2110")?.id || accounts[0]?.id || "";
     setFormData({
-      paymentNumber: "PAY-" + Date.now().toString().slice(-6),
+      paymentNumber: getNextSeqPaymentNumber(),
       date: new Date().toISOString().split("T")[0],
       treasuryAccountId: defaultTreasury,
       amount: 0,
@@ -156,6 +178,11 @@ export default function CashPaymentsPage() {
   const handleOpenEditModal = (pay: CashPayment) => {
     setEditingPayment(pay);
     setFormError(null);
+    const map: Record<string, number> = {};
+    (pay.invoiceAllocations || []).forEach((a) => {
+      if (a.invoiceId && a.amount > 0) map[a.invoiceId] = a.amount;
+    });
+    setAllocations(map);
     setFormData({
       paymentNumber: pay.paymentNumber,
       date: pay.date,
@@ -205,6 +232,9 @@ export default function CashPaymentsPage() {
     }
 
     setIsSubmitting(true);
+    const invoiceAllocations = Object.entries(allocations)
+      .filter(([, amt]) => Number(amt) > 0)
+      .map(([invoiceId, amt]) => ({ invoiceId, amount: Number(amt) }));
     try {
       if (editingPayment) {
         await updateCashPayment(editingPayment.id, {
@@ -217,7 +247,8 @@ export default function CashPaymentsPage() {
           supplierId: formData.supplierId || undefined,
           debitAccountId: formData.debitAccountId || undefined,
           costCenterId: formData.costCenterId || undefined,
-          notes: formData.notes
+          notes: formData.notes,
+          invoiceAllocations,
         });
       } else {
         const saved = await createCashPayment({
@@ -233,6 +264,7 @@ export default function CashPaymentsPage() {
           debitAccountId: formData.debitAccountId,
           costCenterId: formData.costCenterId || undefined,
           notes: formData.notes,
+          invoiceAllocations,
           createdBy: currentUser.name
         });
 
@@ -294,7 +326,7 @@ export default function CashPaymentsPage() {
         {canManage && (
           <button
             onClick={handleOpenCreateModal}
-            className="flex items-center gap-2 px-4 py-2.5 bg-[var(--warning)] hover:opacity-90 text-[var(--brand-on)] rounded-[var(--radius-sm)] text-sm font-medium transition-all"
+            className="flex items-center gap-2 px-4 py-2.5 bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-[var(--brand-on)] rounded-[var(--radius-sm)] text-sm font-medium transition-all"
           >
             <Plus className="w-4 h-4" />
             <span>{isAr ? "إنشاء سند صرف جديد" : "New Cash Payment"}</span>
@@ -500,6 +532,7 @@ export default function CashPaymentsPage() {
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         title={editingPayment ? (isAr ? "تعديل سند صرف" : "Edit Cash Payment") : (isAr ? "إنشاء سند صرف نقدي جديد" : "New Cash Payment Voucher")}
+        unsaved={Boolean(formData.amount > 0 || formData.paidTo)}
         maxWidth="lg"
       >
         <form onSubmit={handleSubmit} className="space-y-4 text-xs">
@@ -571,7 +604,7 @@ export default function CashPaymentsPage() {
                     const apAcc = accounts.find(a => a.code === "2101001" || a.code === "2110")?.id || accounts[0]?.id || "";
                     setFormData(prev => ({ ...prev, debitAccountId: apAcc }));
                   }}
-                  className={`px-2.5 py-1 rounded-md transition-all font-medium ${partyType === "supplier" ? "bg-[var(--warning)] text-[var(--brand-on)] shadow" : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"}`}
+                  className={`px-2.5 py-1 rounded-md transition-all font-medium ${partyType === "supplier" ? "bg-[var(--brand)] text-[var(--brand-on)]" : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"}`}
                 >
                   {isAr ? "مورد" : "Supplier"}
                 </button>
@@ -582,7 +615,7 @@ export default function CashPaymentsPage() {
                     const arAcc = accounts.find(a => a.code === "1102001" || a.code === "1120")?.id || accounts[0]?.id || "";
                     setFormData(prev => ({ ...prev, supplierId: "", debitAccountId: arAcc }));
                   }}
-                  className={`px-2.5 py-1 rounded-md transition-all font-medium ${partyType === "customer" ? "bg-[var(--warning)] text-[var(--brand-on)] shadow" : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"}`}
+                  className={`px-2.5 py-1 rounded-md transition-all font-medium ${partyType === "customer" ? "bg-[var(--brand)] text-[var(--brand-on)]" : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"}`}
                 >
                   {isAr ? "عميل (رد نقدية)" : "Customer"}
                 </button>
@@ -592,7 +625,7 @@ export default function CashPaymentsPage() {
                     setPartyType("account");
                     setFormData(prev => ({ ...prev, supplierId: "" }));
                   }}
-                  className={`px-2.5 py-1 rounded-md transition-all font-medium ${partyType === "account" ? "bg-[var(--warning)] text-[var(--brand-on)] shadow" : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"}`}
+                  className={`px-2.5 py-1 rounded-md transition-all font-medium ${partyType === "account" ? "bg-[var(--brand)] text-[var(--brand-on)]" : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"}`}
                 >
                   {isAr ? "شجرة الحسابات العامة" : "All COA"}
                 </button>
@@ -656,6 +689,49 @@ export default function CashPaymentsPage() {
                 />
               </div>
             </div>
+
+            {partyType === "supplier" && openSupplierInvoices.length > 0 && (
+              <div className="pt-2 border-t border-[var(--border)] space-y-1.5">
+                <div className="text-[11px] font-semibold text-[var(--text-primary)]">
+                  {isAr ? "ربط بسداد فواتير مشتريات مفتوحة (اختياري):" : "Allocate to Open Purchase Invoices (Optional):"}
+                </div>
+                <div className="max-h-32 overflow-y-auto space-y-1">
+                  {openSupplierInvoices.map((inv) => {
+                    const allocVal = allocations[inv.id] || 0;
+                    return (
+                      <div key={inv.id} className="flex items-center justify-between gap-2 px-2 py-1.5 rounded bg-[var(--bg-surface)] border border-[var(--border)]">
+                        <label className="flex items-center gap-2 cursor-pointer flex-1">
+                          <input
+                            type="checkbox"
+                            checked={allocVal > 0}
+                            onChange={(e) => {
+                              const nextAmt = e.target.checked ? Math.min(Number(inv.dueAmount) || 0, Math.max(0, formData.amount || Number(inv.dueAmount) || 0)) : 0;
+                              setAllocations((prev) => ({ ...prev, [inv.id]: nextAmt }));
+                            }}
+                            className="accent-[var(--brand)]"
+                          />
+                          <span className="font-mono font-semibold text-[var(--text-primary)]">{inv.invoiceNumber}</span>
+                          <span className="text-[var(--text-secondary)]">
+                            ({isAr ? "متبقي:" : "Due:"} {formatCurrency(inv.dueAmount, organization.currency, locale)})
+                          </span>
+                        </label>
+                        {allocVal > 0 && (
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            max={inv.dueAmount}
+                            value={allocVal}
+                            onChange={(e) => setAllocations((prev) => ({ ...prev, [inv.id]: Math.min(Number(inv.dueAmount), parseFloat(e.target.value) || 0) }))}
+                            className="w-24 bg-[var(--bg-subtle)] border border-[var(--border-strong)] rounded px-2 py-1 text-xs font-mono text-end"
+                          />
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Full Chart of Accounts Selection with Search & Type Filter */}
@@ -745,7 +821,7 @@ export default function CashPaymentsPage() {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="flex items-center gap-2 px-5 py-2 bg-[var(--warning)] hover:opacity-90 text-[var(--brand-on)] font-medium rounded-lg transition-all disabled:opacity-50"
+              className="flex items-center gap-2 px-5 py-2 bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-[var(--brand-on)] font-medium rounded-lg transition-all disabled:opacity-50"
             >
               {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
               <span>{editingPayment ? (isAr ? "حفظ التعديلات" : "Save Changes") : (isAr ? "حفظ وترحيل السند" : "Save & Post")}</span>

@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server';
 import { CentralControlPlane } from '@/lib/saas/control-plane';
 import { TenantSecretVault } from '@/lib/saas/secret-vault';
+import { TenantConnectionManager } from '@/lib/saas/tenant-connection-manager';
+import { resolveTenantEntityDefaults } from '@/lib/saas/request-context';
+import { ensureUserInTenantUsersTable } from '@/lib/server/tenant-user-sync';
 
 export const dynamic = 'force-dynamic';
 
@@ -99,21 +102,23 @@ export async function GET(request: Request) {
     await CentralControlPlane.ensureReady(true);
     const existingUser = CentralControlPlane.getUserByEmail(email);
 
-    // If user already exists in Mokhalasa -> sign them straight into their workspace!
+    // If user already exists in Mokhalasa -> sign them straight into their workspace (or /super-admin if platform staff with 0 companies)
     if (existingUser && existingUser.accountStatus === 'active') {
       const memberships = CentralControlPlane.getUserMemberships(existingUser.id).filter(
         (m) => m.membership.membershipStatus === 'active' && m.company.companyStatus === 'active'
       );
+      const isPlatformStaff = PLATFORM_ADMIN_ROLES.has(existingUser.platformRole);
 
-      if (memberships.length > 0) {
+      if (memberships.length > 0 || isPlatformStaff) {
         const target =
-          memberships.find((m) => m.membership.isDefaultCompany) || memberships[0];
+          memberships.find((m) => m.membership.isDefaultCompany) || memberships[0] || null;
+        const targetCompanyId = target?.company.id || '';
         const now = Date.now();
         const sessionToken = TenantSecretVault.signSessionToken({
           userId: existingUser.id,
           email: existingUser.email,
           platformRole: existingUser.platformRole,
-          activeCompanyId: target.company.id,
+          activeCompanyId: targetCompanyId,
           issuedAt: now,
           expiresAt: now + 7 * 24 * 60 * 60 * 1000,
         });
@@ -122,15 +127,40 @@ export async function GET(request: Request) {
           actorUserId: existingUser.id,
           actorEmail: existingUser.email,
           actorRole: existingUser.platformRole,
-          targetCompanyId: target.company.id,
+          targetCompanyId: targetCompanyId || undefined,
           actionType: 'GOOGLE_OAUTH_LOGIN',
           actionCategory: 'auth',
           severity: 'info',
-          description: `تسجيل دخول ناجح عبر Google للمستخدم (${existingUser.email}) إلى شركة (${target.company.companyName}).`,
+          description: target
+            ? `تسجيل دخول ناجح عبر Google للمستخدم (${existingUser.email}) إلى شركة (${target.company.companyName}).`
+            : `تسجيل دخول ناجح عبر Google لمدير المنصة (${existingUser.email}).`,
         });
         await CentralControlPlane.flushToCloud();
 
-        const dest = PLATFORM_ADMIN_ROLES.has(existingUser.platformRole) ? '/super-admin' : '/';
+        if (target) {
+          try {
+            const tenantClient = TenantConnectionManager.getClientForCompany(target.company.id);
+            const tenantDefaults = await resolveTenantEntityDefaults(tenantClient, target.company.id);
+            await ensureUserInTenantUsersTable({
+              client: tenantClient,
+              companyId: target.company.id,
+              organizationId: tenantDefaults.organizationId,
+              defaultBranchId: tenantDefaults.branchId,
+              user: {
+                id: existingUser.id,
+                email: existingUser.email,
+                fullName: existingUser.fullName,
+                platformRole: existingUser.platformRole,
+              },
+              membershipRoleCode: target.membership.roleCode,
+              force: true,
+            });
+          } catch (syncErr) {
+            console.warn('[Google Auth] Tenant user sync warning:', syncErr);
+          }
+        }
+
+        const dest = isPlatformStaff ? '/super-admin' : '/';
         const response = NextResponse.redirect(new URL(dest, origin));
         response.cookies.set('sanad_session_token', sessionToken, {
           httpOnly: true,
@@ -138,12 +168,21 @@ export async function GET(request: Request) {
           sameSite: 'lax',
           maxAge: 7 * 24 * 60 * 60,
         });
-        response.cookies.set('sanad_active_company_id', target.company.id, {
-          httpOnly: false,
-          path: '/',
-          sameSite: 'lax',
-          maxAge: 7 * 24 * 60 * 60,
-        });
+        if (targetCompanyId) {
+          response.cookies.set('sanad_active_company_id', targetCompanyId, {
+            httpOnly: false,
+            path: '/',
+            sameSite: 'lax',
+            maxAge: 7 * 24 * 60 * 60,
+          });
+        } else {
+          response.cookies.set('sanad_active_company_id', '', {
+            httpOnly: false,
+            path: '/',
+            sameSite: 'lax',
+            maxAge: 0,
+          });
+        }
         response.cookies.set('mokhalasa_google_state', '', { path: '/', maxAge: 0 });
         return response;
       }
