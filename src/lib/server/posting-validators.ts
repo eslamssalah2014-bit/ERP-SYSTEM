@@ -1,5 +1,9 @@
 import crypto from "crypto";
 import { ArabicBusinessError } from "@/lib/server/erp-errors";
+import {
+  deleteJournalEntriesByIdsAtomic,
+  insertJournalEntryWithLinesAtomic,
+} from "@/lib/server/atomic-journal";
 import { roundMoney, addMoney, subMoney, sumMoney, extractTaggedJson, stripTaggedJson } from "@/lib/money";
 
 if (typeof window !== "undefined") {
@@ -127,7 +131,9 @@ export function resolveLeafAccountByPriority(
   priorityCodes: string[],
   fallbackType?: string
 ): any | null {
-  const leafAccounts = (allAccounts || []).filter((a) => isLeafAccount(a, allAccounts));
+  const leafAccounts = (allAccounts || [])
+    .filter((a) => isLeafAccount(a, allAccounts))
+    .sort((a, b) => String(a.code || "").localeCompare(String(b.code || "")));
   for (const code of priorityCodes) {
     const exactLeaf = leafAccounts.find((a) => String(a.code || "").trim() === code);
     if (exactLeaf) return exactLeaf;
@@ -207,9 +213,14 @@ export async function insertValidatedJournalEntry(
   }
 
   const jeId = params.id || crypto.randomUUID();
-  const { data: createdJE, error: jeErr } = await supabase
-    .from("journal_entries")
-    .insert([{
+  const lineRows = normalizedLines.map((l) => ({
+    ...l,
+    journal_entry_id: jeId,
+  }));
+
+  const { entry: createdJE } = await insertJournalEntryWithLinesAtomic(
+    supabase,
+    {
       id: jeId,
       organization_id: params.organizationId,
       branch_id: params.branchId || null,
@@ -223,24 +234,10 @@ export async function insertValidatedJournalEntry(
       is_balanced: isBalanced,
       status: params.status || "posted",
       created_by: params.createdBy || "النظام",
-    }])
-    .select()
-    .single();
-
-  if (jeErr || !createdJE) throw jeErr || new Error("Failed to insert journal entry");
-
-  const lineRows = normalizedLines.map((l) => ({
-    ...l,
-    journal_entry_id: createdJE.id,
-  }));
-
-  if (lineRows.length > 0) {
-    const { error: jlErr } = await supabase.from("journal_lines").insert(lineRows);
-    if (jlErr) {
-      await supabase.from("journal_entries").delete().eq("id", createdJE.id);
-      throw jlErr;
-    }
-  }
+    },
+    lineRows,
+    params.referenceType || "create_journal_entry"
+  );
 
   return { entry: createdJE, lines: lineRows };
 }
@@ -280,9 +277,7 @@ export async function reconcilePartyOpeningJournal(
   for (const j of byNumJEs || []) idsToDelete.add(j.id);
 
   if (idsToDelete.size > 0) {
-    const idArr = Array.from(idsToDelete);
-    await supabase.from("journal_lines").delete().in("journal_entry_id", idArr);
-    await supabase.from("journal_entries").delete().in("id", idArr);
+    await deleteJournalEntriesByIdsAtomic(supabase, Array.from(idsToDelete));
   }
 
   if (Math.abs(amount) < 0.01) {

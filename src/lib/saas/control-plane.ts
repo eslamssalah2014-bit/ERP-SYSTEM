@@ -173,6 +173,13 @@ function buildDefaultMigrationRegistry(): MigrationRegistryItem[] {
       sqlFilename: '00012_audit_fixes_and_allocations.sql',
       isDestructive: false,
     },
+    {
+      versionNumber: '00013',
+      migrationName: 'Atomic PostgreSQL Posting Functions & Backstop Constraints',
+      description: 'Adds posting_engine setting, client_request_id idempotency, schema-level balance/leaf/stock guards, and atomic PL/pgSQL posting/delete functions.',
+      sqlFilename: '00013_atomic_posting_functions.sql',
+      isDestructive: false,
+    },
   ];
 
   return definitions.map((def, idx) => {
@@ -305,7 +312,7 @@ function createInitialControlPlaneState(): CentralControlPlaneState {
         versionNumber: '2.5.0',
         releaseTitle: 'Sanad ERP – Enterprise Multi-Tenant SaaS Architecture',
         releaseNotes: 'Central Authentication, Schema-per-Tenant Engine, Encrypted Secret Vault, Super Admin Portal, and Automated Migrations.',
-        requiredSchemaVersion: '00012',
+        requiredSchemaVersion: '00013',
         minCompatibleSchemaVersion: '00011',
         releaseStatus: 'current',
         releasedAt: now,

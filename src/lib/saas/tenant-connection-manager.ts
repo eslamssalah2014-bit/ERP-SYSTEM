@@ -836,7 +836,7 @@ export class TenantMigrationService {
     await CentralControlPlane.ensureReady(true);
     const state = CentralControlPlane.getState();
     const latestVersion =
-      state.migrationRegistry[state.migrationRegistry.length - 1]?.versionNumber || '00011';
+      state.migrationRegistry[state.migrationRegistry.length - 1]?.versionNumber || '00013';
     const activeCompanies = state.companies.filter((c) => c.companyStatus === 'active');
 
     const migrated: Array<{ companyId: string; companyName: string; currentSchemaVersion: string }> = [];
@@ -1279,7 +1279,7 @@ export class TenantProvisioningService {
     });
 
     const latestMigrationVersion =
-      state.migrationRegistry[state.migrationRegistry.length - 1]?.versionNumber || '00011';
+      state.migrationRegistry[state.migrationRegistry.length - 1]?.versionNumber || '00013';
 
     const databaseRegistry: TenantDatabaseRegistryEntry = {
       id: crypto.randomUUID(),

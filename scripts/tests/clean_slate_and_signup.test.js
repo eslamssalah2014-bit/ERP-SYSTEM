@@ -202,10 +202,12 @@ function makeReq(url, method = "GET", headers = {}, body = null) {
     const newCompanyId = signupJson.company.id;
     createdTenantDirs.push(path.join(ROOT, "data", "tenants", newCompanyId));
 
+    const expectedLatestVersion =
+      CentralControlPlane.getState().migrationRegistry.slice(-1)[0]?.versionNumber || "00013";
     const dbReg = CentralControlPlane.getState().databaseRegistry.find(
       (d) => d.companyId === newCompanyId
     );
-    assert.strictEqual(dbReg.schemaVersion, "00012", "New company must start at latest schema 00012");
+    assert.strictEqual(dbReg.schemaVersion, expectedLatestVersion, `New company must start at latest schema ${expectedLatestVersion}`);
 
     // Extract session token from Set-Cookie
     const setCookieHeader = signupRes.headers.get("set-cookie") || "";
@@ -390,7 +392,7 @@ function makeReq(url, method = "GET", headers = {}, body = null) {
     const regRow = stateBeforeMig.databaseRegistry.find((d) => d.companyId === newCompanyId);
     regRow.schemaVersion = "00010";
     stateBeforeMig.tenantMigrationHistory = stateBeforeMig.tenantMigrationHistory.filter(
-      (h) => !(h.companyId === newCompanyId && (h.migrationVersion === "00011" || h.migrationVersion === "00012"))
+      (h) => !(h.companyId === newCompanyId && Number(h.migrationVersion) >= 11)
     );
     CentralControlPlane.saveState(stateBeforeMig);
 
@@ -400,7 +402,7 @@ function makeReq(url, method = "GET", headers = {}, body = null) {
     assert.strictEqual(migSummary.migrated.length, 1, "Auto-migration runner must upgrade behind tenant");
     assert.strictEqual(
       CentralControlPlane.getState().databaseRegistry.find((d) => d.companyId === newCompanyId).schemaVersion,
-      "00012"
+      expectedLatestVersion
     );
 
     // Boot runner (onlySchemaPerTenant: true) must skip dedicated_supabase tenants completely
@@ -424,7 +426,7 @@ function makeReq(url, method = "GET", headers = {}, body = null) {
     regFail.connectionMode = "schema_per_tenant";
     regFail.lastMigrationStatus = "idle";
     stateBeforeFail.tenantMigrationHistory = stateBeforeFail.tenantMigrationHistory.filter(
-      (h) => !(h.companyId === newCompanyId && h.migrationVersion === "00012")
+      (h) => !(h.companyId === newCompanyId && Number(h.migrationVersion) >= 12)
     );
     CentralControlPlane.saveState(stateBeforeFail);
 

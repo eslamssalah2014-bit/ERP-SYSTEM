@@ -15,6 +15,7 @@ const orderedFiles = [
   "00010_tenant_metadata_and_storage_isolation.sql",
   "00011_business_rules_and_sequences.sql",
   "00012_audit_fixes_and_allocations.sql",
+  "00013_atomic_posting_functions.sql",
 ];
 
 let out = [
@@ -82,6 +83,7 @@ const ddlOnlyFiles = [
   "00010_tenant_metadata_and_storage_isolation.sql",
   "00011_business_rules_and_sequences.sql",
   "00012_audit_fixes_and_allocations.sql",
+  "00013_atomic_posting_functions.sql",
 ];
 
 let ddlOut = [

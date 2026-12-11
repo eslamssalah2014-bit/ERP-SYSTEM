@@ -26,6 +26,7 @@ export interface Organization {
   address?: string;
   logoUrl?: string;
   planTier: 'starter' | 'professional' | 'enterprise';
+  postingEngine?: 'legacy' | 'rpc';
 }
 
 export interface PosShift {

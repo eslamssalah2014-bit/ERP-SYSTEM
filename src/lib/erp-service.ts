@@ -142,15 +142,31 @@ export async function fetchERPModulePage<T = any>(
   return json;
 }
 
+function attachClientRequestId(payload: unknown): unknown {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return payload;
+  }
+  const rec = payload as Record<string, unknown>;
+  if (rec.clientRequestId || rec.client_request_id) {
+    return payload;
+  }
+  const reqId =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `${Date.now().toString(16).padStart(12, "0").slice(0, 8)}-0000-4000-8000-${Math.random().toString(16).slice(2, 14).padEnd(12, "0").slice(0, 12)}`;
+  return { ...rec, clientRequestId: reqId };
+}
+
 /**
  * Execute DB mutation on Supabase via server API
  */
 async function mutateERP<T = any>(action: string, payload: unknown): Promise<{ success: boolean; data?: T; journalEntry?: any; error?: string }> {
   try {
+    const bodyPayload = attachClientRequestId(payload);
     const res = await fetch("/api/erp/data", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action, payload }),
+      body: JSON.stringify({ action, payload: bodyPayload }),
       cache: "no-store",
     });
     if (!res.ok) {

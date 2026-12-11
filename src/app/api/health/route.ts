@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { CentralControlPlane } from "@/lib/saas/control-plane";
 import { getCentralSupabaseClient, isCentralSupabaseConfigured } from "@/lib/saas/control-plane-cloud";
+import { getPgPool } from "@/lib/server/pg-pool";
 
 export const dynamic = "force-dynamic";
 
@@ -9,6 +10,17 @@ const startTime = Date.now();
 export async function GET() {
   let dbStatus = isCentralSupabaseConfigured() ? "checking" : "local_registry";
   let dbLatencyMs = 0;
+  let pgTransactionalPath = false;
+
+  if (String(process.env.DATABASE_URL || "").trim()) {
+    try {
+      const pool = getPgPool();
+      await pool.query("SELECT 1");
+      pgTransactionalPath = true;
+    } catch {
+      pgTransactionalPath = false;
+    }
+  }
 
   try {
     await CentralControlPlane.ensureReady(true);
@@ -41,6 +53,7 @@ export async function GET() {
       status: isHealthy ? "healthy" : "degraded",
       service: "mokhalasa-multi-tenant-saas",
       architecture: "schema-per-tenant",
+      pgTransactionalPath,
       environment: process.env.NODE_ENV || "production",
       uptimeSeconds: Math.floor((Date.now() - startTime) / 1000),
       timestamp: new Date().toISOString(),
