@@ -299,13 +299,11 @@ export default function PurchaseOrdersPage() {
         setEditingOrder(null);
         showToast(isAr ? `تم تحديث أمر الشراء ${editingOrder.invoiceNumber} بنجاح` : "Purchase order updated successfully", "success");
       } else {
-        const poNumber = `PO-${new Date().getFullYear()}-${(ordersList.length + 1).toString().padStart(4, "0")}`;
-
         const created = await createPurchaseInvoice({
           organizationId: organization.id,
           branchId: activeBranchId,
           invoiceType: "purchase_order",
-          invoiceNumber: poNumber,
+          invoiceNumber: "",
           supplierInvoiceRef: supplierInvoiceRef || undefined,
           date,
           dueDate,
@@ -329,7 +327,7 @@ export default function PurchaseOrdersPage() {
 
         setIsAddModalOpen(false);
         setSelectedOrder(created);
-        showToast(isAr ? `تم إنشاء أمر الشراء (${poNumber}) بنجاح` : "Purchase order created successfully", "success");
+        showToast(isAr ? `تم إنشاء أمر الشراء (${created?.invoiceNumber || ""}) بنجاح` : "Purchase order created successfully", "success");
       }
     } catch (err: any) {
       console.error("Failed to save purchase order:", err);

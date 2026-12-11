@@ -450,8 +450,8 @@ export default function SalesInvoicesPage() {
     status === "paid"
       ? grandTotal
       : status === "unpaid"
-      ? 0
-      : Math.min(grandTotal, Math.max(0, Number(paidAmount) || 0));
+        ? 0
+        : Math.min(grandTotal, Math.max(0, Number(paidAmount) || 0));
   const calculatedDueAmount = Math.max(0, grandTotal - effectivePaidAmount);
 
   const handleValidateBeforeSave = (e: React.FormEvent) => {
@@ -503,22 +503,11 @@ export default function SalesInvoicesPage() {
         setFormDirty(false);
         setEditingInvoice(null);
       } else {
-        const currentYear = new Date().getFullYear();
-        const yearPrefix = `INV-${currentYear}-`;
-        let maxSeq = 0;
-        invoicesList.forEach((inv) => {
-          if (inv.invoiceNumber?.startsWith(yearPrefix)) {
-            const n = parseInt(inv.invoiceNumber.substring(yearPrefix.length), 10);
-            if (!Number.isNaN(n) && n > maxSeq) maxSeq = n;
-          }
-        });
-        const invoiceNumber = `${yearPrefix}${String(maxSeq + 1).padStart(4, "0")}`;
-
         const created = await createSalesInvoice({
           organizationId: organization.id,
           branchId: activeBranchId,
           invoiceType: "tax_invoice",
-          invoiceNumber,
+          invoiceNumber: "",
           date,
           dueDate,
           customerId: cust.id,
@@ -1283,16 +1272,16 @@ export default function SalesInvoicesPage() {
                   drawerInvoice.status === "paid"
                     ? "success"
                     : drawerInvoice.status === "partially_paid"
-                    ? "warning"
-                    : "danger"
+                      ? "warning"
+                      : "danger"
                 }
                 dot
               >
                 {drawerInvoice.status === "paid"
                   ? isAr ? "مسددة" : "Paid"
                   : drawerInvoice.status === "partially_paid"
-                  ? isAr ? "سداد جزئي" : "Partial"
-                  : isAr ? "غير مسددة" : "Unpaid"}
+                    ? isAr ? "سداد جزئي" : "Partial"
+                    : isAr ? "غير مسددة" : "Unpaid"}
               </Badge>
               <CopyableCode
                 value={drawerInvoice.invoiceNumber}
@@ -1445,8 +1434,8 @@ export default function SalesInvoicesPage() {
               ? `تعديل فاتورة المبيعات (${editingInvoice.invoiceNumber})`
               : `Edit Sales Invoice (${editingInvoice.invoiceNumber})`
             : isAr
-            ? "فاتورة مبيعات ضريبية جديدة"
-            : "New Sales Invoice"
+              ? "فاتورة مبيعات ضريبية جديدة"
+              : "New Sales Invoice"
         }
         subtitle={
           isAr
@@ -1477,8 +1466,8 @@ export default function SalesInvoicesPage() {
                     ? "مراجعة وتحديث الفاتورة"
                     : "Review & Update"
                   : isAr
-                  ? "مراجعة وإصدار الفاتورة"
-                  : "Review & Issue Invoice"}
+                    ? "مراجعة وإصدار الفاتورة"
+                    : "Review & Issue Invoice"}
               </Button>
             </div>
           </div>
@@ -1862,8 +1851,8 @@ export default function SalesInvoicesPage() {
               ? `تأكيد تعديل الفاتورة (${editingInvoice.invoiceNumber})`
               : "Confirm Invoice Update"
             : isAr
-            ? "تأكيد إصدار وترحيل الفاتورة"
-            : "Confirm Invoice Posting"
+              ? "تأكيد إصدار وترحيل الفاتورة"
+              : "Confirm Invoice Posting"
         }
         description={
           isAr
@@ -1925,24 +1914,24 @@ export default function SalesInvoicesPage() {
         summaryRows={
           deletingInvoice
             ? [
-                {
-                  label: isAr ? "رقم الفاتورة" : "Invoice No.",
-                  value: <BdiCode>{deletingInvoice.invoiceNumber}</BdiCode>,
-                },
-                { label: isAr ? "العميل" : "Customer", value: deletingInvoice.customerName },
-                {
-                  label: isAr ? "الإجمالي" : "Grand Total",
-                  value: (
-                    <Amount
-                      value={deletingInvoice.grandTotal}
-                      currency={organization.currency}
-                      locale={locale}
-                      showCurrency
-                    />
-                  ),
-                  tone: "danger",
-                },
-              ]
+              {
+                label: isAr ? "رقم الفاتورة" : "Invoice No.",
+                value: <BdiCode>{deletingInvoice.invoiceNumber}</BdiCode>,
+              },
+              { label: isAr ? "العميل" : "Customer", value: deletingInvoice.customerName },
+              {
+                label: isAr ? "الإجمالي" : "Grand Total",
+                value: (
+                  <Amount
+                    value={deletingInvoice.grandTotal}
+                    currency={organization.currency}
+                    locale={locale}
+                    showCurrency
+                  />
+                ),
+                tone: "danger",
+              },
+            ]
             : undefined
         }
         warningNote={

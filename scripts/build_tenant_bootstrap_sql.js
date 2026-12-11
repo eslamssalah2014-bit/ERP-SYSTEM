@@ -16,6 +16,7 @@ const orderedFiles = [
   "00011_business_rules_and_sequences.sql",
   "00012_audit_fixes_and_allocations.sql",
   "00013_atomic_posting_functions.sql",
+  "00014_block_invoice_delete_with_links.sql",
 ];
 
 let out = [
@@ -84,6 +85,7 @@ const ddlOnlyFiles = [
   "00011_business_rules_and_sequences.sql",
   "00012_audit_fixes_and_allocations.sql",
   "00013_atomic_posting_functions.sql",
+  "00014_block_invoice_delete_with_links.sql",
 ];
 
 let ddlOut = [

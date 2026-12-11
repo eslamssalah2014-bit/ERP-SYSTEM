@@ -512,6 +512,7 @@ function buildPartnerStatementSnapshot(kind, { parties, invoices, returnsList, v
       if (opening !== 0) {
         txs.push({
           date: "2026-01-01",
+          createdAt: "1970-01-01T00:00:00.000Z",
           type: "opening_balance",
           ref: "OPENING",
           debit: kind === "customer" ? (opening > 0 ? opening : 0) : (opening < 0 ? Math.abs(opening) : 0),
@@ -525,29 +526,29 @@ function buildPartnerStatementSnapshot(kind, { parties, invoices, returnsList, v
             : i.paymentMethod === "cash" || i.paymentMethod === "card" ? 0
             : Number(i.grandTotal) || 0;
           if (arPortion > 0) {
-            txs.push({ date: i.date, type: "invoice", ref: i.invoiceNumber, debit: rnd2(arPortion), credit: 0 });
+            txs.push({ date: i.date, createdAt: i.createdAt || "", type: "invoice", ref: i.invoiceNumber, debit: rnd2(arPortion), credit: 0 });
           }
         });
         returnsList.filter((r) => r.customerId === p.id).forEach((r) => {
-          txs.push({ date: r.date, type: "return", ref: r.returnNumber, debit: 0, credit: rnd2(r.grandTotal) });
+          txs.push({ date: r.date, createdAt: r.createdAt || "", type: "return", ref: r.returnNumber, debit: 0, credit: rnd2(r.grandTotal) });
         });
         vouchers.filter((v) => v.customerId === p.id).forEach((v) => {
-          txs.push({ date: v.date, type: "receipt", ref: v.receiptNumber, debit: 0, credit: rnd2(v.amount) });
+          txs.push({ date: v.date, createdAt: v.createdAt || "", type: "receipt", ref: v.receiptNumber, debit: 0, credit: rnd2(v.amount) });
         });
       } else {
         invoices.filter((i) => i.supplierId === p.id && i.invoiceType !== "purchase_order").forEach((i) => {
-          txs.push({ date: i.date, type: "invoice", ref: i.invoiceNumber, debit: 0, credit: rnd2(i.grandTotal) });
+          txs.push({ date: i.date, createdAt: i.createdAt || "", type: "invoice", ref: i.invoiceNumber, debit: 0, credit: rnd2(i.grandTotal) });
         });
         returnsList.filter((r) => r.supplierId === p.id).forEach((r) => {
-          txs.push({ date: r.date, type: "return", ref: r.returnNumber, debit: rnd2(r.grandTotal), credit: 0 });
+          txs.push({ date: r.date, createdAt: r.createdAt || "", type: "return", ref: r.returnNumber, debit: rnd2(r.grandTotal), credit: 0 });
         });
         vouchers.filter((v) => v.supplierId === p.id).forEach((v) => {
-          txs.push({ date: v.date, type: "payment", ref: v.paymentNumber, debit: rnd2(v.amount), credit: 0 });
+          txs.push({ date: v.date, createdAt: v.createdAt || "", type: "payment", ref: v.paymentNumber, debit: rnd2(v.amount), credit: 0 });
         });
       }
-      txs.sort((a, b) => a.date.localeCompare(b.date) || a.ref.localeCompare(b.ref));
+      txs.sort((a, b) => a.date.localeCompare(b.date) || String(a.createdAt || "").localeCompare(String(b.createdAt || "")) || a.ref.localeCompare(b.ref));
       let running = 0;
-      const rows = txs.map((t) => {
+      const rows = txs.map(({ createdAt: _ca, ...t }) => {
         running = rnd2(running + (kind === "customer" ? (t.debit - t.credit) : (t.credit - t.debit)));
         return { ...t, runningBalance: running };
       });
@@ -695,6 +696,7 @@ async function fetchSchemaSnapshot(client, schemaName, orgId) {
     return {
       id: i.id,
       date: i.date_str,
+      createdAt: i.created_at instanceof Date ? i.created_at.toISOString() : String(i.created_at || ""),
       customerId: i.customer_id,
       invoiceType: (i.notes || "").includes("[TYPE:quotation]") ? "quotation" : "tax_invoice",
       invoiceNumber: i.invoice_number,
@@ -711,6 +713,7 @@ async function fetchSchemaSnapshot(client, schemaName, orgId) {
   const mappedPurchInvs = purchInvs.map((i) => ({
     id: i.id,
     date: i.date_str,
+    createdAt: i.created_at instanceof Date ? i.created_at.toISOString() : String(i.created_at || ""),
     supplierId: i.supplier_id,
     invoiceType: (i.notes || "").includes("[TYPE:purchase_order]") ? "purchase_order" : "purchase_invoice",
     invoiceNumber: i.invoice_number,
@@ -721,16 +724,16 @@ async function fetchSchemaSnapshot(client, schemaName, orgId) {
     status: i.status,
   }));
   const mappedSalesRets = salesRets.map((r) => ({
-    id: r.id, date: r.date_str, customerId: r.customer_id, returnNumber: r.return_number, grandTotal: rnd2(r.grand_total),
+    id: r.id, date: r.date_str, createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : String(r.created_at || ""), customerId: r.customer_id, returnNumber: r.return_number, grandTotal: rnd2(r.grand_total),
   }));
   const mappedPurchRets = purchRets.map((r) => ({
-    id: r.id, date: r.date_str, supplierId: r.supplier_id, returnNumber: r.return_number, grandTotal: rnd2(r.grand_total),
+    id: r.id, date: r.date_str, createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : String(r.created_at || ""), supplierId: r.supplier_id, returnNumber: r.return_number, grandTotal: rnd2(r.grand_total),
   }));
   const mappedReceipts = receipts.map((r) => ({
-    id: r.id, date: r.date_str, customerId: r.customer_id, receiptNumber: r.receipt_number, amount: rnd2(r.amount),
+    id: r.id, date: r.date_str, createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : String(r.created_at || ""), customerId: r.customer_id, receiptNumber: r.receipt_number, amount: rnd2(r.amount),
   }));
   const mappedPayments = payments.map((p) => ({
-    id: p.id, date: p.date_str, supplierId: p.supplier_id, paymentNumber: p.payment_number, amount: rnd2(p.amount),
+    id: p.id, date: p.date_str, createdAt: p.created_at instanceof Date ? p.created_at.toISOString() : String(p.created_at || ""), supplierId: p.supplier_id, paymentNumber: p.payment_number, amount: rnd2(p.amount),
   }));
 
   const kardexMovements = [...movements].map((m) => ({
@@ -914,7 +917,7 @@ function normalizeJournalSignatures(jes) {
     if (regRow) {
       regRow.connectionMode = "schema_per_tenant";
       regRow.schemaName = legacySchema;
-      regRow.schemaVersion = "00013";
+      regRow.schemaVersion = "00014";
     }
     CentralControlPlane.saveState(st);
 
@@ -943,7 +946,7 @@ function normalizeJournalSignatures(jes) {
         organizationId: orgId,
         actorUserId: user?.id || null,
         actorName: user?.fullName || "مدير التطابق",
-        tenantSchemaVersion: "00013",
+        tenantSchemaVersion: "00014",
       });
     };
 
@@ -1203,7 +1206,35 @@ function normalizeJournalSignatures(jes) {
     await runBoth("delete_cash_receipt", (mode) => ({ id: rcp1[mode].data.id }));
     await runBoth("delete_purchase_return", (mode) => ({ id: pret1[mode].data.id }));
 
-    // Snapshot & Compare BOTH real Postgres 00013 schemas directly
+    // Step L (8b): Deleting an invoice with linked voucher_allocations or returns MUST be blocked in BOTH engines
+    const blockMsg = "لا يمكن حذف الفاتورة لوجود سندات أو مرتجعات مرتبطة بها — احذفها أولاً";
+    const legDelSalesBlocked = await execLegacyExpectErr("delete_sales_invoice", { id: inv1.legacy.data.id });
+    assert.strictEqual(legDelSalesBlocked.status, 400, `Legacy delete_sales_invoice with return must be 400: ${JSON.stringify(legDelSalesBlocked)}`);
+    assert.strictEqual(legDelSalesBlocked.body?.error, blockMsg);
+
+    let rpcSalesErr = null;
+    try {
+      await execRpc("delete_sales_invoice", { id: inv1.rpc.data.id });
+    } catch (e) {
+      rpcSalesErr = e;
+    }
+    assert.ok(rpcSalesErr, "RPC delete_sales_invoice with return must reject");
+    assert.strictEqual(rpcSalesErr.message || rpcSalesErr.userMessage, blockMsg);
+
+    const legDelPurchBlocked = await execLegacyExpectErr("delete_purchase_invoice", { id: pinv1.legacy.data.id });
+    assert.strictEqual(legDelPurchBlocked.status, 400, `Legacy delete_purchase_invoice with allocation must be 400: ${JSON.stringify(legDelPurchBlocked)}`);
+    assert.strictEqual(legDelPurchBlocked.body?.error, blockMsg);
+
+    let rpcPurchErr = null;
+    try {
+      await execRpc("delete_purchase_invoice", { id: pinv1.rpc.data.id });
+    } catch (e) {
+      rpcPurchErr = e;
+    }
+    assert.ok(rpcPurchErr, "RPC delete_purchase_invoice with allocation must reject");
+    assert.strictEqual(rpcPurchErr.message || rpcPurchErr.userMessage, blockMsg);
+
+    // Snapshot & Compare BOTH real Postgres 00013/00014 schemas directly
     const snapLegacy = await withPg((c) => fetchSchemaSnapshot(c, legacySchema, orgId));
     const snapRpc = await withPg((c) => fetchSchemaSnapshot(c, rpcSchema, orgId));
 
@@ -1281,6 +1312,12 @@ function normalizeJournalSignatures(jes) {
     const vatRpc = rnd2((posJeRpc.lines.find(isVatOut) || {}).credit || 0);
     assert.strictEqual(vatLegacy, 8.4, "Legacy POS VAT output must be 8.40");
     assert.strictEqual(vatRpc, 8.4, "RPC POS VAT output must be 8.40");
+
+    // Step 8c assertion: supplier statement rows ordered by date, then created_at (PINV before PAY)
+    const suppStmtTxs = snapRpc.supplierStatements[0]?.transactions || [];
+    const pinvIdx = suppStmtTxs.findIndex((t) => t.ref === "PINV-2026-0001");
+    const payIdx = suppStmtTxs.findIndex((t) => t.ref === "PAY-2026-0001");
+    assert(pinvIdx > 0 && payIdx > pinvIdx, `Expected PINV-2026-0001 before PAY-2026-0001 ordered by created_at, got ${JSON.stringify(suppStmtTxs)}`);
 
     console.log("\n=== PARITY HARNESS OUTPUT (legacy@00013 vs rpc@00013) ===");
     console.log("Diff count: 0 (EMPTY DIFF)");
@@ -1475,7 +1512,95 @@ function normalizeJournalSignatures(jes) {
     await execLegacy("delete_journal_entry", { id: closeJe.data.id });
     console.log("  PASS: Period closing + closing JE on 00013 schema");
 
-    console.log("\nALL PARITY & 00013 LEGACY TRIGGER CHECKS PASSED WITH 0 DIFF!");
+    // =========================================================================
+    // STEP 3 AUDIT FIX: Monotonic Document Numbering in BOTH Legacy & RPC
+    // =========================================================================
+    console.log("\n=== STEP 3 FIX: Monotonic numbering (no deleted reuse, no rollback burn) in Legacy & RPC ===");
+    const yrStr = today.slice(0, 4);
+    for (const mode of [
+      { label: "legacy", run: execLegacy, runErr: execLegacyExpectErr, cid: cust1.legacy.data.id, pid: prodA.legacy.data.id, trId: mainSafe.id },
+      {
+        label: "rpc",
+        run: execRpc,
+        runErr: async (a, p) => {
+          let failed = false;
+          try {
+            const res = await execRpc(a, p);
+            if (!res?.success) failed = true;
+          } catch {
+            failed = true;
+          }
+          assert.strictEqual(failed, true, `[rpc] Expected error for action ${a}`);
+        },
+        cid: cust1.rpc.data.id,
+        pid: prodA.rpc.data.id,
+        trId: mainSafe.id,
+      },
+    ]) {
+      const r1 = await mode.run("create_cash_receipt", {
+        organizationId: orgId, branchId, receiptNumber: "", date: today,
+        treasuryAccountId: mode.trId, customerId: mode.cid, receivedFrom: "عميل التطابق", amount: 25,
+      });
+      const rm = new RegExp(`^RCP-${yrStr}-(\\d+)$`).exec(r1.data.receiptNumber);
+      assert.ok(rm, `[${mode.label}] expected sequential RCP number, got ${r1.data.receiptNumber}`);
+      const baseN = parseInt(rm[1], 10);
+
+      await mode.run("delete_cash_receipt", { id: r1.data.id });
+
+      // Even if a client sends the deleted number explicitly, server must issue baseN + 1
+      const r2Res = await mode.run("create_cash_receipt", {
+        organizationId: orgId, branchId, receiptNumber: r1.data.receiptNumber, date: today,
+        treasuryAccountId: mode.trId, customerId: mode.cid, receivedFrom: "عميل التطابق", amount: 25,
+      });
+      assert.strictEqual(
+        r2Res.data.receiptNumber,
+        `RCP-${yrStr}-${String(baseN + 1).padStart(4, "0")}`,
+        `[${mode.label}] deleted ${r1.data.receiptNumber} must not be reused! got ${r2Res.data.receiptNumber}`
+      );
+      await mode.run("delete_cash_receipt", { id: r2Res.data.id });
+
+      // Rolled-back sales invoice (insufficient stock when allow_negative_stock=false) must NOT burn sequence number
+      await withPg(async (c) => {
+        const sch = mode.label === "legacy" ? legacySchema : rpcSchema;
+        await c.query(`SET search_path TO "${sch}", pg_temp`);
+        await c.query(`UPDATE organizations SET allow_negative_stock = FALSE WHERE id = $1`, [orgId]);
+      });
+      const preFailInv = await mode.run("create_sales_invoice", {
+        organizationId: orgId, branchId, invoiceType: "tax_invoice", invoiceNumber: "", date: today, dueDate: today,
+        customerId: mode.cid, customerName: "عميل التطابق", warehouseId: whId,
+        status: "unpaid", paymentMethod: "credit", subtotal: 30, discountTotal: 0, taxTotal: 0, grandTotal: 30, paidAmount: 0, dueAmount: 30,
+        items: [{ productId: mode.pid, productName: "صنف ب", quantity: 1, unitPrice: 30, costPrice: 20, taxRate: 0, taxAmount: 0, total: 30, warehouseId: whId }],
+        clientRequestId: crypto.randomUUID(),
+      });
+      const im = new RegExp(`^INV-${yrStr}-(\\d+)$`).exec(preFailInv.data.invoiceNumber);
+      assert.ok(im, `[${mode.label}] expected INV sequence`);
+      const baseInvN = parseInt(im[1], 10);
+
+      // Force a failure (allow_negative_stock=false, qty 99999)
+      await mode.runErr("create_sales_invoice", {
+        organizationId: orgId, branchId, invoiceType: "tax_invoice", invoiceNumber: "", date: today, dueDate: today,
+        customerId: mode.cid, customerName: "عميل التطابق", warehouseId: whId,
+        status: "unpaid", paymentMethod: "credit", subtotal: 30, discountTotal: 0, taxTotal: 0, grandTotal: 30, paidAmount: 0, dueAmount: 30,
+        items: [{ productId: mode.pid, productName: "صنف ب", quantity: 99999, unitPrice: 30, costPrice: 20, taxRate: 0, taxAmount: 0, total: 30, warehouseId: whId }],
+        clientRequestId: crypto.randomUUID(),
+      });
+
+      const afterFailInv = await mode.run("create_sales_invoice", {
+        organizationId: orgId, branchId, invoiceType: "tax_invoice", invoiceNumber: "", date: today, dueDate: today,
+        customerId: mode.cid, customerName: "عميل التطابق", warehouseId: whId,
+        status: "unpaid", paymentMethod: "credit", subtotal: 30, discountTotal: 0, taxTotal: 0, grandTotal: 30, paidAmount: 0, dueAmount: 30,
+        items: [{ productId: mode.pid, productName: "صنف ب", quantity: 1, unitPrice: 30, costPrice: 20, taxRate: 0, taxAmount: 0, total: 30, warehouseId: whId }],
+        clientRequestId: crypto.randomUUID(),
+      });
+      assert.strictEqual(
+        afterFailInv.data.invoiceNumber,
+        `INV-${yrStr}-${String(baseInvN + 1).padStart(4, "0")}`,
+        `[${mode.label}] rolled-back invoice must not burn ${baseInvN + 1}, got ${afterFailInv.data.invoiceNumber}`
+      );
+      console.log(`  PASS [${mode.label}]: ${r1.data.receiptNumber} -> deleted -> ${r2Res.data.receiptNumber}; rollback did not burn INV (${preFailInv.data.invoiceNumber} -> fail -> ${afterFailInv.data.invoiceNumber})`);
+    }
+
+    console.log("\nALL PARITY & 00014 LEGACY TRIGGER CHECKS PASSED WITH 0 DIFF!");
   } finally {
     TenantConnectionManager.getClientForCompany = origGetClientForCompany;
     await withPg(async (c) => {

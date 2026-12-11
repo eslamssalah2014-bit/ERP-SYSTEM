@@ -180,6 +180,13 @@ function buildDefaultMigrationRegistry(): MigrationRegistryItem[] {
       sqlFilename: '00013_atomic_posting_functions.sql',
       isDestructive: false,
     },
+    {
+      versionNumber: '00014',
+      migrationName: 'Block Invoice Deletion With Linked Vouchers or Returns',
+      description: 'Updates delete_sales_invoice and delete_purchase_invoice to block deletion whenever voucher_allocations or returns reference the invoice.',
+      sqlFilename: '00014_block_invoice_delete_with_links.sql',
+      isDestructive: false,
+    },
   ];
 
   return definitions.map((def, idx) => {
@@ -312,7 +319,7 @@ function createInitialControlPlaneState(): CentralControlPlaneState {
         versionNumber: '2.5.0',
         releaseTitle: 'Sanad ERP – Enterprise Multi-Tenant SaaS Architecture',
         releaseNotes: 'Central Authentication, Schema-per-Tenant Engine, Encrypted Secret Vault, Super Admin Portal, and Automated Migrations.',
-        requiredSchemaVersion: '00013',
+        requiredSchemaVersion: '00014',
         minCompatibleSchemaVersion: '00011',
         releaseStatus: 'current',
         releasedAt: now,
@@ -393,8 +400,8 @@ export class CentralControlPlane {
       mode: cloudConfigured
         ? 'central_supabase'
         : localWritable
-        ? 'local_file'
-        : 'ephemeral_tmp_fallback',
+          ? 'local_file'
+          : 'ephemeral_tmp_fallback',
       centralSupabaseConfigured: cloudConfigured,
       writableFilesystem: localWritable,
       lastCloudError: this.lastCloudError,

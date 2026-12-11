@@ -86,7 +86,7 @@ export default function TreasuryPage() {
 
     setIsSubmitting(true);
     try {
-      const receiptNumber = "RCP-" + Date.now().toString().slice(-6);
+      const receiptNumber = "";
       const targetTreasury = rcpTreasuryId || treasuryAccounts[0]?.id || "";
       const targetCreditAcc = rcpCreditAccId || accounts.find(a => a.code === "1102001" || a.code === "1120")?.id || accounts[0]?.id || "";
 
@@ -128,7 +128,7 @@ export default function TreasuryPage() {
 
     setIsSubmitting(true);
     try {
-      const paymentNumber = "PAY-" + Date.now().toString().slice(-6);
+      const paymentNumber = "";
       const targetTreasury = payTreasuryId || treasuryAccounts[0]?.id || "";
       const targetDebitAcc = payDebitAccId || accounts.find(a => a.code === "2101001" || a.code === "2110")?.id || accounts[0]?.id || "";
 

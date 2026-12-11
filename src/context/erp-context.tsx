@@ -2100,6 +2100,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
       allTx.push({
         id: `open-${customerId}`,
         date: "2026-01-01",
+        createdAt: "1970-01-01T00:00:00.000Z",
         type: "opening_balance",
         referenceNumber: "OPENING",
         description: "رصيد أول المدة",
@@ -2122,6 +2123,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
         allTx.push({
           id: inv.id,
           date: inv.date,
+          createdAt: inv.createdAt,
           type: "invoice",
           referenceNumber: inv.invoiceNumber,
           description: `فاتورة مبيعات ${inv.invoiceNumber}`,
@@ -2137,6 +2139,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
       allTx.push({
         id: rcp.id,
         date: rcp.date,
+        createdAt: rcp.createdAt,
         type: "receipt",
         referenceNumber: rcp.receiptNumber,
         description: `سند قبض ${rcp.receiptNumber} (${rcp.notes || ""})`,
@@ -2151,6 +2154,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
       allTx.push({
         id: ret.id,
         date: ret.date,
+        createdAt: ret.createdAt,
         type: "return",
         referenceNumber: ret.returnNumber,
         description: `مرتجع مبيعات ${ret.returnNumber}`,
@@ -2170,6 +2174,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
       allTx.push({
         id: chk.id,
         date: chkDate,
+        createdAt: chk.createdAt,
         type: "check_receipt",
         referenceNumber: chk.voucherNumber || chk.checkNumber,
         description: `سند قبض شيكات ${chk.voucherNumber ? `رقم ${chk.voucherNumber}` : ""} - شيك رقم ${chk.checkNumber} (${bank})${chk.dueDate ? ` - استحقاق ${chk.dueDate}` : ""}`,
@@ -2185,6 +2190,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
         allTx.push({
           id: `${chk.id}-bounced`,
           date: bounceDate,
+          createdAt: chk.createdAt,
           type: "check_bounced",
           referenceNumber: `JV-CHK-RET-${chk.checkNumber}`,
           description: `ارتداد ورفض تحصيل شيك ورقة قبض رقم ${chk.checkNumber} من البنك (${collBank}) وإعادة قيده على حساب العميل (${partnerName})`,
@@ -2195,8 +2201,14 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
       }
     });
 
-    // Sort by Date ascending
-    allTx.sort((a, b) => a.date.localeCompare(b.date));
+    // Sort by Date ascending, then createdAt ascending
+    allTx.sort((a, b) => {
+      const d = String(a.date || "").localeCompare(String(b.date || ""));
+      if (d !== 0) return d;
+      const c = String(a.createdAt || "").localeCompare(String(b.createdAt || ""));
+      if (c !== 0) return c;
+      return String(a.referenceNumber || "").localeCompare(String(b.referenceNumber || ""));
+    });
 
     // Compute running balance
     let running = 0;
@@ -2239,6 +2251,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
       allTx.push({
         id: `open-${supplierId}`,
         date: "2026-01-01",
+        createdAt: "1970-01-01T00:00:00.000Z",
         type: "opening_balance",
         referenceNumber: "OPENING",
         description: "رصيد أول المدة",
@@ -2253,6 +2266,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
       allTx.push({
         id: inv.id,
         date: inv.date,
+        createdAt: inv.createdAt,
         type: "invoice",
         referenceNumber: inv.invoiceNumber,
         description: `فاتورة مشتريات ${inv.invoiceNumber}`,
@@ -2267,6 +2281,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
       allTx.push({
         id: pay.id,
         date: pay.date,
+        createdAt: pay.createdAt,
         type: "payment",
         referenceNumber: pay.paymentNumber,
         description: `سند صرف ${pay.paymentNumber} (${pay.notes || ""})`,
@@ -2281,6 +2296,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
       allTx.push({
         id: ret.id,
         date: ret.date,
+        createdAt: ret.createdAt,
         type: "return",
         referenceNumber: ret.returnNumber,
         description: `مرتجع مشتريات ${ret.returnNumber}`,
@@ -2300,6 +2316,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
       allTx.push({
         id: chk.id,
         date: chkDate,
+        createdAt: chk.createdAt,
         type: "check_payment",
         referenceNumber: chk.voucherNumber || chk.checkNumber,
         description: `سند صرف شيكات ${chk.voucherNumber ? `رقم ${chk.voucherNumber}` : ""} - شيك رقم ${chk.checkNumber} (${bank})${chk.dueDate ? ` - استحقاق ${chk.dueDate}` : ""}`,
@@ -2315,6 +2332,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
         allTx.push({
           id: `${chk.id}-bounced`,
           date: bounceDate,
+          createdAt: chk.createdAt,
           type: "check_bounced",
           referenceNumber: `JV-PCHK-RET-${chk.checkNumber}`,
           description: `رفض صرف شيك ورقة دفع رقم ${chk.checkNumber} من البنك (${collBank}) وإعادة تعلية رصيد المورد (${partnerName})`,
@@ -2325,8 +2343,14 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
       }
     });
 
-    // Sort by Date ascending
-    allTx.sort((a, b) => a.date.localeCompare(b.date));
+    // Sort by Date ascending, then createdAt ascending
+    allTx.sort((a, b) => {
+      const d = String(a.date || "").localeCompare(String(b.date || ""));
+      if (d !== 0) return d;
+      const c = String(a.createdAt || "").localeCompare(String(b.createdAt || ""));
+      if (c !== 0) return c;
+      return String(a.referenceNumber || "").localeCompare(String(b.referenceNumber || ""));
+    });
 
     // Compute running balance for supplier (Credit increases balance owed, Debit decreases)
     let running = 0;

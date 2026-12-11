@@ -220,6 +220,10 @@ export function buildBaselineTenantSeed(
       journal_entries: [],
       journal_lines: [],
       stock_movements: [],
+      stock_adjustments: [],
+      stock_adjustment_items: [],
+      voucher_allocations: [],
+      document_sequences: [],
       audit_logs: [],
       fixed_assets: [],
     },
@@ -605,6 +609,138 @@ export class IsolatedTenantDatabaseEngine {
       __connectionMode: 'isolated_tenant_partition',
       from(tableName: string) {
         return new IsolatedQueryBuilder(companyId, tableName);
+      },
+      async rpc(fnName: string, params: Record<string, any> = {}) {
+        const db = IsolatedTenantDatabaseEngine.loadSnapshot(companyId);
+        if (!db.tables.document_sequences) db.tables.document_sequences = [];
+
+        const getPrefixMeta = (prefix: string): { table: string; col: string } | null => {
+          if (prefix === 'INV' || prefix === 'POS' || prefix === 'QUOT') return { table: 'sales_invoices', col: 'invoice_number' };
+          if (prefix === 'PINV' || prefix === 'PO') return { table: 'purchase_invoices', col: 'invoice_number' };
+          if (prefix === 'SRET') return { table: 'sales_returns', col: 'return_number' };
+          if (prefix === 'PRET') return { table: 'purchase_returns', col: 'return_number' };
+          if (prefix === 'RCP') return { table: 'cash_receipts', col: 'receipt_number' };
+          if (prefix === 'PAY') return { table: 'cash_payments', col: 'payment_number' };
+          if (prefix === 'ADJ') return { table: 'stock_adjustments', col: 'adjustment_number' };
+          if (prefix === 'JE') return { table: 'journal_entries', col: 'entry_number' };
+          if (prefix === 'CHK') return { table: 'check_records', col: 'check_number' };
+          if (prefix === 'MOV') return { table: 'stock_movements', col: 'reference_number' };
+          return null;
+        };
+
+        if (fnName === 'next_document_number' || fnName === 'resolve_document_number') {
+          const orgId = String(params.p_org_id || companyId);
+          const prefix = String(params.p_prefix || '').trim();
+          const year = Number(params.p_year) || new Date().getFullYear();
+          const requested = fnName === 'resolve_document_number' ? String(params.p_requested || '').trim() : '';
+          const meta = getPrefixMeta(prefix);
+          if (!meta) return { data: null, error: { message: `Unsupported prefix ${prefix}` } };
+
+          const tableRows = db.tables[meta.table] || [];
+          const pattern = new RegExp(`^${prefix}-${year}-(\\d+)$`);
+          const randomPattern = new RegExp(`^${prefix}-\\d{6}$`);
+
+          let existingMax = 0;
+          const existingSet = new Set<string>();
+          for (const row of tableRows) {
+            if (row?.organization_id && row.organization_id !== orgId) continue;
+            const num = String(row?.[meta.col] || '').trim();
+            if (!num) continue;
+            existingSet.add(num);
+            const m = pattern.exec(num);
+            if (m) {
+              const n = parseInt(m[1], 10);
+              if (!Number.isNaN(n) && n > existingMax) existingMax = n;
+            }
+          }
+
+          let seqRow = db.tables.document_sequences.find(
+            (s) => s.organization_id === orgId && s.prefix === prefix && Number(s.fiscal_year) === year
+          );
+          if (!seqRow) {
+            seqRow = {
+              id: crypto.randomUUID(),
+              organization_id: orgId,
+              prefix,
+              fiscal_year: year,
+              last_number: 0,
+              updated_at: new Date().toISOString(),
+            };
+            db.tables.document_sequences.push(seqRow);
+          }
+
+          if (requested && !randomPattern.test(requested)) {
+            const reqMatch = pattern.exec(requested);
+            if (!reqMatch) {
+              const anyYrMatch = new RegExp(`^${prefix}-(\\d{4})-(\\d+)$`).exec(requested);
+              if (!anyYrMatch) {
+                IsolatedTenantDatabaseEngine.saveSnapshot(companyId, db);
+                return { data: requested, error: null };
+              }
+              const altYear = parseInt(anyYrMatch[1], 10);
+              const altSeq = parseInt(anyYrMatch[2], 10);
+              let altSeqRow = db.tables.document_sequences.find(
+                (s) => s.organization_id === orgId && s.prefix === prefix && Number(s.fiscal_year) === altYear
+              );
+              if (!altSeqRow) {
+                altSeqRow = {
+                  id: crypto.randomUUID(),
+                  organization_id: orgId,
+                  prefix,
+                  fiscal_year: altYear,
+                  last_number: 0,
+                  updated_at: new Date().toISOString(),
+                };
+                db.tables.document_sequences.push(altSeqRow);
+              }
+              if (altSeq > Number(altSeqRow.last_number || 0) && !existingSet.has(requested)) {
+                altSeqRow.last_number = altSeq;
+                altSeqRow.updated_at = new Date().toISOString();
+                IsolatedTenantDatabaseEngine.saveSnapshot(companyId, db);
+                return { data: requested, error: null };
+              }
+            } else {
+              const reqSeq = parseInt(reqMatch[1], 10);
+              if (reqSeq > Number(seqRow.last_number || 0) && !existingSet.has(requested)) {
+                seqRow.last_number = reqSeq;
+                seqRow.updated_at = new Date().toISOString();
+                IsolatedTenantDatabaseEngine.saveSnapshot(companyId, db);
+                return { data: requested, error: null };
+              }
+            }
+          }
+
+          let next = Math.max(Number(seqRow.last_number || 0), existingMax) + 1;
+          while (existingSet.has(`${prefix}-${year}-${String(next).padStart(4, '0')}`)) {
+            next += 1;
+          }
+          seqRow.last_number = next;
+          seqRow.updated_at = new Date().toISOString();
+          IsolatedTenantDatabaseEngine.saveSnapshot(companyId, db);
+          return { data: `${prefix}-${year}-${String(next).padStart(4, '0')}`, error: null };
+        }
+
+        if (fnName === 'release_document_number_on_rollback') {
+          const orgId = String(params.p_org_id || companyId);
+          const prefix = String(params.p_prefix || '').trim();
+          const year = Number(params.p_year) || new Date().getFullYear();
+          const docNum = String(params.p_document_number || '').trim();
+          const m = new RegExp(`^${prefix}-${year}-(\\d+)$`).exec(docNum);
+          if (!m) return { data: false, error: null };
+          const seqNum = parseInt(m[1], 10);
+          const seqRow = db.tables.document_sequences.find(
+            (s) => s.organization_id === orgId && s.prefix === prefix && Number(s.fiscal_year) === year
+          );
+          if (seqRow && Number(seqRow.last_number) === seqNum && Number(seqRow.last_number) > 0) {
+            seqRow.last_number = seqNum - 1;
+            seqRow.updated_at = new Date().toISOString();
+            IsolatedTenantDatabaseEngine.saveSnapshot(companyId, db);
+            return { data: true, error: null };
+          }
+          return { data: false, error: null };
+        }
+
+        return { data: null, error: { message: `RPC function ${fnName} not implemented in isolated engine` } };
       },
       auth: {
         admin: {

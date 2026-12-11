@@ -487,6 +487,58 @@ async function run() {
       `Kardex stored running balance_quantity = [10,8,13,12], got [${prodMovs.map((m) => m.balance_quantity).join(",")}]`
     );
 
+    // 7. Sequence non-reuse on create -> delete -> create + no burn on rollback (Legacy / Isolated DB)
+    const delRcpRes = await erpRoute.POST(
+      makeReq("http://localhost/api/erp/data", "POST", headers, {
+        action: "delete_cash_receipt",
+        payload: { id: rcpJson.data.id },
+      })
+    );
+    assert(delRcpRes.status === 200, "Deleted RCP-YYYY-0001 cleanly");
+
+    // Failed attempt (exceeding invoice due) must NOT burn RCP-YYYY-0002
+    const badRcpRes = await erpRoute.POST(
+      makeReq("http://localhost/api/erp/data", "POST", headers, {
+        action: "create_cash_receipt",
+        payload: {
+          organizationId: testCompanyId,
+          branchId,
+          receiptNumber: "",
+          date: `${year}-06-15`,
+          treasuryAccountId: bank.id,
+          amount: 100,
+          receivedFrom: "عميل آجل",
+          customerId: custId,
+          creditAccountId: arAcc.id,
+          invoiceAllocations: [{ invoiceId: saleInvId, amount: 9999 }],
+        },
+      })
+    );
+    assert(badRcpRes.status >= 400, "Over-allocated receipt rejected cleanly");
+
+    // Creating again even with deleted number RCP-YYYY-0001 must advance to RCP-YYYY-0002
+    const rcpNextRes = await erpRoute.POST(
+      makeReq("http://localhost/api/erp/data", "POST", headers, {
+        action: "create_cash_receipt",
+        payload: {
+          organizationId: testCompanyId,
+          branchId,
+          receiptNumber: `RCP-${year}-0001`,
+          date: `${year}-06-15`,
+          treasuryAccountId: bank.id,
+          amount: 50,
+          receivedFrom: "عميل آجل",
+          customerId: custId,
+          creditAccountId: arAcc.id,
+        },
+      })
+    );
+    const rcpNextJson = await rcpNextRes.json();
+    assert(
+      rcpNextRes.status === 200 && rcpNextJson.data.receiptNumber === `RCP-${year}-0002`,
+      `After delete & rejected create, expected RCP-${year}-0002 (got ${rcpNextJson.data?.receiptNumber})`
+    );
+
     console.log("ALL STEP 7 TESTS PASSED");
   } finally {
     TenantConnectionManager.evictCompanyConnection(testCompanyId);

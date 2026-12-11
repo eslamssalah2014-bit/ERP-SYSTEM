@@ -150,6 +150,12 @@ export function mapRpcErrorToArabic(err: any, action: string): Error {
           400,
           key
         );
+      case "INVOICE_HAS_LINKED_DOCS":
+        return new ArabicBusinessError(
+          "لا يمكن حذف الفاتورة لوجود سندات أو مرتجعات مرتبطة بها — احذفها أولاً",
+          400,
+          key
+        );
       default:
         return new ArabicBusinessError(mapDatabaseErrorToArabic(err, action), 400, key || "BUSINESS_RULE_ERROR");
     }

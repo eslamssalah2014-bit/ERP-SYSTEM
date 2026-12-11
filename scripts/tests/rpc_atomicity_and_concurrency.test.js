@@ -184,7 +184,7 @@ async function setupThrowawayTenant(client, schemaName) {
         organizationId: orgId,
         actorUserId: userId,
         actorName: "مستخدم التزامن",
-        tenantSchemaVersion: "00013",
+        tenantSchemaVersion: "00014",
         ...extraCtx,
       });
 
@@ -499,6 +499,194 @@ async function setupThrowawayTenant(client, schemaName) {
     assert.strictEqual(unbalRes.rows.length, 0, `Found unbalanced JEs after concurrency test: ${JSON.stringify(unbalRes.rows)}`);
 
     console.log(`  PASS: 30s stress test completed (${opsTotal} concurrent ops: ${opsSuccess} committed, ${opsBusinessRejected} clean business rejections, 0 deadlocks, all JEs balanced)`);
+
+    // =========================================================================
+    // TEST 8 (Step 8a): update_cash_receipt & update_cash_payment (reallocate,
+    //                   amount change, JE replacement, failure injection rollback)
+    // =========================================================================
+    console.log("\n[8] Testing update_cash_receipt & update_cash_payment reallocation + failure injection...");
+    const suppUpd = await rpc("create_supplier", { code: "S-UPD", nameAr: "مورد التعديل", openingBalance: 0 });
+    const invU1 = await rpc("create_sales_invoice", {
+      date: today, customerId: cust.data.id, warehouseId: whId, status: "unpaid", paymentMethod: "credit",
+      subtotal: 150, taxTotal: 0, grandTotal: 150,
+      items: [{ productId: prodBulk.data.id, productName: "صنف متعدد", quantity: 3, unitPrice: 50, taxRate: 0, total: 150, warehouseId: whId }],
+    });
+    const invU2 = await rpc("create_sales_invoice", {
+      date: today, customerId: cust.data.id, warehouseId: whId, status: "unpaid", paymentMethod: "credit",
+      subtotal: 120, taxTotal: 0, grandTotal: 120,
+      items: [{ productId: prodBulk.data.id, productName: "صنف متعدد", quantity: 2, unitPrice: 60, taxRate: 0, total: 120, warehouseId: whId }],
+    });
+
+    const safePreUpd = Number((await adminClient.query(`SELECT balance FROM "${schema}".treasury_accounts WHERE id = $1`, [safeId])).rows[0].balance);
+    const rcpUpdInit = await rpc("create_cash_receipt", {
+      date: today, treasuryAccountId: safeId, customerId: cust.data.id, receivedFrom: cust.data.nameAr, amount: 100,
+      invoiceAllocations: [{ invoiceId: invU1.data.id, amount: 100 }],
+    });
+    // Failure injection on update_cash_receipt must roll back completely
+    let updRcpInjErr = false;
+    try {
+      await rpc("update_cash_receipt", {
+        id: rcpUpdInit.data.id, receiptNumber: rcpUpdInit.data.receiptNumber, date: today,
+        treasuryAccountId: safeId, customerId: cust.data.id, receivedFrom: cust.data.nameAr, amount: 120,
+        invoiceAllocations: [{ invoiceId: invU2.data.id, amount: 120 }],
+        __injectFailureAfterJournal: true,
+      }, { allowTestFailureInjection: true });
+    } catch {
+      updRcpInjErr = true;
+    }
+    assert.strictEqual(updRcpInjErr, true, "Injected failure during update_cash_receipt must abort transaction");
+    const invU1AfterInj = (await adminClient.query(`SELECT paid_amount, due_amount, status FROM "${schema}".sales_invoices WHERE id = $1`, [invU1.data.id])).rows[0];
+    assert.strictEqual(Number(invU1AfterInj.paid_amount), 100, "Failed receipt update must preserve old paid=100 on invU1");
+
+    // Clean update_cash_receipt: change 100 -> 120 and re-allocate from invU1 -> invU2
+    await rpc("update_cash_receipt", {
+      id: rcpUpdInit.data.id, receiptNumber: rcpUpdInit.data.receiptNumber, date: today,
+      treasuryAccountId: safeId, customerId: cust.data.id, receivedFrom: cust.data.nameAr, amount: 120,
+      invoiceAllocations: [{ invoiceId: invU2.data.id, amount: 120 }],
+    });
+    const invU1After = (await adminClient.query(`SELECT paid_amount, due_amount, status FROM "${schema}".sales_invoices WHERE id = $1`, [invU1.data.id])).rows[0];
+    const invU2After = (await adminClient.query(`SELECT paid_amount, due_amount, status FROM "${schema}".sales_invoices WHERE id = $1`, [invU2.data.id])).rows[0];
+    const rcpJeRows = (await adminClient.query(`SELECT total_debit, total_credit FROM "${schema}".journal_entries WHERE reference_id = $1`, [rcpUpdInit.data.id])).rows;
+    const safeAfterRcpUpd = Number((await adminClient.query(`SELECT balance FROM "${schema}".treasury_accounts WHERE id = $1`, [safeId])).rows[0].balance);
+    assert.strictEqual(Number(invU1After.paid_amount), 0);
+    assert.strictEqual(Number(invU1After.due_amount), 150);
+    assert.strictEqual(invU1After.status, "unpaid");
+    assert.strictEqual(Number(invU2After.paid_amount), 120);
+    assert.strictEqual(Number(invU2After.due_amount), 0);
+    assert.strictEqual(invU2After.status, "paid");
+    assert.strictEqual(rcpJeRows.length, 1);
+    assert.strictEqual(Number(rcpJeRows[0].total_debit), 120);
+    assert.strictEqual(Math.round((safeAfterRcpUpd - safePreUpd) * 100) / 100, 120);
+
+    // Purchase invoices + update_cash_payment
+    const pinvU1 = await rpc("create_purchase_invoice", {
+      date: today, supplierId: suppUpd.data.id, warehouseId: whId, status: "unpaid",
+      subtotal: 150, taxTotal: 0, grandTotal: 150,
+      items: [{ productId: prodBulk.data.id, productName: "صنف متعدد", quantity: 3, unitCost: 50, taxRate: 0, total: 150, warehouseId: whId }],
+    });
+    const pinvU2 = await rpc("create_purchase_invoice", {
+      date: today, supplierId: suppUpd.data.id, warehouseId: whId, status: "unpaid",
+      subtotal: 120, taxTotal: 0, grandTotal: 120,
+      items: [{ productId: prodBulk.data.id, productName: "صنف متعدد", quantity: 2, unitCost: 60, taxRate: 0, total: 120, warehouseId: whId }],
+    });
+    const payUpdInit = await rpc("create_cash_payment", {
+      date: today, treasuryAccountId: safeId, supplierId: suppUpd.data.id, paidTo: suppUpd.data.nameAr, amount: 40,
+      invoiceAllocations: [{ invoiceId: pinvU1.data.id, amount: 40 }],
+    });
+    let updPayInjErr = false;
+    try {
+      await rpc("update_cash_payment", {
+        id: payUpdInit.data.id, paymentNumber: payUpdInit.data.paymentNumber, date: today,
+        treasuryAccountId: safeId, supplierId: suppUpd.data.id, paidTo: suppUpd.data.nameAr, amount: 60,
+        invoiceAllocations: [{ invoiceId: pinvU2.data.id, amount: 60 }],
+        __injectFailureAfterJournal: true,
+      }, { allowTestFailureInjection: true });
+    } catch {
+      updPayInjErr = true;
+    }
+    assert.strictEqual(updPayInjErr, true, "Injected failure during update_cash_payment must abort");
+    await rpc("update_cash_payment", {
+      id: payUpdInit.data.id, paymentNumber: payUpdInit.data.paymentNumber, date: today,
+      treasuryAccountId: safeId, supplierId: suppUpd.data.id, paidTo: suppUpd.data.nameAr, amount: 60,
+      invoiceAllocations: [{ invoiceId: pinvU2.data.id, amount: 60 }],
+    });
+    const pinvU1After = (await adminClient.query(`SELECT paid_amount, due_amount, status FROM "${schema}".purchase_invoices WHERE id = $1`, [pinvU1.data.id])).rows[0];
+    const pinvU2After = (await adminClient.query(`SELECT paid_amount, due_amount, status FROM "${schema}".purchase_invoices WHERE id = $1`, [pinvU2.data.id])).rows[0];
+    const payJeRows = (await adminClient.query(`SELECT total_debit FROM "${schema}".journal_entries WHERE reference_id = $1`, [payUpdInit.data.id])).rows;
+    const safeAfterPayUpd = Number((await adminClient.query(`SELECT balance FROM "${schema}".treasury_accounts WHERE id = $1`, [safeId])).rows[0].balance);
+    const suppBalAfter = Number((await adminClient.query(`SELECT current_balance FROM "${schema}".suppliers WHERE id = $1`, [suppUpd.data.id])).rows[0].current_balance);
+    assert.strictEqual(Number(pinvU1After.paid_amount), 0);
+    assert.strictEqual(pinvU1After.status, "unpaid");
+    assert.strictEqual(Number(pinvU2After.paid_amount), 60);
+    assert.strictEqual(Number(pinvU2After.due_amount), 60);
+    assert.strictEqual(pinvU2After.status, "partially_paid");
+    assert.strictEqual(payJeRows.length, 1);
+    assert.strictEqual(Number(payJeRows[0].total_debit), 60);
+    assert.strictEqual(Math.round((safeAfterRcpUpd - safeAfterPayUpd) * 100) / 100, 60);
+    assert.strictEqual(suppBalAfter, 210);
+    console.log("  PASS: update_cash_receipt & update_cash_payment reallocated, recomputed both invoices, replaced JEs, synced balances & rolled back on failure");
+
+    // =========================================================================
+    // TEST 9 (Step 8b): delete_sales_invoice / delete_purchase_invoice blocked when linked docs exist
+    // =========================================================================
+    console.log("\n[9] Testing delete_sales_invoice & delete_purchase_invoice block on linked vouchers/returns...");
+    const blockMsg = "لا يمكن حذف الفاتورة لوجود سندات أو مرتجعات مرتبطة بها — احذفها أولاً";
+    let delSalesErr = null;
+    try { await rpc("delete_sales_invoice", { id: invU2.data.id }); } catch (e) { delSalesErr = e; }
+    assert.ok(delSalesErr && delSalesErr.userMessage === blockMsg, `Expected blocked sales delete, got ${delSalesErr?.userMessage}`);
+
+    let delPurchErr = null;
+    try { await rpc("delete_purchase_invoice", { id: pinvU2.data.id }); } catch (e) { delPurchErr = e; }
+    assert.ok(delPurchErr && delPurchErr.userMessage === blockMsg, `Expected blocked purchase delete, got ${delPurchErr?.userMessage}`);
+
+    // Once linked voucher is deleted first, invoice deletion succeeds
+    await rpc("delete_cash_receipt", { id: rcpUpdInit.data.id });
+    await rpc("delete_sales_invoice", { id: invU2.data.id });
+    await rpc("delete_cash_payment", { id: payUpdInit.data.id });
+    await rpc("delete_purchase_invoice", { id: pinvU2.data.id });
+    console.log("  PASS: Invoice delete blocked while linked, allowed once linked voucher deleted");
+
+    // =========================================================================
+    // TEST 10 (Step 3 Audit Fix): Monotonic document numbering (never reuse deleted, never burn on rollback)
+    // =========================================================================
+    console.log("\n[10] Testing monotonic numbering on create -> delete -> create & zero burn on rollback (RPC)...");
+    const yearNow = today.slice(0, 4);
+    const seqCust = await rpc("create_customer", { code: "CUST-SEQ", nameAr: "عميل ترقيم", openingBalance: 0 });
+    const rcpSeq1 = await rpc("create_cash_receipt", {
+      date: today, treasuryAccountId: safeId, customerId: seqCust.data.id, receivedFrom: "عميل ترقيم", amount: 50,
+    });
+    const m1 = new RegExp(`^RCP-${yearNow}-(\\d+)$`).exec(rcpSeq1.data.receiptNumber);
+    assert.ok(m1, `Expected sequential receipt number, got ${rcpSeq1.data.receiptNumber}`);
+    const n1 = parseInt(m1[1], 10);
+
+    // Delete receipt #1
+    await rpc("delete_cash_receipt", { id: rcpSeq1.data.id });
+
+    // Re-creating without number must NOT reuse deleted number n1
+    const rcpSeq2 = await rpc("create_cash_receipt", {
+      date: today, treasuryAccountId: safeId, customerId: seqCust.data.id, receivedFrom: "عميل ترقيم", amount: 50,
+    });
+    assert.strictEqual(
+      rcpSeq2.data.receiptNumber,
+      `RCP-${yearNow}-${String(n1 + 1).padStart(4, "0")}`,
+      `Deleted receipt ${rcpSeq1.data.receiptNumber} must NOT be reused! Expected ${n1 + 1}, got ${rcpSeq2.data.receiptNumber}`
+    );
+
+    // Re-creating after delete while explicitly sending deleted number n1 must ALSO refuse reuse and advance to n1+2
+    await rpc("delete_cash_receipt", { id: rcpSeq2.data.id });
+    const rcpSeq3 = await rpc("create_cash_receipt", {
+      receiptNumber: rcpSeq1.data.receiptNumber,
+      date: today, treasuryAccountId: safeId, customerId: seqCust.data.id, receivedFrom: "عميل ترقيم", amount: 50,
+    });
+    assert.strictEqual(
+      rcpSeq3.data.receiptNumber,
+      `RCP-${yearNow}-${String(n1 + 2).padStart(4, "0")}`,
+      `Explicit deleted number ${rcpSeq1.data.receiptNumber} must be rejected in favor of ${n1 + 2}, got ${rcpSeq3.data.receiptNumber}`
+    );
+
+    // Failure / rollback must NOT burn a sequence number
+    let rcpRollbackErr = false;
+    try {
+      await rpc("create_cash_receipt", {
+        date: today, treasuryAccountId: safeId, customerId: seqCust.data.id, receivedFrom: "عميل ترقيم", amount: 50,
+        __injectFailureAfterJournal: true,
+      }, { allowTestFailureInjection: true });
+    } catch {
+      rcpRollbackErr = true;
+    }
+    assert.strictEqual(rcpRollbackErr, true, "Failure injection must roll back receipt create");
+    const rcpSeq4 = await rpc("create_cash_receipt", {
+      date: today, treasuryAccountId: safeId, customerId: seqCust.data.id, receivedFrom: "عميل ترقيم", amount: 50,
+    });
+    assert.strictEqual(
+      rcpSeq4.data.receiptNumber,
+      `RCP-${yearNow}-${String(n1 + 3).padStart(4, "0")}`,
+      `Rolled-back attempt must not burn ${n1 + 3}; expected ${n1 + 3}, got ${rcpSeq4.data.receiptNumber}`
+    );
+    await rpc("delete_cash_receipt", { id: rcpSeq3.data.id });
+    await rpc("delete_cash_receipt", { id: rcpSeq4.data.id });
+    console.log(`  PASS: RPC numbering advanced ${rcpSeq1.data.receiptNumber} -> deleted -> ${rcpSeq2.data.receiptNumber} -> deleted -> ${rcpSeq3.data.receiptNumber} -> rollback preserved -> ${rcpSeq4.data.receiptNumber}`);
+
     console.log("\nALL ATOMICITY, CONCURRENCY, IDEMPOTENCY & DEADLOCK TESTS PASSED!");
   } finally {
     await adminClient.query("SET search_path TO public").catch(() => {});

@@ -335,22 +335,11 @@ export default function PurchasesPage() {
         setEditingInvoice(null);
       } else {
         // CREATE MODE
-        const currentYear = new Date().getFullYear();
-        const yearPrefix = `PINV-${currentYear}-`;
-        let maxSeq = 0;
-        invoicesList.forEach(inv => {
-          if (inv.invoiceNumber?.startsWith(yearPrefix)) {
-            const n = parseInt(inv.invoiceNumber.substring(yearPrefix.length), 10);
-            if (!isNaN(n) && n > maxSeq) maxSeq = n;
-          }
-        });
-        const invoiceNumber = `${yearPrefix}${(maxSeq + 1).toString().padStart(4, "0")}`;
-
         const created = await createPurchaseInvoice({
           organizationId: organization.id,
           branchId: activeBranchId,
           invoiceType: "purchase_invoice",
-          invoiceNumber,
+          invoiceNumber: "",
           supplierInvoiceRef: supplierInvoiceRef || undefined,
           date,
           dueDate,

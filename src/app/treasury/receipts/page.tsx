@@ -163,7 +163,7 @@ export default function CashReceiptsPage() {
     const defaultTreasury = treasuryAccounts.find(t => t.isDefault || t.code === "SAFE-MAIN" || t.type === "cash_box")?.id || treasuryAccounts[0]?.id || "";
     const defaultCreditAcc = accounts.find(a => a.code === "1102001" || a.code === "1120")?.id || accounts[0]?.id || "";
     setFormData({
-      receiptNumber: getNextSeqReceiptNumber(),
+      receiptNumber: "",
       date: new Date().toISOString().split("T")[0],
       treasuryAccountId: defaultTreasury,
       amount: 0,
@@ -572,8 +572,10 @@ export default function CashReceiptsPage() {
                 type="text"
                 value={formData.receiptNumber}
                 onChange={e => setFormData({ ...formData, receiptNumber: e.target.value })}
+                placeholder={isAr ? "تلقائي عند الحفظ" : "Auto on save"}
+                readOnly={!editingReceipt}
+                required={Boolean(editingReceipt)}
                 className="w-full bg-[var(--bg-subtle)] border border-[var(--border)] rounded-lg px-3 py-2 text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--brand)]"
-                required
               />
             </div>
             <div>
@@ -781,7 +783,7 @@ export default function CashReceiptsPage() {
           <div className="bg-[var(--bg-subtle)] p-3 rounded-[var(--radius-sm)] border border-[var(--border)] space-y-2">
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
               <label className="text-[var(--text-primary)] font-semibold">{isAr ? "الحساب الدائن (المقابل في كامل دليل الحسابات):" : "Credit Account (Full COA):"}</label>
-              
+
               {/* Account Type Tabs */}
               <div className="flex flex-wrap gap-1 text-[10px]">
                 {[

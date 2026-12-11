@@ -257,7 +257,7 @@ export default function JournalPage() {
 
     setIsSubmitting(true);
     try {
-      const entryNumber = "JV-" + new Date().getFullYear() + "-" + (journalEntries.length + 1).toString().padStart(4, "0");
+      const entryNumber = "";
 
       await addJournalEntry({
         organizationId: organization.id,

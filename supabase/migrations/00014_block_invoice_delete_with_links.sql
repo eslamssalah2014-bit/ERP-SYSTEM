@@ -1,0 +1,2850 @@
+-- =============================================================================
+-- Migration 00014: Block Invoice Delete When Allocations or Returns Exist
+-- Replaces delete_sales_invoice(uuid, uuid) and delete_purchase_invoice(uuid, uuid)
+-- in every tenant schema so invoices linked to voucher_allocations or returns
+-- cannot be deleted until the linked receipts/payments/returns are deleted first.
+-- Safe, idempotent, re-runnable.
+-- =============================================================================
+
+DO $$
+DECLARE
+  v_schema TEXT;
+  v_schemas TEXT[];
+BEGIN
+  IF current_schema() LIKE 'tenant\_%' ESCAPE '\' THEN
+    v_schemas := ARRAY[current_schema()];
+  ELSIF to_regclass('public.tenant_database_registry') IS NOT NULL THEN
+    EXECUTE $q$
+      SELECT array_agg(DISTINCT schema_name ORDER BY schema_name)
+        FROM public.tenant_database_registry
+       WHERE connection_mode = 'schema_per_tenant'
+         AND schema_name LIKE 'tenant\_%' ESCAPE '\'
+         AND EXISTS (SELECT 1 FROM information_schema.schemata isc WHERE isc.schema_name = tenant_database_registry.schema_name)
+    $q$ INTO v_schemas;
+  END IF;
+
+  IF v_schemas IS NULL OR array_length(v_schemas, 1) IS NULL THEN
+    RETURN;
+  END IF;
+
+  FOREACH v_schema IN ARRAY v_schemas LOOP
+    EXECUTE format('SET search_path TO %I, public', v_schema);
+
+    EXECUTE format($f$
+      CREATE OR REPLACE FUNCTION %I.delete_sales_invoice(
+        p_id UUID,
+        p_actor_user_id UUID DEFAULT NULL
+      ) RETURNS JSONB
+      LANGUAGE plpgsql
+      SET search_path = %I, pg_temp
+      AS $b$
+      DECLARE
+        v_inv RECORD;
+        v_is_quot BOOLEAN;
+        v_item RECORD;
+        v_pids UUID[] := ARRAY[]::UUID[];
+        v_wids UUID[] := ARRAY[]::UUID[];
+        v_idx INT;
+      BEGIN
+        SELECT * INTO v_inv FROM sales_invoices WHERE id = p_id FOR UPDATE;
+        IF NOT FOUND THEN
+          RETURN jsonb_build_object('success', true, 'id', p_id);
+        END IF;
+        PERFORM _erp_assert_open_period(v_inv.organization_id, v_inv.date);
+
+        IF EXISTS (
+          SELECT 1
+            FROM voucher_allocations va
+           WHERE va.invoice_id = p_id
+             AND va.voucher_type IN ('cash_receipt', 'receipt')
+        ) OR EXISTS (
+          SELECT 1
+            FROM sales_returns sr
+           WHERE sr.original_invoice_id = p_id
+             AND COALESCE(sr.status, 'completed') <> 'cancelled'
+        ) THEN
+          RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'INVOICE_HAS_LINKED_DOCS';
+        END IF;
+
+        v_is_quot := position('[TYPE:quotation]' IN COALESCE(v_inv.notes, '')) > 0;
+
+        IF NOT v_is_quot THEN
+          FOR v_item IN SELECT product_id, warehouse_id, quantity FROM sales_invoice_items WHERE sales_invoice_id = p_id ORDER BY product_id, warehouse_id LOOP
+            IF v_item.product_id IS NOT NULL AND v_item.warehouse_id IS NOT NULL THEN
+              PERFORM quantity FROM product_warehouse_stock WHERE product_id = v_item.product_id AND warehouse_id = v_item.warehouse_id FOR UPDATE;
+              UPDATE product_warehouse_stock SET quantity = quantity + COALESCE(v_item.quantity, 0)
+               WHERE product_id = v_item.product_id AND warehouse_id = v_item.warehouse_id;
+              v_pids := array_append(v_pids, v_item.product_id);
+              v_wids := array_append(v_wids, v_item.warehouse_id);
+            END IF;
+          END LOOP;
+        END IF;
+
+        DELETE FROM voucher_allocations WHERE invoice_id = p_id;
+        DELETE FROM sales_invoice_items WHERE sales_invoice_id = p_id;
+        DELETE FROM stock_movements WHERE reference_id = p_id;
+        DELETE FROM journal_entries WHERE reference_id = p_id;
+        DELETE FROM sales_invoices WHERE id = p_id;
+
+        IF NOT v_is_quot THEN
+          FOR v_idx IN 1..COALESCE(array_length(v_pids, 1), 0) LOOP
+            PERFORM _erp_recalc_kardex(v_pids[v_idx], v_wids[v_idx]);
+          END LOOP;
+          PERFORM _erp_sync_balances(v_inv.organization_id);
+        END IF;
+
+        PERFORM _erp_write_audit_log(
+          v_inv.organization_id, p_actor_user_id, NULL, 'delete', 'sales_invoice', p_id::text,
+          'حذف فاتورة مبيعات / عرض سعر (' || v_inv.invoice_number || ')', to_jsonb(v_inv), NULL
+        );
+        RETURN jsonb_build_object('success', true, 'id', p_id);
+      END;
+      $b$;
+    $f$, v_schema, v_schema);
+
+    EXECUTE format($f$
+      CREATE OR REPLACE FUNCTION %I.delete_purchase_invoice(
+        p_id UUID,
+        p_actor_user_id UUID DEFAULT NULL
+      ) RETURNS JSONB
+      LANGUAGE plpgsql
+      SET search_path = %I, pg_temp
+      AS $b$
+      DECLARE
+        v_pinv RECORD;
+        v_is_po BOOLEAN;
+        v_item RECORD;
+        v_pids UUID[] := ARRAY[]::UUID[];
+        v_wids UUID[] := ARRAY[]::UUID[];
+        v_idx INT;
+      BEGIN
+        SELECT * INTO v_pinv FROM purchase_invoices WHERE id = p_id FOR UPDATE;
+        IF NOT FOUND THEN RETURN jsonb_build_object('success', true, 'id', p_id); END IF;
+        PERFORM _erp_assert_open_period(v_pinv.organization_id, v_pinv.date);
+
+        IF EXISTS (
+          SELECT 1
+            FROM voucher_allocations va
+           WHERE va.invoice_id = p_id
+             AND va.voucher_type IN ('cash_payment', 'payment')
+        ) OR EXISTS (
+          SELECT 1
+            FROM purchase_returns pr
+           WHERE pr.original_invoice_id = p_id
+             AND COALESCE(pr.status, 'completed') <> 'cancelled'
+        ) THEN
+          RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'INVOICE_HAS_LINKED_DOCS';
+        END IF;
+
+        v_is_po := position('[TYPE:purchase_order]' IN COALESCE(v_pinv.notes, '')) > 0;
+
+        IF NOT v_is_po THEN
+          FOR v_item IN SELECT product_id, warehouse_id, quantity FROM purchase_invoice_items WHERE purchase_invoice_id = p_id ORDER BY product_id, warehouse_id LOOP
+            IF v_item.product_id IS NOT NULL AND v_item.warehouse_id IS NOT NULL THEN
+              PERFORM quantity FROM product_warehouse_stock WHERE product_id = v_item.product_id AND warehouse_id = v_item.warehouse_id FOR UPDATE;
+              UPDATE product_warehouse_stock SET quantity = quantity - COALESCE(v_item.quantity, 0)
+               WHERE product_id = v_item.product_id AND warehouse_id = v_item.warehouse_id;
+              v_pids := array_append(v_pids, v_item.product_id);
+              v_wids := array_append(v_wids, v_item.warehouse_id);
+            END IF;
+          END LOOP;
+        END IF;
+
+        DELETE FROM voucher_allocations WHERE invoice_id = p_id;
+        DELETE FROM purchase_invoice_items WHERE purchase_invoice_id = p_id;
+        DELETE FROM stock_movements WHERE reference_id = p_id;
+        DELETE FROM journal_entries WHERE reference_id = p_id;
+        DELETE FROM purchase_invoices WHERE id = p_id;
+
+        IF NOT v_is_po THEN
+          FOR v_idx IN 1..COALESCE(array_length(v_pids, 1), 0) LOOP
+            PERFORM _erp_recalc_kardex(v_pids[v_idx], v_wids[v_idx]);
+          END LOOP;
+        END IF;
+
+        PERFORM _erp_sync_balances(v_pinv.organization_id);
+        PERFORM _erp_write_audit_log(
+          v_pinv.organization_id, p_actor_user_id, NULL, 'delete', 'purchase_invoice', p_id::text,
+          'حذف فاتورة مشتريات / أمر شراء (' || v_pinv.invoice_number || ')', to_jsonb(v_pinv), NULL
+        );
+        RETURN jsonb_build_object('success', true, 'id', p_id);
+      END;
+      $b$;
+    $f$, v_schema, v_schema);
+
+    EXECUTE format('REVOKE ALL ON FUNCTION %I.delete_sales_invoice(uuid, uuid) FROM PUBLIC', v_schema);
+    EXECUTE format('REVOKE ALL ON FUNCTION %I.delete_purchase_invoice(uuid, uuid) FROM PUBLIC', v_schema);
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+      EXECUTE format('REVOKE ALL ON FUNCTION %I.delete_sales_invoice(uuid, uuid) FROM anon', v_schema);
+      EXECUTE format('REVOKE ALL ON FUNCTION %I.delete_purchase_invoice(uuid, uuid) FROM anon', v_schema);
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+      EXECUTE format('REVOKE ALL ON FUNCTION %I.delete_sales_invoice(uuid, uuid) FROM authenticated', v_schema);
+      EXECUTE format('REVOKE ALL ON FUNCTION %I.delete_purchase_invoice(uuid, uuid) FROM authenticated', v_schema);
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
+      EXECUTE format('GRANT EXECUTE ON FUNCTION %I.delete_sales_invoice(uuid, uuid) TO service_role', v_schema);
+      EXECUTE format('GRANT EXECUTE ON FUNCTION %I.delete_purchase_invoice(uuid, uuid) TO service_role', v_schema);
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'postgres') THEN
+      EXECUTE format('GRANT EXECUTE ON FUNCTION %I.delete_sales_invoice(uuid, uuid) TO postgres', v_schema);
+      EXECUTE format('GRANT EXECUTE ON FUNCTION %I.delete_purchase_invoice(uuid, uuid) TO postgres', v_schema);
+    END IF;
+  END LOOP;
+END $$;
+
+-- =============================================================================
+-- Step 3 (Audit Fix): Persisted Monotonic Document Numbering (Never Reuse Deleted)
+-- =============================================================================
+DO $$
+DECLARE
+  v_schema TEXT;
+  v_schemas TEXT[];
+  v_fn TEXT;
+BEGIN
+  IF current_schema() LIKE 'tenant\_%' ESCAPE '\' THEN
+    v_schemas := ARRAY[current_schema()];
+  ELSIF to_regclass('public.tenant_database_registry') IS NOT NULL THEN
+    EXECUTE $q$
+      SELECT array_agg(DISTINCT schema_name ORDER BY schema_name)
+        FROM public.tenant_database_registry
+       WHERE connection_mode = 'schema_per_tenant'
+         AND schema_name LIKE 'tenant\_%' ESCAPE '\'
+         AND EXISTS (SELECT 1 FROM information_schema.schemata isc WHERE isc.schema_name = tenant_database_registry.schema_name)
+    $q$ INTO v_schemas;
+  END IF;
+
+  IF v_schemas IS NULL OR array_length(v_schemas, 1) IS NULL THEN
+    RETURN;
+  END IF;
+
+  FOREACH v_schema IN ARRAY v_schemas LOOP
+    EXECUTE format('SET search_path TO %I, public', v_schema);
+
+    -- Seed any missing sequence counters from existing documents (never decreases existing counters)
+    EXECUTE format($s$
+      WITH existing_seq AS (
+        SELECT organization_id, 'INV'::varchar AS prefix, (regexp_match(invoice_number, '^INV-(\d{4})-(\d+)$'))[1]::int AS yr, MAX((regexp_match(invoice_number, '^INV-(\d{4})-(\d+)$'))[2]::int) AS max_num
+        FROM %I.sales_invoices WHERE invoice_number ~ '^INV-\d{4}-\d+$' GROUP BY organization_id, 3
+        UNION ALL
+        SELECT organization_id, 'POS'::varchar, (regexp_match(invoice_number, '^POS-(\d{4})-(\d+)$'))[1]::int, MAX((regexp_match(invoice_number, '^POS-(\d{4})-(\d+)$'))[2]::int)
+        FROM %I.sales_invoices WHERE invoice_number ~ '^POS-\d{4}-\d+$' GROUP BY organization_id, 3
+        UNION ALL
+        SELECT organization_id, 'QUOT'::varchar, (regexp_match(invoice_number, '^QUOT-(\d{4})-(\d+)$'))[1]::int, MAX((regexp_match(invoice_number, '^QUOT-(\d{4})-(\d+)$'))[2]::int)
+        FROM %I.sales_invoices WHERE invoice_number ~ '^QUOT-\d{4}-\d+$' GROUP BY organization_id, 3
+        UNION ALL
+        SELECT organization_id, 'PINV'::varchar, (regexp_match(invoice_number, '^PINV-(\d{4})-(\d+)$'))[1]::int, MAX((regexp_match(invoice_number, '^PINV-(\d{4})-(\d+)$'))[2]::int)
+        FROM %I.purchase_invoices WHERE invoice_number ~ '^PINV-\d{4}-\d+$' GROUP BY organization_id, 3
+        UNION ALL
+        SELECT organization_id, 'PO'::varchar, (regexp_match(invoice_number, '^PO-(\d{4})-(\d+)$'))[1]::int, MAX((regexp_match(invoice_number, '^PO-(\d{4})-(\d+)$'))[2]::int)
+        FROM %I.purchase_invoices WHERE invoice_number ~ '^PO-\d{4}-\d+$' GROUP BY organization_id, 3
+        UNION ALL
+        SELECT organization_id, 'SRET'::varchar, (regexp_match(return_number, '^SRET-(\d{4})-(\d+)$'))[1]::int, MAX((regexp_match(return_number, '^SRET-(\d{4})-(\d+)$'))[2]::int)
+        FROM %I.sales_returns WHERE return_number ~ '^SRET-\d{4}-\d+$' GROUP BY organization_id, 3
+        UNION ALL
+        SELECT organization_id, 'PRET'::varchar, (regexp_match(return_number, '^PRET-(\d{4})-(\d+)$'))[1]::int, MAX((regexp_match(return_number, '^PRET-(\d{4})-(\d+)$'))[2]::int)
+        FROM %I.purchase_returns WHERE return_number ~ '^PRET-(\d{4})-(\d+)$' GROUP BY organization_id, 3
+        UNION ALL
+        SELECT organization_id, 'RCP'::varchar, (regexp_match(receipt_number, '^RCP-(\d{4})-(\d+)$'))[1]::int, MAX((regexp_match(receipt_number, '^RCP-(\d{4})-(\d+)$'))[2]::int)
+        FROM %I.cash_receipts WHERE receipt_number ~ '^RCP-\d{4}-\d+$' GROUP BY organization_id, 3
+        UNION ALL
+        SELECT organization_id, 'PAY'::varchar, (regexp_match(payment_number, '^PAY-(\d{4})-(\d+)$'))[1]::int, MAX((regexp_match(payment_number, '^PAY-(\d{4})-(\d+)$'))[2]::int)
+        FROM %I.cash_payments WHERE payment_number ~ '^PAY-\d{4}-\d+$' GROUP BY organization_id, 3
+        UNION ALL
+        SELECT organization_id, 'ADJ'::varchar, (regexp_match(adjustment_number, '^ADJ-(\d{4})-(\d+)$'))[1]::int, MAX((regexp_match(adjustment_number, '^ADJ-(\d{4})-(\d+)$'))[2]::int)
+        FROM %I.stock_adjustments WHERE adjustment_number ~ '^ADJ-\d{4}-\d+$' GROUP BY organization_id, 3
+        UNION ALL
+        SELECT organization_id, 'JE'::varchar, (regexp_match(entry_number, '^JE-(\d{4})-(\d+)$'))[1]::int, MAX((regexp_match(entry_number, '^JE-(\d{4})-(\d+)$'))[2]::int)
+        FROM %I.journal_entries WHERE entry_number ~ '^JE-\d{4}-\d+$' GROUP BY organization_id, 3
+      )
+      INSERT INTO %I.document_sequences (organization_id, prefix, fiscal_year, last_number, updated_at)
+      SELECT organization_id, prefix, yr, max_num, NOW()
+      FROM existing_seq
+      WHERE yr IS NOT NULL AND max_num IS NOT NULL
+      ON CONFLICT (organization_id, prefix, fiscal_year)
+      DO UPDATE SET last_number = GREATEST(document_sequences.last_number, EXCLUDED.last_number), updated_at = NOW();
+    $s$, v_schema, v_schema, v_schema, v_schema, v_schema, v_schema, v_schema, v_schema, v_schema, v_schema, v_schema, v_schema);
+
+    -- Updated _erp_next_doc_number supporting all document prefixes
+    EXECUTE format($f$
+      CREATE OR REPLACE FUNCTION %I._erp_next_doc_number(
+        p_org_id UUID,
+        p_prefix VARCHAR,
+        p_year INT DEFAULT EXTRACT(YEAR FROM CURRENT_DATE)::INT
+      ) RETURNS VARCHAR
+      LANGUAGE plpgsql
+      SET search_path = %I, pg_temp
+      AS $b$
+      DECLARE
+        v_existing_max INT := 0;
+        v_cur_seq INT := 0;
+        v_next INT;
+        v_candidate VARCHAR;
+        v_pattern TEXT := '^' || p_prefix || '-' || p_year::TEXT || '-(\d+)$';
+        v_exists BOOLEAN;
+      BEGIN
+        INSERT INTO document_sequences (organization_id, prefix, fiscal_year, last_number, updated_at)
+        VALUES (p_org_id, p_prefix, p_year, 0, NOW())
+        ON CONFLICT (organization_id, prefix, fiscal_year) DO NOTHING;
+
+        SELECT last_number INTO v_cur_seq
+          FROM document_sequences
+         WHERE organization_id = p_org_id AND prefix = p_prefix AND fiscal_year = p_year
+         FOR UPDATE;
+
+        IF p_prefix IN ('INV', 'POS', 'QUOT') THEN
+          SELECT COALESCE(MAX((regexp_match(invoice_number, v_pattern))[1]::INT), 0) INTO v_existing_max
+            FROM sales_invoices WHERE organization_id = p_org_id AND invoice_number ~ v_pattern;
+        ELSIF p_prefix IN ('PINV', 'PO') THEN
+          SELECT COALESCE(MAX((regexp_match(invoice_number, v_pattern))[1]::INT), 0) INTO v_existing_max
+            FROM purchase_invoices WHERE organization_id = p_org_id AND invoice_number ~ v_pattern;
+        ELSIF p_prefix = 'SRET' THEN
+          SELECT COALESCE(MAX((regexp_match(return_number, v_pattern))[1]::INT), 0) INTO v_existing_max
+            FROM sales_returns WHERE organization_id = p_org_id AND return_number ~ v_pattern;
+        ELSIF p_prefix = 'PRET' THEN
+          SELECT COALESCE(MAX((regexp_match(return_number, v_pattern))[1]::INT), 0) INTO v_existing_max
+            FROM purchase_returns WHERE organization_id = p_org_id AND return_number ~ v_pattern;
+        ELSIF p_prefix = 'RCP' THEN
+          SELECT COALESCE(MAX((regexp_match(receipt_number, v_pattern))[1]::INT), 0) INTO v_existing_max
+            FROM cash_receipts WHERE organization_id = p_org_id AND receipt_number ~ v_pattern;
+        ELSIF p_prefix = 'PAY' THEN
+          SELECT COALESCE(MAX((regexp_match(payment_number, v_pattern))[1]::INT), 0) INTO v_existing_max
+            FROM cash_payments WHERE organization_id = p_org_id AND payment_number ~ v_pattern;
+        ELSIF p_prefix = 'JE' THEN
+          SELECT COALESCE(MAX((regexp_match(entry_number, v_pattern))[1]::INT), 0) INTO v_existing_max
+            FROM journal_entries WHERE organization_id = p_org_id AND entry_number ~ v_pattern;
+        ELSIF p_prefix = 'ADJ' THEN
+          SELECT COALESCE(MAX((regexp_match(adjustment_number, v_pattern))[1]::INT), 0) INTO v_existing_max
+            FROM stock_adjustments WHERE organization_id = p_org_id AND adjustment_number ~ v_pattern;
+        ELSIF p_prefix = 'CHK' THEN
+          SELECT COALESCE(MAX((regexp_match(check_number, v_pattern))[1]::INT), 0) INTO v_existing_max
+            FROM check_records WHERE organization_id = p_org_id AND check_number ~ v_pattern;
+        ELSIF p_prefix = 'MOV' THEN
+          SELECT COALESCE(MAX((regexp_match(reference_number, v_pattern))[1]::INT), 0) INTO v_existing_max
+            FROM stock_movements WHERE organization_id = p_org_id AND reference_number ~ v_pattern;
+        END IF;
+
+        v_next := GREATEST(COALESCE(v_cur_seq, 0), COALESCE(v_existing_max, 0)) + 1;
+
+        LOOP
+          v_candidate := p_prefix || '-' || p_year::TEXT || '-' || LPAD(v_next::TEXT, 4, '0');
+          v_exists := FALSE;
+          IF p_prefix IN ('INV', 'POS', 'QUOT') THEN
+            SELECT EXISTS(SELECT 1 FROM sales_invoices WHERE organization_id = p_org_id AND invoice_number = v_candidate) INTO v_exists;
+          ELSIF p_prefix IN ('PINV', 'PO') THEN
+            SELECT EXISTS(SELECT 1 FROM purchase_invoices WHERE organization_id = p_org_id AND invoice_number = v_candidate) INTO v_exists;
+          ELSIF p_prefix = 'SRET' THEN
+            SELECT EXISTS(SELECT 1 FROM sales_returns WHERE organization_id = p_org_id AND return_number = v_candidate) INTO v_exists;
+          ELSIF p_prefix = 'PRET' THEN
+            SELECT EXISTS(SELECT 1 FROM purchase_returns WHERE organization_id = p_org_id AND return_number = v_candidate) INTO v_exists;
+          ELSIF p_prefix = 'RCP' THEN
+            SELECT EXISTS(SELECT 1 FROM cash_receipts WHERE organization_id = p_org_id AND receipt_number = v_candidate) INTO v_exists;
+          ELSIF p_prefix = 'PAY' THEN
+            SELECT EXISTS(SELECT 1 FROM cash_payments WHERE organization_id = p_org_id AND payment_number = v_candidate) INTO v_exists;
+          ELSIF p_prefix = 'JE' THEN
+            SELECT EXISTS(SELECT 1 FROM journal_entries WHERE organization_id = p_org_id AND entry_number = v_candidate) INTO v_exists;
+          ELSIF p_prefix = 'ADJ' THEN
+            SELECT EXISTS(SELECT 1 FROM stock_adjustments WHERE organization_id = p_org_id AND adjustment_number = v_candidate) INTO v_exists;
+          ELSIF p_prefix = 'CHK' THEN
+            SELECT EXISTS(SELECT 1 FROM check_records WHERE organization_id = p_org_id AND check_number = v_candidate) INTO v_exists;
+          ELSIF p_prefix = 'MOV' THEN
+            SELECT EXISTS(SELECT 1 FROM stock_movements WHERE organization_id = p_org_id AND reference_number = v_candidate) INTO v_exists;
+          END IF;
+          EXIT WHEN NOT v_exists;
+          v_next := v_next + 1;
+        END LOOP;
+
+        UPDATE document_sequences
+           SET last_number = v_next, updated_at = NOW()
+         WHERE organization_id = p_org_id AND prefix = p_prefix AND fiscal_year = p_year;
+
+        RETURN v_candidate;
+      END;
+      $b$;
+    $f$, v_schema, v_schema);
+
+    -- _erp_resolve_doc_number: refuses to reuse already-issued/deleted PREFIX-YYYY-NNNN values
+    EXECUTE format($f$
+      CREATE OR REPLACE FUNCTION %I._erp_resolve_doc_number(
+        p_org_id UUID,
+        p_prefix VARCHAR,
+        p_year INT,
+        p_requested TEXT
+      ) RETURNS VARCHAR
+      LANGUAGE plpgsql
+      SET search_path = %I, pg_temp
+      AS $b$
+      DECLARE
+        v_req TEXT := BTRIM(COALESCE(p_requested, ''));
+        v_seq_match TEXT[];
+        v_req_yr INT;
+        v_req_seq INT;
+        v_cur_seq INT := 0;
+        v_exists BOOLEAN := FALSE;
+      BEGIN
+        IF v_req = '' OR v_req ~ ('^' || p_prefix || '-\d{6}$') THEN
+          RETURN _erp_next_doc_number(p_org_id, p_prefix, p_year);
+        END IF;
+
+        v_seq_match := regexp_match(v_req, '^' || p_prefix || '-(\d{4})-(\d+)$');
+        IF v_seq_match IS NULL THEN
+          -- Preserve explicit custom non-sequential identifiers (e.g., INV-TARGET-777, JE-AUD-1)
+          RETURN v_req;
+        END IF;
+
+        v_req_yr := v_seq_match[1]::INT;
+        v_req_seq := v_seq_match[2]::INT;
+
+        INSERT INTO document_sequences (organization_id, prefix, fiscal_year, last_number, updated_at)
+        VALUES (p_org_id, p_prefix, v_req_yr, 0, NOW())
+        ON CONFLICT (organization_id, prefix, fiscal_year) DO NOTHING;
+
+        SELECT last_number INTO v_cur_seq
+          FROM document_sequences
+         WHERE organization_id = p_org_id AND prefix = p_prefix AND fiscal_year = v_req_yr
+         FOR UPDATE;
+
+        IF v_req_seq <= COALESCE(v_cur_seq, 0) THEN
+          -- Number (or a higher sequence) was already issued previously (even if deleted): allocate next monotonic number
+          RETURN _erp_next_doc_number(p_org_id, p_prefix, v_req_yr);
+        END IF;
+
+        IF p_prefix IN ('INV', 'POS', 'QUOT') THEN
+          SELECT EXISTS(SELECT 1 FROM sales_invoices WHERE organization_id = p_org_id AND invoice_number = v_req) INTO v_exists;
+        ELSIF p_prefix IN ('PINV', 'PO') THEN
+          SELECT EXISTS(SELECT 1 FROM purchase_invoices WHERE organization_id = p_org_id AND invoice_number = v_req) INTO v_exists;
+        ELSIF p_prefix = 'SRET' THEN
+          SELECT EXISTS(SELECT 1 FROM sales_returns WHERE organization_id = p_org_id AND return_number = v_req) INTO v_exists;
+        ELSIF p_prefix = 'PRET' THEN
+          SELECT EXISTS(SELECT 1 FROM purchase_returns WHERE organization_id = p_org_id AND return_number = v_req) INTO v_exists;
+        ELSIF p_prefix = 'RCP' THEN
+          SELECT EXISTS(SELECT 1 FROM cash_receipts WHERE organization_id = p_org_id AND receipt_number = v_req) INTO v_exists;
+        ELSIF p_prefix = 'PAY' THEN
+          SELECT EXISTS(SELECT 1 FROM cash_payments WHERE organization_id = p_org_id AND payment_number = v_req) INTO v_exists;
+        ELSIF p_prefix = 'JE' THEN
+          SELECT EXISTS(SELECT 1 FROM journal_entries WHERE organization_id = p_org_id AND entry_number = v_req) INTO v_exists;
+        ELSIF p_prefix = 'ADJ' THEN
+          SELECT EXISTS(SELECT 1 FROM stock_adjustments WHERE organization_id = p_org_id AND adjustment_number = v_req) INTO v_exists;
+        ELSIF p_prefix = 'CHK' THEN
+          SELECT EXISTS(SELECT 1 FROM check_records WHERE organization_id = p_org_id AND check_number = v_req) INTO v_exists;
+        ELSIF p_prefix = 'MOV' THEN
+          SELECT EXISTS(SELECT 1 FROM stock_movements WHERE organization_id = p_org_id AND reference_number = v_req) INTO v_exists;
+        END IF;
+
+        IF v_exists THEN
+          RETURN _erp_next_doc_number(p_org_id, p_prefix, v_req_yr);
+        END IF;
+
+        UPDATE document_sequences
+           SET last_number = GREATEST(last_number, v_req_seq), updated_at = NOW()
+         WHERE organization_id = p_org_id AND prefix = p_prefix AND fiscal_year = v_req_yr;
+
+        RETURN v_req;
+      END;
+      $b$;
+    $f$, v_schema, v_schema);
+
+    -- Align next_document_number / resolve_document_number with _erp_next_doc_number / _erp_resolve_doc_number
+    EXECUTE format($f$
+      CREATE OR REPLACE FUNCTION %I.next_document_number(
+        p_org_id UUID,
+        p_prefix VARCHAR,
+        p_year INT DEFAULT EXTRACT(YEAR FROM CURRENT_DATE)::INT
+      ) RETURNS VARCHAR
+      LANGUAGE plpgsql
+      SET search_path = %I, pg_temp
+      AS $b$
+      BEGIN
+        RETURN _erp_next_doc_number(p_org_id, p_prefix, p_year);
+      END;
+      $b$;
+    $f$, v_schema, v_schema);
+
+    EXECUTE format($f$
+      CREATE OR REPLACE FUNCTION %I.resolve_document_number(
+        p_org_id UUID,
+        p_prefix VARCHAR,
+        p_year INT,
+        p_requested TEXT DEFAULT ''
+      ) RETURNS VARCHAR
+      LANGUAGE plpgsql
+      SET search_path = %I, pg_temp
+      AS $b$
+      BEGIN
+        RETURN _erp_resolve_doc_number(p_org_id, p_prefix, p_year, p_requested);
+      END;
+      $b$;
+    $f$, v_schema, v_schema);
+
+  EXECUTE format($f$
+    CREATE OR REPLACE FUNCTION %I.post_sales_invoice(
+      p_payload JSONB,
+      p_actor_user_id UUID DEFAULT NULL
+    ) RETURNS JSONB
+    LANGUAGE plpgsql
+    SET search_path = %I, pg_temp
+    AS $b$
+    DECLARE
+      v_org_id UUID := COALESCE(NULLIF(p_payload->>'organizationId', '')::uuid, (SELECT id FROM organizations LIMIT 1));
+      v_branch_id UUID := NULLIF(p_payload->>'branchId', '')::uuid;
+      v_wh_id UUID := NULLIF(p_payload->>'warehouseId', '')::uuid;
+      v_req_id UUID := NULLIF(COALESCE(p_payload->>'clientRequestId', p_payload->>'client_request_id'), '')::uuid;
+      v_inv_id UUID := NULLIF(p_payload->>'id', '')::uuid;
+      v_is_update BOOLEAN := FALSE;
+      v_cust_id UUID := NULLIF(p_payload->>'customerId', '')::uuid;
+      v_rep_id UUID := NULLIF(p_payload->>'salesRepId', '')::uuid;
+      v_pos_shift_id UUID := NULLIF(COALESCE(p_payload->>'posShiftId', p_payload->>'shiftId'), '')::uuid;
+      v_is_pos BOOLEAN := (
+        COALESCE((p_payload->>'isPos')::boolean, FALSE)
+        OR LOWER(COALESCE(p_payload->>'source', '')) = 'pos'
+        OR v_pos_shift_id IS NOT NULL
+      );
+      v_inv_type VARCHAR(50);
+      v_existing RECORD;
+      v_existing_was_quot BOOLEAN := FALSE;
+      v_allow_neg_stock BOOLEAN := FALSE;
+      v_date DATE := COALESCE(NULLIF(p_payload->>'date', '')::date, CURRENT_DATE);
+      v_due_date DATE := COALESCE(NULLIF(p_payload->>'dueDate', '')::date, v_date);
+      v_fiscal_year INT := EXTRACT(YEAR FROM v_date)::INT;
+      v_prefix VARCHAR(20);
+      v_inv_num VARCHAR(100) := BTRIM(COALESCE(p_payload->>'invoiceNumber', ''));
+      v_cust_name VARCHAR(255);
+      v_cust_tax VARCHAR(100);
+      v_rep_name VARCHAR(255) := NULLIF(p_payload->>'salesRepName', '');
+      v_pay_method VARCHAR(20) := NULLIF(LOWER(BTRIM(COALESCE(p_payload->>'paymentMethod', ''))), '');
+      v_cash_tr_id UUID := NULLIF(p_payload->>'treasuryAccountId', '')::uuid;
+      v_card_tr_id UUID := NULLIF(p_payload->>'cardTreasuryId', '')::uuid;
+      v_req_splits JSONB := p_payload->'paymentSplits';
+      v_splits JSONB := '[]'::jsonb;
+      v_split_sum NUMERIC(18,2) := 0;
+      v_subtotal NUMERIC(18,2) := ROUND(COALESCE((p_payload->>'subtotal')::numeric, 0), 2);
+      v_disc_total NUMERIC(18,2) := ROUND(COALESCE((p_payload->>'discountTotal')::numeric, 0), 2);
+      v_tax_total NUMERIC(18,2) := ROUND(COALESCE((p_payload->>'taxTotal')::numeric, 0), 2);
+      v_grand_total NUMERIC(18,2) := ROUND(COALESCE((p_payload->>'grandTotal')::numeric, 0), 2);
+      v_req_paid NUMERIC(18,2) := ROUND(COALESCE((p_payload->>'paidAmount')::numeric, 0), 2);
+      v_req_due NUMERIC(18,2) := ROUND(COALESCE((p_payload->>'dueAmount')::numeric, 0), 2);
+      v_req_status VARCHAR(30) := COALESCE(NULLIF(p_payload->>'status', ''), 'unpaid');
+      v_initial_paid NUMERIC(18,2) := 0;
+      v_paid_amt NUMERIC(18,2) := 0;
+      v_due_amt NUMERIC(18,2) := 0;
+      v_final_status VARCHAR(30) := 'unpaid';
+      v_tr_ids UUID[] := ARRAY[]::UUID[];
+      v_tr_id UUID;
+      v_default_cash_tr UUID;
+      v_default_bank_tr UUID;
+      v_eff_paid NUMERIC(18,2);
+      v_eff_due NUMERIC(18,2);
+      v_explicit_cash_card BOOLEAN;
+      v_sp JSONB;
+      v_raw_notes TEXT := COALESCE(p_payload->>'notes', '');
+      v_tagged_notes TEXT;
+      v_pay_meta JSONB;
+      v_actor_name VARCHAR(255) := COALESCE(NULLIF(p_payload->>'createdBy', ''), 'النظام');
+      v_inv_rec RECORD;
+      v_prev_item RECORD;
+      v_req_item RECORD;
+      v_prod_rec RECORD;
+      v_curr_qty NUMERIC;
+      v_prev_qty NUMERIC;
+      v_avail_qty NUMERIC;
+      v_item_rows JSONB := '[]'::jsonb;
+      v_it JSONB;
+      v_it_id UUID;
+      v_it_prod_id UUID;
+      v_it_wh_id UUID;
+      v_it_qty NUMERIC;
+      v_it_price NUMERIC(18,2);
+      v_it_cost NUMERIC(18,2);
+      v_it_disc_pct NUMERIC(5,2);
+      v_it_disc_amt NUMERIC(18,2);
+      v_it_tax_rate NUMERIC(5,2);
+      v_it_tax_amt NUMERIC(18,2);
+      v_it_total NUMERIC(18,2);
+      v_total_cogs NUMERIC(18,2) := 0;
+      v_net_amount NUMERIC(18,2);
+      v_je_id UUID;
+      v_je_num VARCHAR(100);
+      v_je_lines JSONB := '[]'::jsonb;
+      v_ar_acc RECORD;
+      v_sales_acc RECORD;
+      v_vat_acc RECORD;
+      v_cogs_acc RECORD;
+      v_inv_acc RECORD;
+      v_gl_acc RECORD;
+      v_gl_found BOOLEAN := FALSE;
+      v_existing_json JSONB := NULL;
+      v_recomputed JSONB;
+      v_tr_gl_id UUID;
+      v_tr_type VARCHAR(30);
+      v_pair RECORD;
+    BEGIN
+      -- Idempotency check by client_request_id
+      IF v_req_id IS NOT NULL AND v_inv_id IS NULL THEN
+        SELECT * INTO v_existing FROM sales_invoices WHERE organization_id = v_org_id AND client_request_id = v_req_id;
+        IF FOUND THEN
+          RETURN jsonb_build_object(
+            'success', true, 'idempotent', true,
+            'data', jsonb_build_object(
+              'id', v_existing.id, 'organizationId', v_existing.organization_id, 'branchId', v_existing.branch_id,
+              'invoiceNumber', v_existing.invoice_number, 'date', v_existing.date, 'dueDate', v_existing.due_date,
+              'customerId', v_existing.customer_id, 'customerName', v_existing.customer_name,
+              'warehouseId', v_existing.warehouse_id, 'posShiftId', v_existing.pos_shift_id,
+              'status', v_existing.status, 'subtotal', v_existing.subtotal, 'discountTotal', v_existing.discount_total,
+              'taxTotal', v_existing.tax_total, 'grandTotal', v_existing.grand_total,
+              'paidAmount', v_existing.paid_amount, 'returnedAmount', COALESCE(v_existing.returned_amount, 0),
+              'initialPaidAmount', COALESCE(v_existing.initial_paid_amount, 0), 'dueAmount', v_existing.due_amount
+            )
+          );
+        END IF;
+      END IF;
+
+      IF v_branch_id IS NULL THEN SELECT id INTO v_branch_id FROM branches WHERE organization_id = v_org_id LIMIT 1; END IF;
+      IF v_wh_id IS NULL THEN SELECT id INTO v_wh_id FROM warehouses WHERE organization_id = v_org_id ORDER BY is_default DESC, created_at ASC LIMIT 1; END IF;
+      SELECT COALESCE(allow_negative_stock, FALSE) INTO v_allow_neg_stock FROM organizations WHERE id = v_org_id;
+
+      IF v_inv_id IS NOT NULL THEN
+        SELECT * INTO v_existing FROM sales_invoices WHERE id = v_inv_id;
+        IF FOUND THEN
+          v_is_update := TRUE;
+          IF position('[TYPE:quotation]' IN COALESCE(v_existing.notes, '')) > 0 THEN
+            v_existing_was_quot := TRUE;
+          END IF;
+        END IF;
+      END IF;
+
+      v_inv_type := COALESCE(
+        NULLIF(p_payload->>'invoiceType', ''),
+        CASE WHEN v_existing_was_quot THEN 'quotation' ELSE 'tax_invoice' END
+      );
+
+      IF v_inv_type <> 'quotation' THEN
+        PERFORM _erp_assert_open_period(v_org_id, v_date);
+      END IF;
+
+      -- 1. Enforce open shift for POS sales
+      IF v_is_pos AND v_inv_type <> 'quotation' THEN
+        IF v_pos_shift_id IS NULL AND v_is_update THEN
+          v_pos_shift_id := v_existing.pos_shift_id;
+        END IF;
+        IF v_pos_shift_id IS NOT NULL THEN
+          SELECT id INTO v_pos_shift_id FROM pos_shifts
+           WHERE organization_id = v_org_id AND id = v_pos_shift_id AND status = 'open';
+        END IF;
+        IF v_pos_shift_id IS NULL THEN
+          SELECT id INTO v_pos_shift_id FROM pos_shifts
+           WHERE organization_id = v_org_id AND status = 'open'
+           ORDER BY opened_at DESC LIMIT 1;
+        END IF;
+        IF v_pos_shift_id IS NULL THEN
+          RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'POS_SHIFT_REQUIRED';
+        END IF;
+      END IF;
+
+      -- Resolve customer strictly (never pull arbitrary unrelated customer)
+      IF v_cust_id IS NULL THEN
+        SELECT id INTO v_cust_id FROM customers WHERE organization_id = v_org_id AND code = 'CUST-POS' LIMIT 1;
+        IF v_cust_id IS NULL THEN
+          INSERT INTO customers (
+            id, organization_id, code, name_ar, name_en, mobile, city, credit_limit, payment_terms_days, opening_balance, current_balance, status
+          ) VALUES (
+            gen_random_uuid(), v_org_id, 'CUST-POS', 'عميل نقدي عام (نقاط البيع)', 'Walk-in Cash Customer',
+            '+20 100 0000000', 'القاهرة', 0, 0, 0, 0, 'active'
+          ) RETURNING id INTO v_cust_id;
+        END IF;
+      END IF;
+      SELECT name_ar, COALESCE(tax_number, '') INTO v_cust_name, v_cust_tax FROM customers WHERE id = v_cust_id;
+      v_cust_name := COALESCE(NULLIF(p_payload->>'customerName', ''), v_cust_name, 'عميل نقدي');
+      v_cust_tax := COALESCE(NULLIF(p_payload->>'customerTaxNumber', ''), v_cust_tax, '');
+
+      -- Sales rep FK guard (optional)
+      IF v_rep_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM users WHERE id = v_rep_id) THEN
+        v_rep_id := NULL;
+      END IF;
+
+      -- Resolve treasuries and payment splits
+      SELECT id INTO v_default_cash_tr FROM treasury_accounts WHERE organization_id = v_org_id AND type IN ('cash', 'cash_box') ORDER BY is_default DESC, created_at ASC LIMIT 1;
+      SELECT id INTO v_default_bank_tr FROM treasury_accounts WHERE organization_id = v_org_id AND type IN ('bank', 'bank_account') ORDER BY is_default DESC, created_at ASC LIMIT 1;
+
+      IF v_req_splits IS NOT NULL AND jsonb_typeof(v_req_splits) = 'array' AND jsonb_array_length(v_req_splits) > 0 THEN
+        FOR v_sp IN SELECT * FROM jsonb_array_elements(v_req_splits) LOOP
+          IF ROUND(COALESCE((v_sp->>'amount')::numeric, 0), 2) <= 0 THEN CONTINUE; END IF;
+          IF v_sp->>'method' IN ('cash', 'card') THEN
+            v_tr_id := COALESCE(
+              NULLIF(v_sp->>'treasuryAccountId', '')::uuid,
+              CASE WHEN v_sp->>'method' = 'card' THEN COALESCE(v_card_tr_id, v_default_bank_tr, v_default_cash_tr)
+                   ELSE COALESCE(v_cash_tr_id, v_default_cash_tr) END
+            );
+            v_splits := v_splits || jsonb_build_object(
+              'method', v_sp->>'method',
+              'amount', ROUND((v_sp->>'amount')::numeric, 2),
+              'treasuryAccountId', v_tr_id
+            );
+            IF v_tr_id IS NOT NULL THEN v_tr_ids := array_append(v_tr_ids, v_tr_id); END IF;
+          ELSE
+            v_splits := v_splits || jsonb_build_object('method', 'credit', 'amount', ROUND((v_sp->>'amount')::numeric, 2));
+          END IF;
+          v_split_sum := ROUND((v_split_sum + ROUND((v_sp->>'amount')::numeric, 2))::numeric, 2);
+        END LOOP;
+
+        IF jsonb_array_length(v_splits) > 0 AND ABS(v_split_sum - v_grand_total) > 0.05 THEN
+          RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'INVALID_SPLIT_TOTAL',
+            DETAIL = jsonb_build_object('splitSum', v_split_sum, 'grandTotal', v_grand_total)::text;
+        END IF;
+        IF jsonb_array_length(v_splits) = 1 THEN
+          v_pay_method := v_splits->0->>'method';
+        ELSIF jsonb_array_length(v_splits) > 1 THEN
+          v_pay_method := 'split';
+        END IF;
+      END IF;
+
+      IF jsonb_array_length(v_splits) = 0 THEN
+        v_eff_paid := LEAST(v_grand_total, GREATEST(0, v_req_paid));
+        v_explicit_cash_card := (v_pay_method IN ('cash', 'card')) AND v_req_due <= 0.005;
+        IF (v_req_status = 'paid' OR v_explicit_cash_card) AND v_eff_paid <= 0 THEN
+          v_eff_paid := v_grand_total;
+        END IF;
+        v_eff_due := GREATEST(0, ROUND((v_grand_total - v_eff_paid)::numeric, 2));
+
+        IF v_pay_method = 'cash' OR ((v_req_status IN ('paid', 'partially_paid')) AND v_eff_paid > 0 AND COALESCE(v_pay_method, '') NOT IN ('card', 'credit')) THEN
+          v_tr_id := COALESCE(v_cash_tr_id, v_default_cash_tr);
+          IF v_eff_paid > 0 THEN
+            v_splits := v_splits || jsonb_build_object('method', 'cash', 'amount', v_eff_paid, 'treasuryAccountId', v_tr_id);
+            IF v_tr_id IS NOT NULL THEN v_tr_ids := array_append(v_tr_ids, v_tr_id); END IF;
+          END IF;
+          IF v_eff_due > 0.005 THEN
+            v_splits := v_splits || jsonb_build_object('method', 'credit', 'amount', v_eff_due);
+            v_pay_method := 'split';
+          ELSE
+            v_pay_method := 'cash';
+          END IF;
+        ELSIF v_pay_method = 'card' THEN
+          v_tr_id := COALESCE(v_card_tr_id, v_cash_tr_id, v_default_bank_tr, v_default_cash_tr);
+          IF v_eff_paid > 0 THEN
+            v_splits := v_splits || jsonb_build_object('method', 'card', 'amount', v_eff_paid, 'treasuryAccountId', v_tr_id);
+            IF v_tr_id IS NOT NULL THEN v_tr_ids := array_append(v_tr_ids, v_tr_id); END IF;
+          END IF;
+          IF v_eff_due > 0.005 THEN
+            v_splits := v_splits || jsonb_build_object('method', 'credit', 'amount', v_eff_due);
+            v_pay_method := 'split';
+          ELSE
+            v_pay_method := 'card';
+          END IF;
+        ELSE
+          v_pay_method := 'credit';
+          IF v_grand_total > 0 THEN
+            v_splits := jsonb_build_object('method', 'credit', 'amount', v_grand_total)::jsonb;
+            v_splits := jsonb_build_array(v_splits);
+          END IF;
+        END IF;
+      END IF;
+
+      -- Sum initial_paid_amount strictly from cash/card splits
+      SELECT COALESCE(SUM(ROUND((x->>'amount')::numeric, 2)), 0) INTO v_initial_paid
+        FROM jsonb_array_elements(v_splits) x
+       WHERE x->>'method' IN ('cash', 'card');
+      IF v_inv_type = 'quotation' THEN
+        v_initial_paid := 0;
+      ELSE
+        v_initial_paid := LEAST(v_grand_total, GREATEST(0, v_initial_paid));
+      END IF;
+
+      -- Canonical LOCK ORDER:
+      -- 1) Sequence
+      v_prefix := CASE WHEN v_inv_type = 'quotation' THEN 'QUOT' WHEN v_is_pos THEN 'POS' ELSE 'INV' END;
+      IF v_is_update THEN
+        IF v_inv_num = '' THEN v_inv_num := v_existing.invoice_number; END IF;
+      ELSE
+        v_inv_num := _erp_resolve_doc_number(v_org_id, v_prefix, v_fiscal_year, v_inv_num);
+      END IF;
+
+      -- 2) Treasury accounts (sorted by id)
+      IF array_length(v_tr_ids, 1) > 0 THEN
+        PERFORM id FROM treasury_accounts WHERE id = ANY(v_tr_ids) ORDER BY id FOR UPDATE;
+      END IF;
+
+      -- 3) Existing invoice row (if update)
+      IF v_is_update THEN
+        SELECT * INTO v_existing FROM sales_invoices WHERE id = v_inv_id FOR UPDATE;
+        v_existing_json := to_jsonb(v_existing);
+      END IF;
+
+      -- 4) Lock products & product_warehouse_stock in deterministic (product_id, warehouse_id) order & validate stock
+      IF v_inv_type <> 'quotation' AND jsonb_typeof(p_payload->'items') = 'array' THEN
+        FOR v_pair IN
+          SELECT DISTINCT
+                 (x->>'productId')::uuid AS pid,
+                 COALESCE(NULLIF(x->>'warehouseId', '')::uuid, v_wh_id) AS wid
+            FROM jsonb_array_elements(p_payload->'items') x
+           WHERE NULLIF(x->>'productId', '') IS NOT NULL
+           ORDER BY 1, 2
+        LOOP
+          PERFORM id FROM products WHERE id = v_pair.pid FOR UPDATE;
+          INSERT INTO product_warehouse_stock (product_id, warehouse_id, quantity)
+          VALUES (v_pair.pid, v_pair.wid, 0)
+          ON CONFLICT (product_id, warehouse_id) DO NOTHING;
+          PERFORM quantity FROM product_warehouse_stock
+           WHERE product_id = v_pair.pid AND warehouse_id = v_pair.wid FOR UPDATE;
+        END LOOP;
+
+        IF NOT v_allow_neg_stock THEN
+          FOR v_req_item IN
+            SELECT (x->>'productId')::uuid AS pid,
+                   COALESCE(NULLIF(x->>'warehouseId', '')::uuid, v_wh_id) AS wid,
+                   MAX(COALESCE(NULLIF(x->>'productName', ''), 'صنف')) AS pname,
+                   SUM(COALESCE((x->>'quantity')::numeric, 0)) AS req_qty
+              FROM jsonb_array_elements(p_payload->'items') x
+             WHERE NULLIF(x->>'productId', '') IS NOT NULL
+             GROUP BY 1, 2
+             ORDER BY 1, 2
+          LOOP
+            SELECT COALESCE(quantity, 0) INTO v_curr_qty FROM product_warehouse_stock
+             WHERE product_id = v_req_item.pid AND warehouse_id = v_req_item.wid;
+            v_prev_qty := 0;
+            IF v_is_update AND NOT v_existing_was_quot THEN
+              SELECT COALESCE(SUM(quantity), 0) INTO v_prev_qty FROM sales_invoice_items
+               WHERE sales_invoice_id = v_existing.id AND product_id = v_req_item.pid AND warehouse_id = v_req_item.wid;
+            END IF;
+            v_avail_qty := COALESCE(v_curr_qty, 0) + COALESCE(v_prev_qty, 0);
+            IF v_req_item.req_qty > v_avail_qty + 0.0001 THEN
+              RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'INSUFFICIENT_STOCK',
+                DETAIL = jsonb_build_object(
+                  'productId', v_req_item.pid, 'productName', v_req_item.pname,
+                  'requested', v_req_item.req_qty, 'available', v_avail_qty
+                )::text;
+            END IF;
+          END LOOP;
+        END IF;
+      END IF;
+
+      -- Build clean notes + tags (matching legacy format for display compatibility)
+      v_raw_notes := regexp_replace(v_raw_notes, '\[TYPE:[^\]]*\]', '', 'g');
+      v_raw_notes := regexp_replace(v_raw_notes, '\[DISC:[^\]]*\]', '', 'g');
+      v_raw_notes := regexp_replace(v_raw_notes, '\[SHIFT:[^\]]*\]', '', 'g');
+      v_raw_notes := regexp_replace(v_raw_notes, '\[POSPAY:\{.*?\}(?:\]\[|\]\s|\s*\]|$)', ' ', 'g');
+      v_raw_notes := BTRIM(v_raw_notes);
+
+      v_pay_meta := jsonb_build_object('paymentMethod', v_pay_method, 'paymentSplits', v_splits);
+      IF v_tr_ids[1] IS NOT NULL THEN
+        v_pay_meta := v_pay_meta || jsonb_build_object('treasuryAccountId', v_tr_ids[1]);
+      END IF;
+
+      v_tagged_notes := '[TYPE:' || v_inv_type || '][DISC:' || COALESCE(NULLIF(p_payload->>'discountType', ''), 'percentage') || ':' || COALESCE((p_payload->>'discountValue')::numeric, 0)::text || ']';
+      IF v_inv_type <> 'quotation' AND jsonb_array_length(v_splits) > 0 THEN
+        v_tagged_notes := v_tagged_notes || '[POSPAY:' || v_pay_meta::text || ']';
+      END IF;
+      IF v_is_pos AND v_pos_shift_id IS NOT NULL THEN
+        v_tagged_notes := v_tagged_notes || '[SHIFT:' || v_pos_shift_id::text || ']';
+      END IF;
+      IF v_raw_notes <> '' THEN
+        v_tagged_notes := v_tagged_notes || ' ' || v_raw_notes;
+      END IF;
+
+      IF NOT v_is_update THEN
+        v_paid_amt := v_initial_paid;
+        v_due_amt := GREATEST(0, ROUND((v_grand_total - v_paid_amt)::numeric, 2));
+        IF v_inv_type = 'quotation' THEN
+          v_final_status := COALESCE(NULLIF(v_req_status, ''), 'draft');
+        ELSIF v_due_amt <= 0.01 AND v_grand_total > 0 THEN
+          v_final_status := 'paid';
+        ELSIF v_paid_amt > 0.01 THEN
+          v_final_status := 'partially_paid';
+        ELSIF v_req_status = 'draft' THEN
+          v_final_status := 'draft';
+        ELSE
+          v_final_status := 'unpaid';
+        END IF;
+
+        INSERT INTO sales_invoices (
+          id, organization_id, branch_id, invoice_number, date, due_date, customer_id, customer_name,
+          customer_tax_number, sales_rep_id, sales_rep_name, warehouse_id, pos_shift_id, status,
+          subtotal, discount_total, tax_total, grand_total, paid_amount, returned_amount, initial_paid_amount, due_amount,
+          notes, created_by, client_request_id
+        ) VALUES (
+          COALESCE(v_inv_id, gen_random_uuid()), v_org_id, v_branch_id, v_inv_num, v_date, v_due_date, v_cust_id, v_cust_name,
+          NULLIF(v_cust_tax, ''), v_rep_id, v_rep_name, v_wh_id,
+          CASE WHEN v_is_pos AND v_inv_type <> 'quotation' THEN v_pos_shift_id ELSE NULL END,
+          v_final_status, v_subtotal, v_disc_total, v_tax_total, v_grand_total,
+          v_paid_amt, 0, v_initial_paid, v_due_amt, v_tagged_notes, v_actor_name, v_req_id
+        ) RETURNING * INTO v_inv_rec;
+      ELSE
+        -- Update: revert previous stock & clean old items/movements/JE
+        IF NOT v_existing_was_quot AND v_inv_type <> 'quotation' THEN
+          FOR v_prev_item IN SELECT product_id, warehouse_id, quantity FROM sales_invoice_items WHERE sales_invoice_id = v_existing.id LOOP
+            IF v_prev_item.product_id IS NOT NULL AND v_prev_item.warehouse_id IS NOT NULL THEN
+              UPDATE product_warehouse_stock
+                 SET quantity = quantity + COALESCE(v_prev_item.quantity, 0)
+               WHERE product_id = v_prev_item.product_id AND warehouse_id = v_prev_item.warehouse_id;
+            END IF;
+          END LOOP;
+        END IF;
+        DELETE FROM sales_invoice_items WHERE sales_invoice_id = v_existing.id;
+        DELETE FROM stock_movements WHERE reference_id = v_existing.id;
+        DELETE FROM journal_entries WHERE reference_id = v_existing.id;
+
+        UPDATE sales_invoices SET
+          date = v_date, due_date = v_due_date, customer_id = v_cust_id, customer_name = v_cust_name,
+          customer_tax_number = NULLIF(v_cust_tax, ''), sales_rep_id = v_rep_id, sales_rep_name = v_rep_name,
+          warehouse_id = v_wh_id, subtotal = v_subtotal, discount_total = v_disc_total,
+          tax_total = v_tax_total, grand_total = v_grand_total, notes = v_tagged_notes
+         WHERE id = v_existing.id
+         RETURNING * INTO v_inv_rec;
+      END IF;
+
+      -- Insert items, stock movements, update stock & accumulate COGS
+      IF jsonb_typeof(p_payload->'items') = 'array' THEN
+        FOR v_it IN SELECT * FROM jsonb_array_elements(p_payload->'items') LOOP
+          v_it_id := COALESCE(NULLIF(v_it->>'id', '')::uuid, gen_random_uuid());
+          v_it_prod_id := NULLIF(COALESCE(v_it->>'productId', v_it->>'product_id'), '')::uuid;
+          v_it_wh_id := COALESCE(NULLIF(COALESCE(v_it->>'warehouseId', v_it->>'warehouse_id'), '')::uuid, v_wh_id);
+          v_it_qty := COALESCE((v_it->>'quantity')::numeric, 1);
+          v_it_price := ROUND(COALESCE((v_it->>'unitPrice')::numeric, (v_it->>'unit_price')::numeric, 0), 2);
+          SELECT cost_price, name_ar INTO v_prod_rec FROM products WHERE id = v_it_prod_id;
+          v_it_cost := ROUND(COALESCE((v_it->>'costPrice')::numeric, (v_it->>'cost_price')::numeric, v_prod_rec.cost_price, 0), 2);
+          v_it_disc_pct := ROUND(COALESCE((v_it->>'discountPercent')::numeric, (v_it->>'discount_percent')::numeric, 0), 2);
+          v_it_disc_amt := ROUND(COALESCE((v_it->>'discountAmount')::numeric, (v_it->>'discount_amount')::numeric, 0), 2);
+          v_it_tax_amt := ROUND(COALESCE((v_it->>'taxAmount')::numeric, (v_it->>'tax_amount')::numeric, 0), 2);
+          v_it_tax_rate := CASE WHEN v_it_tax_amt = 0 THEN 0 ELSE ROUND(COALESCE((v_it->>'taxRate')::numeric, (v_it->>'tax_rate')::numeric, 14), 2) END;
+          v_it_total := ROUND(COALESCE((v_it->>'total')::numeric, 0), 2);
+
+          INSERT INTO sales_invoice_items (
+            id, sales_invoice_id, product_id, product_name, warehouse_id,
+            quantity, unit_price, cost_price, discount_percent, discount_amount, tax_rate, tax_amount, total
+          ) VALUES (
+            v_it_id, v_inv_rec.id, v_it_prod_id,
+            COALESCE(NULLIF(v_it->>'productName', ''), v_prod_rec.name_ar, 'صنف'),
+            v_it_wh_id, ROUND(v_it_qty)::int, v_it_price, v_it_cost, v_it_disc_pct, v_it_disc_amt, v_it_tax_rate, v_it_tax_amt, v_it_total
+          );
+
+          v_total_cogs := ROUND((v_total_cogs + ROUND((v_it_cost * v_it_qty)::numeric, 2))::numeric, 2);
+
+          IF v_it_prod_id IS NOT NULL AND v_inv_type <> 'quotation' THEN
+            INSERT INTO stock_movements (
+              id, organization_id, product_id, warehouse_id, movement_type, reference_id,
+              reference_number, date, quantity, unit_cost, total_cost, balance_quantity, notes
+            ) VALUES (
+              gen_random_uuid(), v_org_id, v_it_prod_id, v_it_wh_id, 'sales_issue', v_inv_rec.id,
+              v_inv_rec.invoice_number, v_inv_rec.date, -ABS(ROUND(v_it_qty)::int), v_it_cost,
+              -ABS(ROUND((v_it_cost * v_it_qty)::numeric, 2)), 0,
+              '[PARTNER:customer:' || v_cust_id::text || ':' || v_cust_name || '] صرف مبيعات فاتورة ' || v_inv_rec.invoice_number
+            );
+
+            UPDATE product_warehouse_stock
+               SET quantity = quantity - ROUND(v_it_qty)::int
+             WHERE product_id = v_it_prod_id AND warehouse_id = v_it_wh_id;
+
+            PERFORM _erp_recalc_kardex(v_it_prod_id, v_it_wh_id);
+          END IF;
+
+          v_item_rows := v_item_rows || jsonb_build_object(
+            'id', v_it_id, 'productId', v_it_prod_id,
+            'productName', COALESCE(NULLIF(v_it->>'productName', ''), v_prod_rec.name_ar, 'صنف'),
+            'warehouseId', v_it_wh_id, 'quantity', ROUND(v_it_qty)::int,
+            'unitPrice', v_it_price, 'costPrice', v_it_cost,
+            'taxRate', v_it_tax_rate, 'taxAmount', v_it_tax_amt, 'total', v_it_total
+          );
+        END LOOP;
+      END IF;
+
+      -- Auto-post journal entry (non-quotation only)
+      IF v_inv_type <> 'quotation' THEN
+        SELECT id, code, name_ar INTO v_ar_acc    FROM _erp_resolve_leaf_account(v_org_id, ARRAY['1102001', '1120', '1102'], 'assets');
+        SELECT id, code, name_ar INTO v_sales_acc FROM _erp_resolve_leaf_account(v_org_id, ARRAY['4101001', '4100', '4101'], 'revenue');
+        SELECT id, code, name_ar INTO v_vat_acc   FROM _erp_resolve_leaf_account(v_org_id, ARRAY['2102002', '2103001', '2130', '2102', '2103'], 'liabilities');
+        SELECT id, code, name_ar INTO v_cogs_acc  FROM _erp_resolve_leaf_account(v_org_id, ARRAY['5101001', '5100', '5101'], 'expense');
+        SELECT id, code, name_ar INTO v_inv_acc   FROM _erp_resolve_leaf_account(v_org_id, ARRAY['1103001', '1130', '1103'], 'assets');
+        IF v_ar_acc.id IS NULL OR v_sales_acc.id IS NULL OR v_inv_acc.id IS NULL THEN
+          RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'COA_ACCOUNTS_MISSING';
+        END IF;
+
+        v_je_id := gen_random_uuid();
+        v_je_num := 'JV-SALES-' || v_inv_rec.invoice_number;
+        v_net_amount := GREATEST(0, ROUND((v_subtotal - v_disc_total)::numeric, 2));
+
+        INSERT INTO journal_entries (
+          id, organization_id, branch_id, entry_number, date, reference_type, reference_id,
+          description, total_debit, total_credit, is_balanced, status, created_by
+        ) VALUES (
+          v_je_id, v_org_id, v_branch_id, v_je_num, v_inv_rec.date, 'sales_invoice', v_inv_rec.id,
+          'إثبات مبيعات ومخزون فاتورة ' || v_inv_rec.invoice_number || ' للعميل ' || v_cust_name,
+          ROUND((v_grand_total + v_total_cogs)::numeric, 2),
+          ROUND((v_net_amount + v_tax_total + v_total_cogs)::numeric, 2),
+          true, 'posted', v_actor_name
+        );
+
+        FOR v_sp IN SELECT * FROM jsonb_array_elements(v_splits) LOOP
+          IF ROUND(COALESCE((v_sp->>'amount')::numeric, 0), 2) <= 0 THEN CONTINUE; END IF;
+          IF v_sp->>'method' IN ('cash', 'card') THEN
+            v_tr_id := NULLIF(v_sp->>'treasuryAccountId', '')::uuid;
+            v_tr_gl_id := NULL;
+            IF v_tr_id IS NOT NULL THEN
+              SELECT gl_account_id, type INTO v_tr_gl_id, v_tr_type FROM treasury_accounts WHERE id = v_tr_id;
+            END IF;
+            v_gl_found := FALSE;
+            IF v_tr_gl_id IS NOT NULL THEN
+              SELECT id, code, name_ar INTO v_gl_acc FROM accounts a WHERE a.id = v_tr_gl_id
+                 AND NOT EXISTS (
+                   SELECT 1 FROM accounts c
+                    WHERE c.id <> a.id
+                      AND (c.parent_id = a.id OR (c.parent_id IS NULL AND c.organization_id = a.organization_id AND length(c.code) > length(a.code) AND left(c.code, length(a.code)) = a.code))
+                 );
+              v_gl_found := FOUND;
+            END IF;
+            IF NOT v_gl_found THEN
+              IF v_sp->>'method' = 'card' THEN
+                SELECT id, code, name_ar INTO v_gl_acc FROM _erp_resolve_leaf_account(v_org_id, ARRAY['1101002', '1115'], 'assets');
+              ELSE
+                SELECT id, code, name_ar INTO v_gl_acc FROM _erp_resolve_leaf_account(v_org_id, ARRAY['1101001', '1110'], 'assets');
+              END IF;
+            END IF;
+            INSERT INTO journal_lines (id, journal_entry_id, account_id, account_code, account_name, debit, credit, description)
+            VALUES (
+              gen_random_uuid(), v_je_id, v_gl_acc.id, v_gl_acc.code, v_gl_acc.name_ar,
+              ROUND((v_sp->>'amount')::numeric, 2), 0,
+              COALESCE('[SUB:treas_' || v_tr_id::text || '] ', '') ||
+              (CASE WHEN v_sp->>'method' = 'card' THEN 'تحصيل شبكة/بطاقة فاتورة مبيعات ' ELSE 'تحصيل نقدي فاتورة مبيعات ' END) ||
+              v_inv_rec.invoice_number || ' - ' || v_cust_name
+            );
+          ELSE
+            INSERT INTO journal_lines (id, journal_entry_id, account_id, account_code, account_name, debit, credit, description)
+            VALUES (
+              gen_random_uuid(), v_je_id, v_ar_acc.id, v_ar_acc.code, v_ar_acc.name_ar,
+              ROUND((v_sp->>'amount')::numeric, 2), 0,
+              '[SUB:cust_' || v_cust_id::text || '] استحقاق فاتورة مبيعات ' || v_inv_rec.invoice_number || ' - ' || v_cust_name
+            );
+          END IF;
+        END LOOP;
+
+        INSERT INTO journal_lines (id, journal_entry_id, account_id, account_code, account_name, debit, credit, description)
+        VALUES (
+          gen_random_uuid(), v_je_id, v_sales_acc.id, v_sales_acc.code, v_sales_acc.name_ar,
+          0, v_net_amount, 'إيراد مبيعات بضاعة صافي فاتورة ' || v_inv_rec.invoice_number
+        );
+
+        IF v_tax_total > 0 AND v_vat_acc.id IS NOT NULL THEN
+          INSERT INTO journal_lines (id, journal_entry_id, account_id, account_code, account_name, debit, credit, description)
+          VALUES (
+            gen_random_uuid(), v_je_id, v_vat_acc.id, v_vat_acc.code, v_vat_acc.name_ar,
+            0, v_tax_total, 'ضريبة القيمة المضافة المستحقة (مخرجات) فاتورة ' || v_inv_rec.invoice_number
+          );
+        END IF;
+
+        IF v_total_cogs > 0 AND v_cogs_acc.id IS NOT NULL THEN
+          INSERT INTO journal_lines (id, journal_entry_id, account_id, account_code, account_name, debit, credit, description)
+          VALUES
+            (gen_random_uuid(), v_je_id, v_cogs_acc.id, v_cogs_acc.code, v_cogs_acc.name_ar,
+             v_total_cogs, 0, 'إثبات تكلفة البضاعة المباعة (COGS) فاتورة ' || v_inv_rec.invoice_number),
+            (gen_random_uuid(), v_je_id, v_inv_acc.id, v_inv_acc.code, v_inv_acc.name_ar,
+             0, v_total_cogs, 'صرف مخزون بضاعة فاتورة ' || v_inv_rec.invoice_number);
+        END IF;
+
+        IF COALESCE((p_payload->>'__injectFailureAfterJournal')::boolean, FALSE) THEN
+          RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'TEST_INJECTED_FAILURE';
+        END IF;
+
+        IF v_is_update THEN
+          v_recomputed := _erp_recompute_invoice('sales', v_inv_rec.id);
+          SELECT * INTO v_inv_rec FROM sales_invoices WHERE id = v_inv_rec.id;
+        END IF;
+
+        PERFORM _erp_sync_balances(v_org_id);
+      END IF;
+
+      PERFORM _erp_write_audit_log(
+        v_org_id, p_actor_user_id, v_actor_name,
+        CASE WHEN v_is_update THEN 'update' WHEN v_inv_type = 'quotation' THEN 'create' ELSE 'post' END,
+        'sales_invoice', v_inv_rec.id::text,
+        (CASE WHEN v_inv_type = 'quotation' THEN 'عرض سعر' ELSE 'فاتورة مبيعات' END) || ' رقم ' || v_inv_rec.invoice_number || ' — ' || v_cust_name || ' (' || v_inv_rec.grand_total::text || ')',
+        v_existing_json,
+        to_jsonb(v_inv_rec)
+      );
+
+      RETURN jsonb_build_object(
+        'success', true,
+        'data', jsonb_build_object(
+          'id', v_inv_rec.id, 'organizationId', v_inv_rec.organization_id, 'branchId', v_inv_rec.branch_id,
+          'invoiceType', v_inv_type, 'invoiceNumber', v_inv_rec.invoice_number,
+          'date', v_inv_rec.date, 'dueDate', v_inv_rec.due_date,
+          'customerId', v_inv_rec.customer_id, 'customerName', v_inv_rec.customer_name,
+          'customerTaxNumber', COALESCE(v_inv_rec.customer_tax_number, ''),
+          'salesRepId', v_inv_rec.sales_rep_id, 'salesRepName', COALESCE(v_inv_rec.sales_rep_name, ''),
+          'warehouseId', v_inv_rec.warehouse_id, 'posShiftId', v_inv_rec.pos_shift_id,
+          'status', v_inv_rec.status, 'paymentMethod', v_pay_method, 'paymentSplits', v_splits,
+          'items', v_item_rows, 'subtotal', v_inv_rec.subtotal, 'discountTotal', v_inv_rec.discount_total,
+          'taxTotal', v_inv_rec.tax_total, 'grandTotal', v_inv_rec.grand_total,
+          'paidAmount', v_inv_rec.paid_amount, 'returnedAmount', COALESCE(v_inv_rec.returned_amount, 0),
+          'dueAmount', v_inv_rec.due_amount, 'notes', v_raw_notes, 'createdAt', v_inv_rec.created_at
+        )
+      );
+    END;
+    $b$;
+  $f$, v_schema, v_schema);
+
+  EXECUTE format($f$
+    CREATE OR REPLACE FUNCTION %I.post_purchase_invoice(
+      p_payload JSONB,
+      p_actor_user_id UUID DEFAULT NULL
+    ) RETURNS JSONB
+    LANGUAGE plpgsql
+    SET search_path = %I, pg_temp
+    AS $b$
+    DECLARE
+      v_org_id UUID := COALESCE(NULLIF(p_payload->>'organizationId', '')::uuid, (SELECT id FROM organizations LIMIT 1));
+      v_branch_id UUID := NULLIF(p_payload->>'branchId', '')::uuid;
+      v_wh_id UUID := NULLIF(p_payload->>'warehouseId', '')::uuid;
+      v_req_id UUID := NULLIF(COALESCE(p_payload->>'clientRequestId', p_payload->>'client_request_id'), '')::uuid;
+      v_inv_id UUID := NULLIF(p_payload->>'id', '')::uuid;
+      v_supp_id UUID := NULLIF(p_payload->>'supplierId', '')::uuid;
+      v_p_type VARCHAR(50);
+      v_existing RECORD;
+      v_is_update BOOLEAN := FALSE;
+      v_existing_was_po BOOLEAN := FALSE;
+      v_date DATE := COALESCE(NULLIF(p_payload->>'date', '')::date, CURRENT_DATE);
+      v_due_date DATE := COALESCE(NULLIF(p_payload->>'dueDate', '')::date, v_date);
+      v_fiscal_year INT := EXTRACT(YEAR FROM v_date)::INT;
+      v_prefix VARCHAR(20);
+      v_inv_num VARCHAR(100) := BTRIM(COALESCE(p_payload->>'invoiceNumber', ''));
+      v_supp_name VARCHAR(255);
+      v_supp_tax VARCHAR(100);
+      v_subtotal NUMERIC(18,2) := ROUND(COALESCE((p_payload->>'subtotal')::numeric, 0), 2);
+      v_disc_total NUMERIC(18,2) := ROUND(COALESCE((p_payload->>'discountTotal')::numeric, 0), 2);
+      v_tax_total NUMERIC(18,2) := ROUND(COALESCE((p_payload->>'taxTotal')::numeric, 0), 2);
+      v_grand_total NUMERIC(18,2) := ROUND(COALESCE((p_payload->>'grandTotal')::numeric, 0), 2);
+      v_req_paid NUMERIC(18,2) := ROUND(COALESCE((p_payload->>'paidAmount')::numeric, 0), 2);
+      v_req_status VARCHAR(30) := COALESCE(NULLIF(p_payload->>'status', ''), 'unpaid');
+      v_initial_paid NUMERIC(18,2) := 0;
+      v_paid_amt NUMERIC(18,2) := 0;
+      v_due_amt NUMERIC(18,2) := 0;
+      v_final_status VARCHAR(30) := 'unpaid';
+      v_raw_notes TEXT := COALESCE(p_payload->>'notes', '');
+      v_tagged_notes TEXT;
+      v_actor_name VARCHAR(255) := COALESCE(NULLIF(p_payload->>'createdBy', ''), 'النظام');
+      v_pinv_rec RECORD;
+      v_prev_item RECORD;
+      v_pair RECORD;
+      v_it JSONB;
+      v_it_id UUID;
+      v_it_prod_id UUID;
+      v_it_wh_id UUID;
+      v_it_qty NUMERIC;
+      v_it_cost NUMERIC(18,2);
+      v_it_disc_amt NUMERIC(18,2);
+      v_it_tax_rate NUMERIC(5,2);
+      v_it_tax_amt NUMERIC(18,2);
+      v_it_total NUMERIC(18,2);
+      v_prod_name VARCHAR(255);
+      v_item_rows JSONB := '[]'::jsonb;
+      v_inv_acc RECORD;
+      v_vat_acc RECORD;
+      v_ap_acc RECORD;
+      v_net_amount NUMERIC(18,2);
+      v_je_id UUID;
+      v_je_num VARCHAR(100);
+      v_existing_json JSONB := NULL;
+      v_recomputed JSONB;
+    BEGIN
+      IF v_req_id IS NOT NULL AND v_inv_id IS NULL THEN
+        SELECT * INTO v_existing FROM purchase_invoices WHERE organization_id = v_org_id AND client_request_id = v_req_id;
+        IF FOUND THEN
+          RETURN jsonb_build_object(
+            'success', true, 'idempotent', true,
+            'data', jsonb_build_object(
+              'id', v_existing.id, 'organizationId', v_existing.organization_id, 'invoiceNumber', v_existing.invoice_number,
+              'status', v_existing.status, 'grandTotal', v_existing.grand_total,
+              'paidAmount', v_existing.paid_amount, 'returnedAmount', COALESCE(v_existing.returned_amount, 0),
+              'dueAmount', v_existing.due_amount
+            )
+          );
+        END IF;
+      END IF;
+
+      IF v_branch_id IS NULL THEN SELECT id INTO v_branch_id FROM branches WHERE organization_id = v_org_id LIMIT 1; END IF;
+      IF v_wh_id IS NULL THEN SELECT id INTO v_wh_id FROM warehouses WHERE organization_id = v_org_id ORDER BY is_default DESC, created_at ASC LIMIT 1; END IF;
+
+      IF v_inv_id IS NOT NULL THEN
+        SELECT * INTO v_existing FROM purchase_invoices WHERE id = v_inv_id;
+        IF FOUND THEN
+          v_is_update := TRUE;
+          IF position('[TYPE:purchase_order]' IN COALESCE(v_existing.notes, '')) > 0 THEN
+            v_existing_was_po := TRUE;
+          END IF;
+        END IF;
+      END IF;
+
+      v_p_type := COALESCE(
+        NULLIF(p_payload->>'invoiceType', ''),
+        CASE WHEN v_existing_was_po THEN 'purchase_order' ELSE 'purchase_invoice' END
+      );
+
+      IF v_p_type <> 'purchase_order' THEN
+        PERFORM _erp_assert_open_period(v_org_id, v_date);
+      END IF;
+
+      IF v_supp_id IS NULL THEN
+        SELECT id INTO v_supp_id FROM suppliers WHERE organization_id = v_org_id LIMIT 1;
+      END IF;
+      SELECT name_ar, COALESCE(tax_number, '') INTO v_supp_name, v_supp_tax FROM suppliers WHERE id = v_supp_id;
+      v_supp_name := COALESCE(NULLIF(p_payload->>'supplierName', ''), v_supp_name, 'مورد');
+      v_supp_tax := COALESCE(NULLIF(p_payload->>'supplierTaxNumber', ''), v_supp_tax, '');
+
+      -- Lock order: Sequence -> existing invoice -> products/stock ordered by (product_id, warehouse_id)
+      v_prefix := CASE WHEN v_p_type = 'purchase_order' THEN 'PO' ELSE 'PINV' END;
+      IF v_is_update THEN
+        IF v_inv_num = '' THEN v_inv_num := v_existing.invoice_number; END IF;
+      ELSE
+        v_inv_num := _erp_resolve_doc_number(v_org_id, v_prefix, v_fiscal_year, v_inv_num);
+      END IF;
+
+      IF v_is_update THEN
+        SELECT * INTO v_existing FROM purchase_invoices WHERE id = v_inv_id FOR UPDATE;
+        v_existing_json := to_jsonb(v_existing);
+      END IF;
+
+      IF v_p_type <> 'purchase_order' AND jsonb_typeof(p_payload->'items') = 'array' THEN
+        FOR v_pair IN
+          SELECT DISTINCT
+                 (x->>'productId')::uuid AS pid,
+                 COALESCE(NULLIF(x->>'warehouseId', '')::uuid, v_wh_id) AS wid
+            FROM jsonb_array_elements(p_payload->'items') x
+           WHERE NULLIF(x->>'productId', '') IS NOT NULL
+           ORDER BY 1, 2
+        LOOP
+          PERFORM id FROM products WHERE id = v_pair.pid FOR UPDATE;
+          INSERT INTO product_warehouse_stock (product_id, warehouse_id, quantity)
+          VALUES (v_pair.pid, v_pair.wid, 0)
+          ON CONFLICT (product_id, warehouse_id) DO NOTHING;
+          PERFORM quantity FROM product_warehouse_stock
+           WHERE product_id = v_pair.pid AND warehouse_id = v_pair.wid FOR UPDATE;
+        END LOOP;
+      END IF;
+
+      v_raw_notes := BTRIM(regexp_replace(regexp_replace(v_raw_notes, '\[TYPE:[^\]]*\]', '', 'g'), '\[DISC:[^\]]*\]', '', 'g'));
+      v_tagged_notes := '[TYPE:' || v_p_type || '][DISC:' || COALESCE(NULLIF(p_payload->>'discountType', ''), 'percentage') || ':' || COALESCE((p_payload->>'discountValue')::numeric, 0)::text || ']';
+      IF v_raw_notes <> '' THEN v_tagged_notes := v_tagged_notes || ' ' || v_raw_notes; END IF;
+
+      IF NOT v_is_update THEN
+        IF v_p_type = 'purchase_order' THEN
+          v_initial_paid := 0;
+          v_paid_amt := 0;
+          v_due_amt := v_grand_total;
+          v_final_status := COALESCE(NULLIF(v_req_status, ''), 'draft');
+        ELSE
+          v_initial_paid := LEAST(v_grand_total, GREATEST(0, CASE WHEN v_req_status = 'paid' AND v_req_paid <= 0 THEN v_grand_total ELSE v_req_paid END));
+          v_paid_amt := v_initial_paid;
+          v_due_amt := GREATEST(0, ROUND((v_grand_total - v_paid_amt)::numeric, 2));
+          v_final_status := CASE
+            WHEN v_due_amt <= 0.01 AND v_grand_total > 0 THEN 'paid'
+            WHEN v_paid_amt > 0.01 THEN 'partially_paid'
+            WHEN v_req_status = 'draft' THEN 'draft'
+            ELSE 'unpaid'
+          END;
+        END IF;
+
+        INSERT INTO purchase_invoices (
+          id, organization_id, branch_id, invoice_number, supplier_invoice_ref, date, due_date,
+          supplier_id, supplier_name, supplier_tax_number, warehouse_id, status,
+          subtotal, discount_total, tax_total, grand_total, paid_amount, returned_amount, initial_paid_amount, due_amount,
+          notes, created_by, client_request_id
+        ) VALUES (
+          COALESCE(v_inv_id, gen_random_uuid()), v_org_id, v_branch_id, v_inv_num,
+          NULLIF(p_payload->>'supplierInvoiceRef', ''), v_date, v_due_date,
+          v_supp_id, v_supp_name, NULLIF(v_supp_tax, ''), v_wh_id, v_final_status,
+          v_subtotal, v_disc_total, v_tax_total, v_grand_total, v_paid_amt, 0, v_initial_paid, v_due_amt,
+          v_tagged_notes, v_actor_name, v_req_id
+        ) RETURNING * INTO v_pinv_rec;
+      ELSE
+        IF NOT v_existing_was_po AND v_p_type <> 'purchase_order' THEN
+          FOR v_prev_item IN SELECT product_id, warehouse_id, quantity FROM purchase_invoice_items WHERE purchase_invoice_id = v_existing.id LOOP
+            IF v_prev_item.product_id IS NOT NULL AND v_prev_item.warehouse_id IS NOT NULL THEN
+              UPDATE product_warehouse_stock
+                 SET quantity = quantity - COALESCE(v_prev_item.quantity, 0)
+               WHERE product_id = v_prev_item.product_id AND warehouse_id = v_prev_item.warehouse_id;
+            END IF;
+          END LOOP;
+        END IF;
+        DELETE FROM purchase_invoice_items WHERE purchase_invoice_id = v_existing.id;
+        DELETE FROM stock_movements WHERE reference_id = v_existing.id;
+        DELETE FROM journal_entries WHERE reference_id = v_existing.id;
+
+        UPDATE purchase_invoices SET
+          supplier_invoice_ref = NULLIF(p_payload->>'supplierInvoiceRef', ''),
+          date = v_date, due_date = v_due_date, supplier_id = v_supp_id, supplier_name = v_supp_name,
+          supplier_tax_number = NULLIF(v_supp_tax, ''), warehouse_id = v_wh_id,
+          subtotal = v_subtotal, discount_total = v_disc_total, tax_total = v_tax_total, grand_total = v_grand_total,
+          notes = v_tagged_notes
+         WHERE id = v_existing.id
+         RETURNING * INTO v_pinv_rec;
+      END IF;
+
+      IF jsonb_typeof(p_payload->'items') = 'array' THEN
+        FOR v_it IN SELECT * FROM jsonb_array_elements(p_payload->'items') LOOP
+          v_it_id := COALESCE(NULLIF(v_it->>'id', '')::uuid, gen_random_uuid());
+          v_it_prod_id := NULLIF(COALESCE(v_it->>'productId', v_it->>'product_id'), '')::uuid;
+          v_it_wh_id := COALESCE(NULLIF(COALESCE(v_it->>'warehouseId', v_it->>'warehouse_id'), '')::uuid, v_wh_id);
+          v_it_qty := COALESCE((v_it->>'quantity')::numeric, 1);
+          v_it_cost := ROUND(COALESCE((v_it->>'unitCost')::numeric, (v_it->>'unit_cost')::numeric, 0), 2);
+          v_it_disc_amt := ROUND(COALESCE((v_it->>'discountAmount')::numeric, (v_it->>'discount_amount')::numeric, 0), 2);
+          v_it_tax_rate := ROUND(COALESCE((v_it->>'taxRate')::numeric, (v_it->>'tax_rate')::numeric, 14), 2);
+          v_it_tax_amt := ROUND(COALESCE((v_it->>'taxAmount')::numeric, (v_it->>'tax_amount')::numeric, 0), 2);
+          v_it_total := ROUND(COALESCE((v_it->>'total')::numeric, 0), 2);
+          SELECT name_ar INTO v_prod_name FROM products WHERE id = v_it_prod_id;
+
+          INSERT INTO purchase_invoice_items (
+            id, purchase_invoice_id, product_id, product_name, warehouse_id,
+            quantity, unit_cost, discount_amount, tax_rate, tax_amount, total
+          ) VALUES (
+            v_it_id, v_pinv_rec.id, v_it_prod_id,
+            COALESCE(NULLIF(v_it->>'productName', ''), v_prod_name, 'صنف'),
+            v_it_wh_id, ROUND(v_it_qty)::int, v_it_cost, v_it_disc_amt, v_it_tax_rate, v_it_tax_amt, v_it_total
+          );
+
+          IF v_it_prod_id IS NOT NULL AND v_p_type <> 'purchase_order' THEN
+            INSERT INTO stock_movements (
+              id, organization_id, product_id, warehouse_id, movement_type, reference_id,
+              reference_number, date, quantity, unit_cost, total_cost, balance_quantity, notes
+            ) VALUES (
+              gen_random_uuid(), v_org_id, v_it_prod_id, v_it_wh_id, 'purchase_receipt', v_pinv_rec.id,
+              v_pinv_rec.invoice_number, v_pinv_rec.date, ABS(ROUND(v_it_qty)::int), v_it_cost,
+              ABS(ROUND((v_it_cost * v_it_qty)::numeric, 2)), 0,
+              '[PARTNER:supplier:' || v_supp_id::text || ':' || v_supp_name || '] توريد مشتريات فاتورة ' || v_pinv_rec.invoice_number
+            );
+
+            UPDATE product_warehouse_stock
+               SET quantity = quantity + ROUND(v_it_qty)::int
+             WHERE product_id = v_it_prod_id AND warehouse_id = v_it_wh_id;
+
+            PERFORM _erp_recalc_kardex(v_it_prod_id, v_it_wh_id);
+          END IF;
+
+          v_item_rows := v_item_rows || jsonb_build_object(
+            'id', v_it_id, 'productId', v_it_prod_id,
+            'productName', COALESCE(NULLIF(v_it->>'productName', ''), v_prod_name, 'صنف'),
+            'warehouseId', v_it_wh_id, 'quantity', ROUND(v_it_qty)::int,
+            'unitCost', v_it_cost, 'taxRate', v_it_tax_rate, 'taxAmount', v_it_tax_amt, 'total', v_it_total
+          );
+        END LOOP;
+      END IF;
+
+      IF v_p_type <> 'purchase_order' THEN
+        SELECT id, code, name_ar INTO v_inv_acc FROM _erp_resolve_leaf_account(v_org_id, ARRAY['1103001', '1130', '1103'], 'assets');
+        SELECT id, code, name_ar INTO v_vat_acc FROM _erp_resolve_leaf_account(v_org_id, ARRAY['1105002', '1140', '1105'], 'assets');
+        SELECT id, code, name_ar INTO v_ap_acc  FROM _erp_resolve_leaf_account(v_org_id, ARRAY['2101001', '2110', '2101'], 'liabilities');
+        IF v_inv_acc.id IS NULL OR v_ap_acc.id IS NULL THEN
+          RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'COA_ACCOUNTS_MISSING';
+        END IF;
+
+        v_net_amount := GREATEST(0, ROUND((v_subtotal - v_disc_total)::numeric, 2));
+        v_je_id := gen_random_uuid();
+        v_je_num := 'JV-PURCHASE-' || v_pinv_rec.invoice_number;
+
+        INSERT INTO journal_entries (
+          id, organization_id, branch_id, entry_number, date, reference_type, reference_id,
+          description, total_debit, total_credit, is_balanced, status, created_by
+        ) VALUES (
+          v_je_id, v_org_id, v_branch_id, v_je_num, v_pinv_rec.date, 'purchase_invoice', v_pinv_rec.id,
+          'إثبات توريد ومخزون فاتورة مشتريات ' || v_pinv_rec.invoice_number || ' - ' || v_supp_name,
+          ROUND((v_net_amount + v_tax_total)::numeric, 2), v_grand_total,
+          true, 'posted', v_actor_name
+        );
+
+        INSERT INTO journal_lines (id, journal_entry_id, account_id, account_code, account_name, debit, credit, description)
+        VALUES (
+          gen_random_uuid(), v_je_id, v_inv_acc.id, v_inv_acc.code, v_inv_acc.name_ar,
+          v_net_amount, 0, 'إضافة بضاعة للمخزن بالصافي فاتورة مشتريات ' || v_pinv_rec.invoice_number
+        );
+
+        IF v_tax_total > 0 AND v_vat_acc.id IS NOT NULL THEN
+          INSERT INTO journal_lines (id, journal_entry_id, account_id, account_code, account_name, debit, credit, description)
+          VALUES (
+            gen_random_uuid(), v_je_id, v_vat_acc.id, v_vat_acc.code, v_vat_acc.name_ar,
+            v_tax_total, 0, 'ضريبة مدخلات قابلة للخصم فاتورة مشتريات ' || v_pinv_rec.invoice_number
+          );
+        END IF;
+
+        INSERT INTO journal_lines (id, journal_entry_id, account_id, account_code, account_name, debit, credit, description)
+        VALUES (
+          gen_random_uuid(), v_je_id, v_ap_acc.id, v_ap_acc.code, v_ap_acc.name_ar,
+          0, v_grand_total, '[SUB:supp_' || v_supp_id::text || '] استحقاق مورد فاتورة مشتريات ' || v_pinv_rec.invoice_number || ' - ' || v_supp_name
+        );
+
+        IF v_is_update THEN
+          v_recomputed := _erp_recompute_invoice('purchase', v_pinv_rec.id);
+          SELECT * INTO v_pinv_rec FROM purchase_invoices WHERE id = v_pinv_rec.id;
+        END IF;
+
+        PERFORM _erp_sync_balances(v_org_id);
+      END IF;
+
+      PERFORM _erp_write_audit_log(
+        v_org_id, p_actor_user_id, v_actor_name,
+        CASE WHEN v_is_update THEN 'update' WHEN v_p_type = 'purchase_order' THEN 'create' ELSE 'post' END,
+        'purchase_invoice', v_pinv_rec.id::text,
+        (CASE WHEN v_p_type = 'purchase_order' THEN 'أمر شراء' ELSE 'فاتورة مشتريات' END) || ' رقم ' || v_pinv_rec.invoice_number || ' — ' || v_supp_name || ' (' || v_pinv_rec.grand_total::text || ')',
+        v_existing_json,
+        to_jsonb(v_pinv_rec)
+      );
+
+      RETURN jsonb_build_object(
+        'success', true,
+        'data', jsonb_build_object(
+          'id', v_pinv_rec.id, 'organizationId', v_pinv_rec.organization_id, 'branchId', v_pinv_rec.branch_id,
+          'invoiceType', v_p_type, 'invoiceNumber', v_pinv_rec.invoice_number,
+          'supplierInvoiceRef', COALESCE(v_pinv_rec.supplier_invoice_ref, ''),
+          'date', v_pinv_rec.date, 'dueDate', v_pinv_rec.due_date,
+          'supplierId', v_pinv_rec.supplier_id, 'supplierName', v_pinv_rec.supplier_name,
+          'warehouseId', v_pinv_rec.warehouse_id, 'status', v_pinv_rec.status,
+          'items', v_item_rows, 'subtotal', v_pinv_rec.subtotal, 'discountTotal', v_pinv_rec.discount_total,
+          'taxTotal', v_pinv_rec.tax_total, 'grandTotal', v_pinv_rec.grand_total,
+          'paidAmount', v_pinv_rec.paid_amount, 'returnedAmount', COALESCE(v_pinv_rec.returned_amount, 0),
+          'dueAmount', v_pinv_rec.due_amount, 'notes', v_raw_notes, 'createdAt', v_pinv_rec.created_at
+        )
+      );
+    END;
+    $b$;
+  $f$, v_schema, v_schema);
+
+  EXECUTE format($f$
+    CREATE OR REPLACE FUNCTION %I.post_cash_receipt(
+      p_payload JSONB,
+      p_actor_user_id UUID DEFAULT NULL
+    ) RETURNS JSONB
+    LANGUAGE plpgsql
+    SET search_path = %I, pg_temp
+    AS $b$
+    DECLARE
+      v_org_id UUID := COALESCE(NULLIF(p_payload->>'organizationId', '')::uuid, (SELECT id FROM organizations LIMIT 1));
+      v_branch_id UUID := NULLIF(p_payload->>'branchId', '')::uuid;
+      v_req_id UUID := NULLIF(COALESCE(p_payload->>'clientRequestId', p_payload->>'client_request_id'), '')::uuid;
+      v_rcp_id UUID := NULLIF(p_payload->>'id', '')::uuid;
+      v_is_update BOOLEAN := FALSE;
+      v_existing RECORD;
+      v_existing_json JSONB := NULL;
+      v_existing_notes TEXT := '';
+      v_existing_treas_id UUID := NULL;
+      v_existing_amount NUMERIC(18,2) := 0;
+      v_existing_pay_num VARCHAR(100) := '';
+      v_treas_id UUID := NULLIF(p_payload->>'treasuryAccountId', '')::uuid;
+      v_cust_id UUID := NULLIF(p_payload->>'customerId', '')::uuid;
+      v_credit_acc_id UUID := NULLIF(p_payload->>'creditAccountId', '')::uuid;
+      v_cc_id UUID := NULLIF(p_payload->>'costCenterId', '')::uuid;
+      v_date DATE := COALESCE(NULLIF(p_payload->>'date', '')::date, CURRENT_DATE);
+      v_fiscal_year INT := EXTRACT(YEAR FROM v_date)::INT;
+      v_amount NUMERIC(18,2) := ROUND(COALESCE((p_payload->>'amount')::numeric, 0), 2);
+      v_rcp_num VARCHAR(100) := BTRIM(COALESCE(p_payload->>'receiptNumber', ''));
+      v_received_from VARCHAR(255) := COALESCE(NULLIF(BTRIM(COALESCE(p_payload->>'receivedFrom', '')), ''), 'عميل / جهة توريد');
+      v_notes TEXT;
+      v_treas RECORD;
+      v_tr_gl RECORD;
+      v_cr_acc RECORD;
+      v_alloc_sum NUMERIC(18,2) := 0;
+      v_alloc_item RECORD;
+      v_inv_rec RECORD;
+      v_other_alloc NUMERIC(18,2);
+      v_ret_sum NUMERIC(18,2);
+      v_eff_ret NUMERIC(18,2);
+      v_rem_due NUMERIC(18,2);
+      v_enriched_allocs JSONB := '[]'::jsonb;
+      v_affected_inv_ids UUID[] := ARRAY[]::UUID[];
+      v_affected_id UUID;
+      v_rcp RECORD;
+      v_je_id UUID;
+      v_je_num VARCHAR(100);
+      v_actor_name VARCHAR(255) := COALESCE(NULLIF(p_payload->>'createdBy', ''), 'النظام');
+      v_sub_tag TEXT;
+      v_treas_tag TEXT;
+    BEGIN
+      IF v_rcp_id IS NOT NULL THEN
+        SELECT * INTO v_existing FROM cash_receipts WHERE id = v_rcp_id;
+        IF FOUND THEN
+          v_is_update := TRUE;
+          v_existing_json := to_jsonb(v_existing);
+          v_existing_notes := COALESCE(v_existing.notes, '');
+        END IF;
+      END IF;
+
+      IF NOT v_is_update AND v_req_id IS NOT NULL THEN
+        SELECT * INTO v_existing FROM cash_receipts WHERE organization_id = v_org_id AND client_request_id = v_req_id;
+        IF FOUND THEN
+          SELECT COALESCE(jsonb_agg(jsonb_build_object('invoiceId', va.invoice_id, 'invoiceNumber', va.invoice_number, 'amount', va.amount)), '[]'::jsonb)
+            INTO v_enriched_allocs
+            FROM voucher_allocations va WHERE va.voucher_type = 'cash_receipt' AND va.voucher_id = v_existing.id;
+          RETURN jsonb_build_object(
+            'success', true, 'idempotent', true,
+            'data', jsonb_build_object(
+              'id', v_existing.id, 'organizationId', v_existing.organization_id, 'branchId', v_existing.branch_id,
+              'receiptNumber', v_existing.receipt_number, 'date', v_existing.date,
+              'treasuryAccountId', v_existing.treasury_account_id, 'amount', v_existing.amount,
+              'customerId', v_existing.customer_id, 'creditAccountId', v_existing.credit_account_id,
+              'notes', COALESCE(v_existing.notes, ''), 'invoiceAllocations', v_enriched_allocs
+            )
+          );
+        END IF;
+      END IF;
+
+      IF v_amount <= 0 THEN
+        RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'INVALID_VOUCHER_AMOUNT';
+      END IF;
+      PERFORM _erp_assert_open_period(v_org_id, v_date);
+
+      IF v_branch_id IS NULL THEN SELECT id INTO v_branch_id FROM branches WHERE organization_id = v_org_id LIMIT 1; END IF;
+      IF v_treas_id IS NULL AND v_is_update THEN v_treas_id := v_existing.treasury_account_id; END IF;
+      IF v_treas_id IS NULL THEN SELECT id INTO v_treas_id FROM treasury_accounts WHERE organization_id = v_org_id ORDER BY is_default DESC, created_at ASC LIMIT 1; END IF;
+
+      -- 1) Lock Sequence
+      IF v_is_update THEN
+        IF v_rcp_num = '' THEN v_rcp_num := v_existing.receipt_number; END IF;
+      ELSE
+        v_rcp_num := _erp_resolve_doc_number(v_org_id, 'RCP', v_fiscal_year, v_rcp_num);
+      END IF;
+
+      -- 2) Lock Treasury
+      SELECT * INTO v_treas FROM treasury_accounts WHERE id = v_treas_id FOR UPDATE;
+      IF NOT FOUND THEN
+        RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'TREASURY_NOT_FOUND';
+      END IF;
+
+      -- 3) Lock all referenced invoices in deterministic ORDER BY id
+      IF jsonb_typeof(p_payload->'invoiceAllocations') = 'array' THEN
+        FOR v_alloc_item IN
+          SELECT (x->>'invoiceId')::uuid AS inv_id, ROUND(SUM((x->>'amount')::numeric), 2) AS alloc_amt
+            FROM jsonb_array_elements(p_payload->'invoiceAllocations') x
+           WHERE NULLIF(x->>'invoiceId', '') IS NOT NULL
+           GROUP BY 1
+           ORDER BY 1
+        LOOP
+          IF v_alloc_item.alloc_amt < 0 THEN
+            RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'NEGATIVE_ALLOCATION';
+          END IF;
+          IF v_alloc_item.alloc_amt = 0 THEN CONTINUE; END IF;
+
+          v_alloc_sum := ROUND((v_alloc_sum + v_alloc_item.alloc_amt)::numeric, 2);
+          SELECT * INTO v_inv_rec FROM sales_invoices WHERE id = v_alloc_item.inv_id FOR UPDATE;
+          IF NOT FOUND THEN
+            RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'INVOICE_NOT_FOUND';
+          END IF;
+
+          SELECT ROUND(COALESCE(SUM(va.amount), 0)::numeric, 2) INTO v_other_alloc
+            FROM voucher_allocations va
+           WHERE va.voucher_type IN ('cash_receipt', 'receipt')
+             AND va.invoice_id = v_alloc_item.inv_id
+             AND (NOT v_is_update OR va.voucher_id <> v_rcp_id);
+
+          SELECT ROUND(COALESCE(SUM(sr.grand_total), 0)::numeric, 2) INTO v_ret_sum
+            FROM sales_returns sr
+           WHERE sr.original_invoice_id = v_alloc_item.inv_id
+             AND COALESCE(sr.status, 'completed') <> 'cancelled';
+
+          v_eff_ret := GREATEST(ROUND(COALESCE(v_inv_rec.returned_amount, 0)::numeric, 2), v_ret_sum);
+          v_rem_due := GREATEST(0, ROUND((ROUND(v_inv_rec.grand_total::numeric, 2) - v_eff_ret - ROUND(COALESCE(v_inv_rec.initial_paid_amount, 0)::numeric, 2) - v_other_alloc)::numeric, 2));
+
+          IF v_alloc_item.alloc_amt > v_rem_due + 0.005 THEN
+            RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'ALLOCATION_EXCEEDS_INVOICE_DUE',
+              DETAIL = jsonb_build_object('invoiceNumber', v_inv_rec.invoice_number, 'allocated', v_alloc_item.alloc_amt, 'remainingDue', v_rem_due)::text;
+          END IF;
+
+          v_enriched_allocs := v_enriched_allocs || jsonb_build_object(
+            'invoiceId', v_alloc_item.inv_id,
+            'invoiceNumber', v_inv_rec.invoice_number,
+            'amount', v_alloc_item.alloc_amt
+          );
+          v_affected_inv_ids := array_append(v_affected_inv_ids, v_alloc_item.inv_id);
+        END LOOP;
+      END IF;
+
+      IF v_alloc_sum > v_amount + 0.005 THEN
+        RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'ALLOCATION_EXCEEDS_VOUCHER',
+          DETAIL = jsonb_build_object('allocatedTotal', v_alloc_sum, 'voucherAmount', v_amount)::text;
+      END IF;
+
+      -- Collect previously linked invoice IDs so unlinked invoices also recompute
+      IF v_is_update THEN
+        FOR v_affected_id IN SELECT invoice_id FROM voucher_allocations WHERE voucher_type = 'cash_receipt' AND voucher_id = v_rcp_id ORDER BY invoice_id LOOP
+          IF NOT (v_affected_id = ANY(v_affected_inv_ids)) THEN
+            PERFORM id FROM sales_invoices WHERE id = v_affected_id FOR UPDATE;
+            v_affected_inv_ids := array_append(v_affected_inv_ids, v_affected_id);
+          END IF;
+        END LOOP;
+      END IF;
+
+      -- Resolve accounts (leaf only)
+      IF v_credit_acc_id IS NOT NULL THEN
+        SELECT id, code, name_ar INTO v_cr_acc FROM accounts a WHERE a.id = v_credit_acc_id
+           AND NOT EXISTS (
+             SELECT 1 FROM accounts c
+              WHERE c.id <> a.id
+                AND (c.parent_id = a.id OR (c.parent_id IS NULL AND c.organization_id = a.organization_id AND length(c.code) > length(a.code) AND left(c.code, length(a.code)) = a.code))
+           );
+        IF NOT FOUND THEN v_credit_acc_id := NULL; END IF;
+      END IF;
+      IF v_credit_acc_id IS NULL THEN
+        IF v_cust_id IS NOT NULL THEN
+          SELECT id, code, name_ar INTO v_cr_acc FROM _erp_resolve_leaf_account(v_org_id, ARRAY['1102001', '1120', '1102'], 'assets');
+        ELSE
+          SELECT id, code, name_ar INTO v_cr_acc FROM _erp_resolve_leaf_account(v_org_id, ARRAY['4101001', '1102001'], 'revenue');
+        END IF;
+      END IF;
+
+      IF v_treas.gl_account_id IS NOT NULL THEN
+        SELECT id, code, name_ar INTO v_tr_gl FROM accounts a WHERE a.id = v_treas.gl_account_id
+           AND NOT EXISTS (
+             SELECT 1 FROM accounts c
+              WHERE c.id <> a.id
+                AND (c.parent_id = a.id OR (c.parent_id IS NULL AND c.organization_id = a.organization_id AND length(c.code) > length(a.code) AND left(c.code, length(a.code)) = a.code))
+           );
+        IF NOT FOUND THEN v_treas.gl_account_id := NULL; END IF;
+      END IF;
+      IF v_treas.gl_account_id IS NULL THEN
+        IF v_treas.type IN ('bank', 'bank_account') THEN
+          SELECT id, code, name_ar INTO v_tr_gl FROM _erp_resolve_leaf_account(v_org_id, ARRAY['1101002', '1101001'], 'assets');
+        ELSE
+          SELECT id, code, name_ar INTO v_tr_gl FROM _erp_resolve_leaf_account(v_org_id, ARRAY['1101001', '1101002'], 'assets');
+        END IF;
+      END IF;
+
+      IF v_tr_gl.id IS NULL OR v_cr_acc.id IS NULL THEN
+        RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'COA_ACCOUNTS_MISSING';
+      END IF;
+
+      v_notes := BTRIM(regexp_replace(COALESCE(p_payload->>'notes', v_existing_notes, ''), '\[ALLOC:\[.*?\]\]', '', 'g'));
+
+      IF NOT v_is_update THEN
+        INSERT INTO cash_receipts (
+          id, organization_id, branch_id, receipt_number, date, treasury_account_id, amount,
+          currency, received_from, customer_id, credit_account_id, cost_center_id, notes, created_by, client_request_id
+        ) VALUES (
+          COALESCE(v_rcp_id, gen_random_uuid()), v_org_id, v_branch_id, v_rcp_num, v_date, v_treas_id, v_amount,
+          COALESCE(NULLIF(p_payload->>'currency', ''), 'EGP'), v_received_from, v_cust_id, v_cr_acc.id, v_cc_id,
+          v_notes, v_actor_name, v_req_id
+        ) RETURNING * INTO v_rcp;
+      ELSE
+        UPDATE cash_receipts SET
+          receipt_number = v_rcp_num, date = v_date, treasury_account_id = v_treas_id, amount = v_amount,
+          currency = COALESCE(NULLIF(p_payload->>'currency', ''), currency),
+          received_from = v_received_from, customer_id = v_cust_id, credit_account_id = v_cr_acc.id,
+          cost_center_id = v_cc_id, notes = v_notes
+         WHERE id = v_rcp_id
+         RETURNING * INTO v_rcp;
+      END IF;
+
+      -- Replace voucher_allocations rows
+      DELETE FROM voucher_allocations WHERE voucher_type = 'cash_receipt' AND voucher_id = v_rcp.id;
+      IF jsonb_array_length(v_enriched_allocs) > 0 THEN
+        INSERT INTO voucher_allocations (id, organization_id, voucher_type, voucher_id, invoice_id, invoice_number, amount)
+        SELECT gen_random_uuid(), v_org_id, 'cash_receipt', v_rcp.id, (x->>'invoiceId')::uuid, x->>'invoiceNumber', (x->>'amount')::numeric
+          FROM jsonb_array_elements(v_enriched_allocs) x;
+      END IF;
+
+      -- Replace journal entry cleanly
+      v_je_num := 'JV-RCP-' || v_rcp.receipt_number;
+      DELETE FROM journal_entries WHERE organization_id = v_org_id AND (reference_id = v_rcp.id OR entry_number = v_je_num);
+
+      v_je_id := gen_random_uuid();
+      v_treas_tag := '[SUB:treas_' || v_treas.id::text || ']';
+      v_sub_tag := CASE WHEN v_rcp.customer_id IS NOT NULL THEN '[SUB:cust_' || v_rcp.customer_id::text || '] ' ELSE '' END;
+
+      INSERT INTO journal_entries (
+        id, organization_id, branch_id, entry_number, date, reference_type, reference_id,
+        description, total_debit, total_credit, is_balanced, status, created_by
+      ) VALUES (
+        v_je_id, v_org_id, v_branch_id, v_je_num, v_rcp.date, 'cash_receipt', v_rcp.id,
+        'قيد سند قبض ' || v_rcp.receipt_number || ' من ' || v_rcp.received_from,
+        v_amount, v_amount, true, 'posted', v_actor_name
+      );
+
+      INSERT INTO journal_lines (id, journal_entry_id, account_id, account_code, account_name, debit, credit, cost_center_id, description)
+      VALUES
+        (gen_random_uuid(), v_je_id, v_tr_gl.id, v_tr_gl.code, v_tr_gl.name_ar, v_amount, 0, NULL,
+         v_treas_tag || ' سند قبض ' || v_rcp.receipt_number || ' - ' || v_treas.name_ar || ' من ' || v_rcp.received_from),
+        (gen_random_uuid(), v_je_id, v_cr_acc.id, v_cr_acc.code, v_cr_acc.name_ar, 0, v_amount, v_cc_id,
+         v_sub_tag || 'سداد وسند قبض ' || v_rcp.receipt_number || ' - ' || v_rcp.received_from);
+
+      IF COALESCE((p_payload->>'__injectFailureAfterJournal')::boolean, FALSE) THEN
+        RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'TEST_INJECTED_FAILURE';
+      END IF;
+
+      -- Recompute all affected invoices
+      IF array_length(v_affected_inv_ids, 1) > 0 THEN
+        FOR v_affected_id IN SELECT DISTINCT unnest(v_affected_inv_ids) ORDER BY 1 LOOP
+          PERFORM _erp_recompute_invoice('sales', v_affected_id);
+        END LOOP;
+      END IF;
+
+      PERFORM _erp_sync_balances(v_org_id);
+      PERFORM _erp_write_audit_log(
+        v_org_id, p_actor_user_id, v_actor_name,
+        CASE WHEN v_is_update THEN 'update' ELSE 'create' END,
+        'cash_receipt', v_rcp.id::text,
+        'سند قبض رقم ' || v_rcp.receipt_number || ' بمبلغ ' || v_amount::text || ' من ' || v_rcp.received_from,
+        v_existing_json,
+        to_jsonb(v_rcp) || jsonb_build_object('invoiceAllocations', v_enriched_allocs)
+      );
+
+      RETURN jsonb_build_object(
+        'success', true,
+        'data', jsonb_build_object(
+          'id', v_rcp.id, 'organizationId', v_rcp.organization_id, 'branchId', v_rcp.branch_id,
+          'receiptNumber', v_rcp.receipt_number, 'date', v_rcp.date, 'treasuryAccountId', v_rcp.treasury_account_id,
+          'amount', v_rcp.amount, 'currency', v_rcp.currency, 'receivedFrom', v_rcp.received_from,
+          'customerId', v_rcp.customer_id, 'creditAccountId', v_rcp.credit_account_id,
+          'costCenterId', v_rcp.cost_center_id, 'notes', COALESCE(v_rcp.notes, ''),
+          'invoiceAllocations', v_enriched_allocs, 'createdBy', COALESCE(v_rcp.created_by, ''), 'createdAt', v_rcp.created_at
+        ),
+        'journalEntry', jsonb_build_object('id', v_je_id, 'entryNumber', v_je_num, 'totalDebit', v_amount, 'totalCredit', v_amount)
+      );
+    END;
+    $b$;
+  $f$, v_schema, v_schema);
+
+  EXECUTE format($f$
+    CREATE OR REPLACE FUNCTION %I.post_cash_payment(
+      p_payload JSONB,
+      p_actor_user_id UUID DEFAULT NULL
+    ) RETURNS JSONB
+    LANGUAGE plpgsql
+    SET search_path = %I, pg_temp
+    AS $b$
+    DECLARE
+      v_org_id UUID := COALESCE(NULLIF(p_payload->>'organizationId', '')::uuid, (SELECT id FROM organizations LIMIT 1));
+      v_branch_id UUID := NULLIF(p_payload->>'branchId', '')::uuid;
+      v_req_id UUID := NULLIF(COALESCE(p_payload->>'clientRequestId', p_payload->>'client_request_id'), '')::uuid;
+      v_pay_id UUID := NULLIF(p_payload->>'id', '')::uuid;
+      v_is_update BOOLEAN := FALSE;
+      v_existing RECORD;
+      v_existing_json JSONB := NULL;
+      v_existing_notes TEXT := '';
+      v_existing_treas_id UUID := NULL;
+      v_existing_amount NUMERIC(18,2) := 0;
+      v_existing_pay_num VARCHAR(100) := '';
+      v_treas_id UUID := NULLIF(p_payload->>'treasuryAccountId', '')::uuid;
+      v_supp_id UUID := NULLIF(p_payload->>'supplierId', '')::uuid;
+      v_debit_acc_id UUID := NULLIF(p_payload->>'debitAccountId', '')::uuid;
+      v_cc_id UUID := NULLIF(p_payload->>'costCenterId', '')::uuid;
+      v_date DATE := COALESCE(NULLIF(p_payload->>'date', '')::date, CURRENT_DATE);
+      v_fiscal_year INT := EXTRACT(YEAR FROM v_date)::INT;
+      v_amount NUMERIC(18,2) := ROUND(COALESCE((p_payload->>'amount')::numeric, 0), 2);
+      v_pay_num VARCHAR(100) := BTRIM(COALESCE(p_payload->>'paymentNumber', ''));
+      v_paid_to VARCHAR(255) := COALESCE(NULLIF(BTRIM(COALESCE(p_payload->>'paidTo', '')), ''), 'مورد / جهة صرف');
+      v_allow_override BOOLEAN := COALESCE((p_payload->>'allowNegativeOverride')::boolean, FALSE);
+      v_allow_neg_treas BOOLEAN := FALSE;
+      v_notes TEXT;
+      v_treas RECORD;
+      v_avail_bal NUMERIC(18,2);
+      v_tr_gl RECORD;
+      v_dr_acc RECORD;
+      v_alloc_sum NUMERIC(18,2) := 0;
+      v_alloc_item RECORD;
+      v_inv_rec RECORD;
+      v_other_alloc NUMERIC(18,2);
+      v_ret_sum NUMERIC(18,2);
+      v_eff_ret NUMERIC(18,2);
+      v_rem_due NUMERIC(18,2);
+      v_enriched_allocs JSONB := '[]'::jsonb;
+      v_affected_inv_ids UUID[] := ARRAY[]::UUID[];
+      v_affected_id UUID;
+      v_pay RECORD;
+      v_je_id UUID;
+      v_je_num VARCHAR(100);
+      v_actor_name VARCHAR(255) := COALESCE(NULLIF(p_payload->>'createdBy', ''), 'النظام');
+      v_sub_tag TEXT;
+      v_treas_tag TEXT;
+    BEGIN
+      IF v_pay_id IS NOT NULL THEN
+        SELECT * INTO v_existing FROM cash_payments WHERE id = v_pay_id;
+        IF FOUND THEN
+          v_is_update := TRUE;
+          v_existing_json := to_jsonb(v_existing);
+          v_existing_notes := COALESCE(v_existing.notes, '');
+          v_existing_treas_id := v_existing.treasury_account_id;
+          v_existing_amount := ROUND(COALESCE(v_existing.amount, 0)::numeric, 2);
+          v_existing_pay_num := COALESCE(v_existing.payment_number, '');
+        END IF;
+      END IF;
+
+      IF NOT v_is_update AND v_req_id IS NOT NULL THEN
+        SELECT * INTO v_existing FROM cash_payments WHERE organization_id = v_org_id AND client_request_id = v_req_id;
+        IF FOUND THEN
+          SELECT COALESCE(jsonb_agg(jsonb_build_object('invoiceId', va.invoice_id, 'invoiceNumber', va.invoice_number, 'amount', va.amount)), '[]'::jsonb)
+            INTO v_enriched_allocs
+            FROM voucher_allocations va WHERE va.voucher_type = 'cash_payment' AND va.voucher_id = v_existing.id;
+          RETURN jsonb_build_object(
+            'success', true, 'idempotent', true,
+            'data', jsonb_build_object(
+              'id', v_existing.id, 'organizationId', v_existing.organization_id, 'branchId', v_existing.branch_id,
+              'paymentNumber', v_existing.payment_number, 'date', v_existing.date,
+              'treasuryAccountId', v_existing.treasury_account_id, 'amount', v_existing.amount,
+              'supplierId', v_existing.supplier_id, 'debitAccountId', v_existing.debit_account_id,
+              'notes', COALESCE(v_existing.notes, ''), 'invoiceAllocations', v_enriched_allocs
+            )
+          );
+        END IF;
+      END IF;
+
+      IF v_amount <= 0 THEN
+        RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'INVALID_VOUCHER_AMOUNT';
+      END IF;
+      PERFORM _erp_assert_open_period(v_org_id, v_date);
+
+      IF v_branch_id IS NULL THEN SELECT id INTO v_branch_id FROM branches WHERE organization_id = v_org_id LIMIT 1; END IF;
+      IF v_treas_id IS NULL AND v_is_update THEN v_treas_id := v_existing_treas_id; END IF;
+      IF v_treas_id IS NULL THEN SELECT id INTO v_treas_id FROM treasury_accounts WHERE organization_id = v_org_id ORDER BY is_default DESC, created_at ASC LIMIT 1; END IF;
+      SELECT COALESCE(allow_negative_treasury, FALSE) INTO v_allow_neg_treas FROM organizations WHERE id = v_org_id;
+
+      -- 1) Lock Sequence
+      IF v_is_update THEN
+        IF v_pay_num = '' THEN v_pay_num := v_existing_pay_num; END IF;
+      ELSE
+        v_pay_num := _erp_resolve_doc_number(v_org_id, 'PAY', v_fiscal_year, v_pay_num);
+      END IF;
+
+      -- 2) Lock Treasury & enforce balance
+      SELECT * INTO v_treas FROM treasury_accounts WHERE id = v_treas_id FOR UPDATE;
+      IF NOT FOUND THEN
+        RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'TREASURY_NOT_FOUND';
+      END IF;
+
+      v_avail_bal := _erp_get_treasury_ledger_balance(v_org_id, v_treas_id);
+      IF v_is_update AND v_existing_treas_id = v_treas_id THEN
+        v_avail_bal := ROUND((v_avail_bal + v_existing_amount)::numeric, 2);
+      END IF;
+
+      IF v_amount > v_avail_bal + 0.0001 AND NOT v_allow_neg_treas AND NOT v_allow_override THEN
+        RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'INSUFFICIENT_TREASURY_BALANCE',
+          DETAIL = jsonb_build_object('treasuryName', v_treas.name_ar, 'availableBalance', v_avail_bal, 'requestedAmount', v_amount)::text;
+      END IF;
+
+      -- 3) Lock all referenced purchase_invoices in ORDER BY id
+      IF jsonb_typeof(p_payload->'invoiceAllocations') = 'array' THEN
+        FOR v_alloc_item IN
+          SELECT (x->>'invoiceId')::uuid AS inv_id, ROUND(SUM((x->>'amount')::numeric), 2) AS alloc_amt
+            FROM jsonb_array_elements(p_payload->'invoiceAllocations') x
+           WHERE NULLIF(x->>'invoiceId', '') IS NOT NULL
+           GROUP BY 1
+           ORDER BY 1
+        LOOP
+          IF v_alloc_item.alloc_amt < 0 THEN
+            RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'NEGATIVE_ALLOCATION';
+          END IF;
+          IF v_alloc_item.alloc_amt = 0 THEN CONTINUE; END IF;
+
+          v_alloc_sum := ROUND((v_alloc_sum + v_alloc_item.alloc_amt)::numeric, 2);
+          SELECT * INTO v_inv_rec FROM purchase_invoices WHERE id = v_alloc_item.inv_id FOR UPDATE;
+          IF NOT FOUND THEN
+            RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'INVOICE_NOT_FOUND';
+          END IF;
+
+          SELECT ROUND(COALESCE(SUM(va.amount), 0)::numeric, 2) INTO v_other_alloc
+            FROM voucher_allocations va
+           WHERE va.voucher_type IN ('cash_payment', 'payment')
+             AND va.invoice_id = v_alloc_item.inv_id
+             AND (NOT v_is_update OR va.voucher_id <> v_pay_id);
+
+          SELECT ROUND(COALESCE(SUM(pr.grand_total), 0)::numeric, 2) INTO v_ret_sum
+            FROM purchase_returns pr
+           WHERE pr.original_invoice_id = v_alloc_item.inv_id
+             AND COALESCE(pr.status, 'completed') <> 'cancelled';
+
+          v_eff_ret := GREATEST(ROUND(COALESCE(v_inv_rec.returned_amount, 0)::numeric, 2), v_ret_sum);
+          v_rem_due := GREATEST(0, ROUND((ROUND(v_inv_rec.grand_total::numeric, 2) - v_eff_ret - ROUND(COALESCE(v_inv_rec.initial_paid_amount, 0)::numeric, 2) - v_other_alloc)::numeric, 2));
+
+          IF v_alloc_item.alloc_amt > v_rem_due + 0.005 THEN
+            RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'ALLOCATION_EXCEEDS_INVOICE_DUE',
+              DETAIL = jsonb_build_object('invoiceNumber', v_inv_rec.invoice_number, 'allocated', v_alloc_item.alloc_amt, 'remainingDue', v_rem_due)::text;
+          END IF;
+
+          v_enriched_allocs := v_enriched_allocs || jsonb_build_object(
+            'invoiceId', v_alloc_item.inv_id,
+            'invoiceNumber', v_inv_rec.invoice_number,
+            'amount', v_alloc_item.alloc_amt
+          );
+          v_affected_inv_ids := array_append(v_affected_inv_ids, v_alloc_item.inv_id);
+        END LOOP;
+      END IF;
+
+      IF v_alloc_sum > v_amount + 0.005 THEN
+        RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'ALLOCATION_EXCEEDS_VOUCHER',
+          DETAIL = jsonb_build_object('allocatedTotal', v_alloc_sum, 'voucherAmount', v_amount)::text;
+      END IF;
+
+      IF v_is_update THEN
+        FOR v_affected_id IN SELECT invoice_id FROM voucher_allocations WHERE voucher_type = 'cash_payment' AND voucher_id = v_pay_id ORDER BY invoice_id LOOP
+          IF NOT (v_affected_id = ANY(v_affected_inv_ids)) THEN
+            PERFORM id FROM purchase_invoices WHERE id = v_affected_id FOR UPDATE;
+            v_affected_inv_ids := array_append(v_affected_inv_ids, v_affected_id);
+          END IF;
+        END LOOP;
+      END IF;
+
+      IF v_debit_acc_id IS NOT NULL THEN
+        SELECT id, code, name_ar INTO v_dr_acc FROM accounts a WHERE a.id = v_debit_acc_id
+           AND NOT EXISTS (
+             SELECT 1 FROM accounts c
+              WHERE c.id <> a.id
+                AND (c.parent_id = a.id OR (c.parent_id IS NULL AND c.organization_id = a.organization_id AND length(c.code) > length(a.code) AND left(c.code, length(a.code)) = a.code))
+           );
+        IF NOT FOUND THEN v_debit_acc_id := NULL; END IF;
+      END IF;
+      IF v_debit_acc_id IS NULL THEN
+        IF v_supp_id IS NOT NULL THEN
+          SELECT id, code, name_ar INTO v_dr_acc FROM _erp_resolve_leaf_account(v_org_id, ARRAY['2101001', '2110', '2101'], 'liabilities');
+        ELSE
+          SELECT id, code, name_ar INTO v_dr_acc FROM _erp_resolve_leaf_account(v_org_id, ARRAY['5201001', '5202001', '5201', '2101001'], 'expense');
+        END IF;
+      END IF;
+
+      IF v_treas.gl_account_id IS NOT NULL THEN
+        SELECT id, code, name_ar INTO v_tr_gl FROM accounts a WHERE a.id = v_treas.gl_account_id
+           AND NOT EXISTS (
+             SELECT 1 FROM accounts c
+              WHERE c.id <> a.id
+                AND (c.parent_id = a.id OR (c.parent_id IS NULL AND c.organization_id = a.organization_id AND length(c.code) > length(a.code) AND left(c.code, length(a.code)) = a.code))
+           );
+        IF NOT FOUND THEN v_treas.gl_account_id := NULL; END IF;
+      END IF;
+      IF v_treas.gl_account_id IS NULL THEN
+        IF v_treas.type IN ('bank', 'bank_account') THEN
+          SELECT id, code, name_ar INTO v_tr_gl FROM _erp_resolve_leaf_account(v_org_id, ARRAY['1101002', '1101001'], 'assets');
+        ELSE
+          SELECT id, code, name_ar INTO v_tr_gl FROM _erp_resolve_leaf_account(v_org_id, ARRAY['1101001', '1101002'], 'assets');
+        END IF;
+      END IF;
+
+      IF v_tr_gl.id IS NULL OR v_dr_acc.id IS NULL THEN
+        RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'COA_ACCOUNTS_MISSING';
+      END IF;
+
+      v_notes := BTRIM(regexp_replace(COALESCE(p_payload->>'notes', v_existing_notes, ''), '\[ALLOC:\[.*?\]\]', '', 'g'));
+
+      IF NOT v_is_update THEN
+        INSERT INTO cash_payments (
+          id, organization_id, branch_id, payment_number, date, treasury_account_id, amount,
+          currency, paid_to, supplier_id, debit_account_id, cost_center_id, notes, created_by, client_request_id
+        ) VALUES (
+          COALESCE(v_pay_id, gen_random_uuid()), v_org_id, v_branch_id, v_pay_num, v_date, v_treas_id, v_amount,
+          COALESCE(NULLIF(p_payload->>'currency', ''), 'EGP'), v_paid_to, v_supp_id, v_dr_acc.id, v_cc_id,
+          v_notes, v_actor_name, v_req_id
+        ) RETURNING * INTO v_pay;
+      ELSE
+        UPDATE cash_payments SET
+          payment_number = v_pay_num, date = v_date, treasury_account_id = v_treas_id, amount = v_amount,
+          currency = COALESCE(NULLIF(p_payload->>'currency', ''), currency),
+          paid_to = v_paid_to, supplier_id = v_supp_id, debit_account_id = v_dr_acc.id,
+          cost_center_id = v_cc_id, notes = v_notes
+         WHERE id = v_pay_id
+         RETURNING * INTO v_pay;
+      END IF;
+
+      DELETE FROM voucher_allocations WHERE voucher_type = 'cash_payment' AND voucher_id = v_pay.id;
+      IF jsonb_array_length(v_enriched_allocs) > 0 THEN
+        INSERT INTO voucher_allocations (id, organization_id, voucher_type, voucher_id, invoice_id, invoice_number, amount)
+        SELECT gen_random_uuid(), v_org_id, 'cash_payment', v_pay.id, (x->>'invoiceId')::uuid, x->>'invoiceNumber', (x->>'amount')::numeric
+          FROM jsonb_array_elements(v_enriched_allocs) x;
+      END IF;
+
+      v_je_num := 'JV-PAY-' || v_pay.payment_number;
+      DELETE FROM journal_entries WHERE organization_id = v_org_id AND (reference_id = v_pay.id OR entry_number = v_je_num);
+
+      v_je_id := gen_random_uuid();
+      v_treas_tag := '[SUB:treas_' || v_treas.id::text || ']';
+      v_sub_tag := CASE WHEN v_pay.supplier_id IS NOT NULL THEN '[SUB:supp_' || v_pay.supplier_id::text || '] ' ELSE '' END;
+
+      INSERT INTO journal_entries (
+        id, organization_id, branch_id, entry_number, date, reference_type, reference_id,
+        description, total_debit, total_credit, is_balanced, status, created_by
+      ) VALUES (
+        v_je_id, v_org_id, v_branch_id, v_je_num, v_pay.date, 'cash_payment', v_pay.id,
+        'قيد سند صرف ' || v_pay.payment_number || ' إلى ' || v_pay.paid_to,
+        v_amount, v_amount, true, 'posted', v_actor_name
+      );
+
+      INSERT INTO journal_lines (id, journal_entry_id, account_id, account_code, account_name, debit, credit, cost_center_id, description)
+      VALUES
+        (gen_random_uuid(), v_je_id, v_dr_acc.id, v_dr_acc.code, v_dr_acc.name_ar, v_amount, 0, v_cc_id,
+         v_sub_tag || 'سند صرف ' || v_pay.payment_number || ' لصالح ' || v_pay.paid_to),
+        (gen_random_uuid(), v_je_id, v_tr_gl.id, v_tr_gl.code, v_tr_gl.name_ar, 0, v_amount, NULL,
+         v_treas_tag || ' صرف نقدي سند رقم ' || v_pay.payment_number || ' من ' || v_treas.name_ar);
+
+      IF COALESCE((p_payload->>'__injectFailureAfterJournal')::boolean, FALSE) THEN
+        RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'TEST_INJECTED_FAILURE';
+      END IF;
+
+      IF array_length(v_affected_inv_ids, 1) > 0 THEN
+        FOR v_affected_id IN SELECT DISTINCT unnest(v_affected_inv_ids) ORDER BY 1 LOOP
+          PERFORM _erp_recompute_invoice('purchase', v_affected_id);
+        END LOOP;
+      END IF;
+
+      PERFORM _erp_sync_balances(v_org_id);
+      PERFORM _erp_write_audit_log(
+        v_org_id, p_actor_user_id, v_actor_name,
+        CASE WHEN v_is_update THEN 'update' ELSE 'create' END,
+        'cash_payment', v_pay.id::text,
+        'سند صرف رقم ' || v_pay.payment_number || ' بمبلغ ' || v_amount::text || ' لصالح ' || v_pay.paid_to,
+        v_existing_json,
+        to_jsonb(v_pay) || jsonb_build_object('invoiceAllocations', v_enriched_allocs)
+      );
+
+      RETURN jsonb_build_object(
+        'success', true,
+        'data', jsonb_build_object(
+          'id', v_pay.id, 'organizationId', v_pay.organization_id, 'branchId', v_pay.branch_id,
+          'paymentNumber', v_pay.payment_number, 'date', v_pay.date, 'treasuryAccountId', v_pay.treasury_account_id,
+          'amount', v_pay.amount, 'currency', v_pay.currency, 'paidTo', v_pay.paid_to,
+          'supplierId', v_pay.supplier_id, 'debitAccountId', v_pay.debit_account_id,
+          'costCenterId', v_pay.cost_center_id, 'notes', COALESCE(v_pay.notes, ''),
+          'invoiceAllocations', v_enriched_allocs, 'createdBy', COALESCE(v_pay.created_by, ''), 'createdAt', v_pay.created_at
+        ),
+        'journalEntry', jsonb_build_object('id', v_je_id, 'entryNumber', v_je_num, 'totalDebit', v_amount, 'totalCredit', v_amount)
+      );
+    END;
+    $b$;
+  $f$, v_schema, v_schema);
+
+  EXECUTE format($f$
+    CREATE OR REPLACE FUNCTION %I.post_sales_return(
+      p_payload JSONB,
+      p_actor_user_id UUID DEFAULT NULL
+    ) RETURNS JSONB
+    LANGUAGE plpgsql
+    SET search_path = %I, pg_temp
+    AS $b$
+    DECLARE
+      v_org_id UUID := COALESCE(NULLIF(p_payload->>'organizationId', '')::uuid, (SELECT id FROM organizations LIMIT 1));
+      v_branch_id UUID := NULLIF(p_payload->>'branchId', '')::uuid;
+      v_wh_id UUID := NULLIF(p_payload->>'warehouseId', '')::uuid;
+      v_req_id UUID := NULLIF(COALESCE(p_payload->>'clientRequestId', p_payload->>'client_request_id'), '')::uuid;
+      v_ret_id UUID := NULLIF(p_payload->>'id', '')::uuid;
+      v_orig_inv_id UUID := NULLIF(p_payload->>'originalInvoiceId', '')::uuid;
+      v_cust_id UUID := NULLIF(p_payload->>'customerId', '')::uuid;
+      v_treas_id UUID := NULLIF(p_payload->>'treasuryAccountId', '')::uuid;
+      v_refund_method VARCHAR(50) := COALESCE(NULLIF(p_payload->>'refundMethod', ''), 'customer_balance');
+      v_date DATE := COALESCE(NULLIF(p_payload->>'date', '')::date, CURRENT_DATE);
+      v_fiscal_year INT := EXTRACT(YEAR FROM v_date)::INT;
+      v_ret_num VARCHAR(100) := BTRIM(COALESCE(p_payload->>'returnNumber', ''));
+      v_subtotal NUMERIC(18,2) := ROUND(COALESCE((p_payload->>'subtotal')::numeric, 0), 2);
+      v_tax_total NUMERIC(18,2) := ROUND(COALESCE((p_payload->>'taxTotal')::numeric, 0), 2);
+      v_grand_total NUMERIC(18,2) := ROUND(COALESCE((p_payload->>'grandTotal')::numeric, 0), 2);
+      v_existing RECORD;
+      v_orig_inv RECORD;
+      v_req_item RECORD;
+      v_sold_qty NUMERIC;
+      v_already_ret NUMERIC;
+      v_rem_ret NUMERIC;
+      v_pair RECORD;
+      v_sret RECORD;
+      v_it JSONB;
+      v_it_id UUID;
+      v_it_prod_id UUID;
+      v_it_wh_id UUID;
+      v_it_qty NUMERIC;
+      v_it_price NUMERIC(18,2);
+      v_it_cost NUMERIC(18,2);
+      v_it_tax_amt NUMERIC(18,2);
+      v_it_tax_rate NUMERIC(5,2);
+      v_it_total NUMERIC(18,2);
+      v_prod_rec RECORD;
+      v_item_rows JSONB := '[]'::jsonb;
+      v_ret_cogs NUMERIC(18,2) := 0;
+      v_cust_name VARCHAR(255);
+      v_sales_acc RECORD;
+      v_vat_acc RECORD;
+      v_credit_acc RECORD;
+      v_inv_acc RECORD;
+      v_cogs_acc RECORD;
+      v_treas RECORD;
+      v_je_id UUID;
+      v_je_num VARCHAR(100);
+      v_orig_inv_num VARCHAR(100) := NULL;
+      v_actor_name VARCHAR(255) := COALESCE(NULLIF(p_payload->>'createdBy', ''), 'النظام');
+    BEGIN
+      IF v_req_id IS NOT NULL THEN
+        SELECT * INTO v_existing FROM sales_returns WHERE organization_id = v_org_id AND client_request_id = v_req_id;
+        IF FOUND THEN
+          RETURN jsonb_build_object('success', true, 'idempotent', true, 'data', to_jsonb(v_existing));
+        END IF;
+      END IF;
+
+      PERFORM _erp_assert_open_period(v_org_id, v_date);
+      IF v_branch_id IS NULL THEN SELECT id INTO v_branch_id FROM branches WHERE organization_id = v_org_id LIMIT 1; END IF;
+      IF v_wh_id IS NULL THEN SELECT id INTO v_wh_id FROM warehouses WHERE organization_id = v_org_id ORDER BY is_default DESC, created_at ASC LIMIT 1; END IF;
+      IF v_cust_id IS NULL THEN
+        SELECT id INTO v_cust_id FROM customers WHERE organization_id = v_org_id AND code = 'CUST-POS' LIMIT 1;
+      END IF;
+      SELECT name_ar INTO v_cust_name FROM customers WHERE id = v_cust_id;
+      v_cust_name := COALESCE(NULLIF(p_payload->>'customerName', ''), v_cust_name, 'عميل');
+
+      -- Lock Order: 1) Sequence -> 2) Treasury (if refund_method treasury/cash) -> 3) Original invoice -> 4) Products/Stock
+      v_ret_num := _erp_resolve_doc_number(v_org_id, 'SRET', v_fiscal_year, v_ret_num);
+
+      IF v_refund_method IN ('treasury', 'cash') THEN
+        IF v_treas_id IS NULL THEN
+          SELECT id INTO v_treas_id FROM treasury_accounts WHERE organization_id = v_org_id ORDER BY is_default DESC, created_at ASC LIMIT 1;
+        END IF;
+        IF v_treas_id IS NOT NULL THEN
+          SELECT * INTO v_treas FROM treasury_accounts WHERE id = v_treas_id FOR UPDATE;
+        END IF;
+      END IF;
+
+      IF v_orig_inv_id IS NOT NULL THEN
+        SELECT * INTO v_orig_inv FROM sales_invoices WHERE id = v_orig_inv_id FOR UPDATE;
+        IF NOT FOUND THEN
+          RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'ORIGINAL_INVOICE_NOT_FOUND';
+        END IF;
+        v_orig_inv_num := v_orig_inv.invoice_number;
+        IF position('[TYPE:quotation]' IN COALESCE(v_orig_inv.notes, '')) > 0 THEN
+          RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'CANNOT_RETURN_QUOTATION';
+        END IF;
+
+        IF jsonb_typeof(p_payload->'items') = 'array' THEN
+          FOR v_req_item IN
+            SELECT (x->>'productId')::uuid AS pid,
+                   MAX(COALESCE(NULLIF(x->>'productName', ''), 'صنف')) AS pname,
+                   SUM(COALESCE((x->>'quantity')::numeric, 0)) AS req_qty
+              FROM jsonb_array_elements(p_payload->'items') x
+             WHERE NULLIF(x->>'productId', '') IS NOT NULL
+             GROUP BY 1
+             ORDER BY 1
+          LOOP
+            SELECT COALESCE(SUM(quantity), 0) INTO v_sold_qty FROM sales_invoice_items
+             WHERE sales_invoice_id = v_orig_inv_id AND product_id = v_req_item.pid;
+            IF v_sold_qty <= 0 THEN
+              RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'ITEM_NOT_IN_ORIGINAL_INVOICE',
+                DETAIL = jsonb_build_object('productName', v_req_item.pname, 'invoiceNumber', v_orig_inv.invoice_number)::text;
+            END IF;
+
+            SELECT COALESCE(SUM(sri.quantity), 0) INTO v_already_ret
+              FROM sales_return_items sri
+              JOIN sales_returns sr ON sr.id = sri.sales_return_id
+             WHERE sr.original_invoice_id = v_orig_inv_id
+               AND COALESCE(sr.status, 'completed') <> 'cancelled'
+               AND sri.product_id = v_req_item.pid;
+
+            v_rem_ret := GREATEST(0, v_sold_qty - v_already_ret);
+            IF v_req_item.req_qty > v_rem_ret + 0.0001 THEN
+              RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'RETURN_QTY_EXCEEDS_INVOICE',
+                DETAIL = jsonb_build_object('productName', v_req_item.pname, 'requested', v_req_item.req_qty, 'remaining', v_rem_ret, 'invoiceNumber', v_orig_inv.invoice_number)::text;
+            END IF;
+          END LOOP;
+        END IF;
+      END IF;
+
+      -- 4) Lock products & product_warehouse_stock
+      IF jsonb_typeof(p_payload->'items') = 'array' THEN
+        FOR v_pair IN
+          SELECT DISTINCT (x->>'productId')::uuid AS pid,
+                 COALESCE(NULLIF(x->>'warehouseId', '')::uuid, v_wh_id) AS wid
+            FROM jsonb_array_elements(p_payload->'items') x
+           WHERE NULLIF(x->>'productId', '') IS NOT NULL
+           ORDER BY 1, 2
+        LOOP
+          PERFORM id FROM products WHERE id = v_pair.pid FOR UPDATE;
+          INSERT INTO product_warehouse_stock (product_id, warehouse_id, quantity)
+          VALUES (v_pair.pid, v_pair.wid, 0)
+          ON CONFLICT (product_id, warehouse_id) DO NOTHING;
+          PERFORM quantity FROM product_warehouse_stock WHERE product_id = v_pair.pid AND warehouse_id = v_pair.wid FOR UPDATE;
+        END LOOP;
+      END IF;
+
+      INSERT INTO sales_returns (
+        id, organization_id, branch_id, return_number, original_invoice_id, original_invoice_number,
+        date, customer_id, customer_name, warehouse_id, subtotal, tax_total, grand_total,
+        refund_method, treasury_account_id, status, notes, created_by, client_request_id
+      ) VALUES (
+        COALESCE(v_ret_id, gen_random_uuid()), v_org_id, v_branch_id, v_ret_num,
+        v_orig_inv_id, COALESCE(NULLIF(p_payload->>'originalInvoiceNumber', ''), v_orig_inv_num),
+        v_date, v_cust_id, v_cust_name, v_wh_id, v_subtotal, v_tax_total, v_grand_total,
+        v_refund_method, v_treas_id, COALESCE(NULLIF(p_payload->>'status', ''), 'completed'),
+        NULLIF(p_payload->>'notes', ''), v_actor_name, v_req_id
+      ) RETURNING * INTO v_sret;
+
+      IF jsonb_typeof(p_payload->'items') = 'array' THEN
+        FOR v_it IN SELECT * FROM jsonb_array_elements(p_payload->'items') LOOP
+          v_it_id := COALESCE(NULLIF(v_it->>'id', '')::uuid, gen_random_uuid());
+          v_it_prod_id := NULLIF(v_it->>'productId', '')::uuid;
+          v_it_wh_id := COALESCE(NULLIF(v_it->>'warehouseId', '')::uuid, v_wh_id);
+          v_it_qty := COALESCE((v_it->>'quantity')::numeric, 1);
+          v_it_price := ROUND(COALESCE((v_it->>'unitPrice')::numeric, 0), 2);
+          SELECT cost_price, name_ar INTO v_prod_rec FROM products WHERE id = v_it_prod_id;
+          v_it_cost := ROUND(COALESCE((v_it->>'costPrice')::numeric, v_prod_rec.cost_price, 0), 2);
+          v_it_tax_amt := ROUND(COALESCE((v_it->>'taxAmount')::numeric, 0), 2);
+          v_it_tax_rate := CASE WHEN v_it_tax_amt = 0 THEN 0 ELSE ROUND(COALESCE((v_it->>'taxRate')::numeric, 14), 2) END;
+          v_it_total := ROUND(COALESCE((v_it->>'total')::numeric, 0), 2);
+
+          INSERT INTO sales_return_items (
+            id, sales_return_id, product_id, product_name, warehouse_id,
+            quantity, unit_price, cost_price, tax_rate, tax_amount, total
+          ) VALUES (
+            v_it_id, v_sret.id, v_it_prod_id, COALESCE(NULLIF(v_it->>'productName', ''), v_prod_rec.name_ar, 'صنف'),
+            v_it_wh_id, ROUND(v_it_qty)::int, v_it_price, v_it_cost, v_it_tax_rate, v_it_tax_amt, v_it_total
+          );
+
+          v_ret_cogs := ROUND((v_ret_cogs + ROUND((v_it_cost * v_it_qty)::numeric, 2))::numeric, 2);
+
+          IF v_it_prod_id IS NOT NULL THEN
+            INSERT INTO stock_movements (
+              id, organization_id, product_id, warehouse_id, movement_type, reference_id,
+              reference_number, date, quantity, unit_cost, total_cost, balance_quantity, notes
+            ) VALUES (
+              gen_random_uuid(), v_org_id, v_it_prod_id, v_it_wh_id, 'sales_return', v_sret.id,
+              v_sret.return_number, v_sret.date, ABS(ROUND(v_it_qty)::int),
+              CASE WHEN v_it_cost > 0 THEN v_it_cost ELSE v_it_price END,
+              ABS(ROUND((CASE WHEN v_it_cost > 0 THEN v_it_cost ELSE v_it_price END * v_it_qty)::numeric, 2)),
+              0, '[PARTNER:customer:' || v_cust_id::text || ':' || v_cust_name || '] مرتجع مبيعات إشعار دائن ' || v_sret.return_number
+            );
+
+            UPDATE product_warehouse_stock
+               SET quantity = quantity + ABS(ROUND(v_it_qty)::int)
+             WHERE product_id = v_it_prod_id AND warehouse_id = v_it_wh_id;
+
+            PERFORM _erp_recalc_kardex(v_it_prod_id, v_it_wh_id);
+          END IF;
+
+          v_item_rows := v_item_rows || jsonb_build_object(
+            'id', v_it_id, 'productId', v_it_prod_id,
+            'productName', COALESCE(NULLIF(v_it->>'productName', ''), v_prod_rec.name_ar, 'صنف'),
+            'warehouseId', v_it_wh_id, 'quantity', ROUND(v_it_qty)::int,
+            'unitPrice', v_it_price, 'costPrice', v_it_cost,
+            'taxRate', v_it_tax_rate, 'taxAmount', v_it_tax_amt, 'total', v_it_total
+          );
+        END LOOP;
+      END IF;
+
+      -- Post JE
+      SELECT id, code, name_ar INTO v_sales_acc FROM _erp_resolve_leaf_account(v_org_id, ARRAY['4101001', '4100', '4101'], 'revenue');
+      SELECT id, code, name_ar INTO v_vat_acc   FROM _erp_resolve_leaf_account(v_org_id, ARRAY['2102002', '2103001', '2130', '2102', '2103'], 'liabilities');
+      SELECT id, code, name_ar INTO v_inv_acc   FROM _erp_resolve_leaf_account(v_org_id, ARRAY['1103001', '1130', '1103'], 'assets');
+      SELECT id, code, name_ar INTO v_cogs_acc  FROM _erp_resolve_leaf_account(v_org_id, ARRAY['5101001', '5100', '5101'], 'expense');
+      IF v_refund_method IN ('treasury', 'cash') THEN
+        IF v_treas.gl_account_id IS NOT NULL THEN
+          SELECT id, code, name_ar INTO v_credit_acc FROM accounts a WHERE a.id = v_treas.gl_account_id
+             AND NOT EXISTS (
+               SELECT 1 FROM accounts c
+                WHERE c.id <> a.id
+                  AND (c.parent_id = a.id OR (c.parent_id IS NULL AND c.organization_id = a.organization_id AND length(c.code) > length(a.code) AND left(c.code, length(a.code)) = a.code))
+             );
+          IF NOT FOUND THEN v_treas.gl_account_id := NULL; END IF;
+        END IF;
+        IF v_treas.gl_account_id IS NULL THEN
+          SELECT id, code, name_ar INTO v_credit_acc FROM _erp_resolve_leaf_account(v_org_id, ARRAY['1101001', '1101002', '1110'], 'assets');
+        END IF;
+      ELSE
+        SELECT id, code, name_ar INTO v_credit_acc FROM _erp_resolve_leaf_account(v_org_id, ARRAY['1102001', '1120', '1102'], 'assets');
+      END IF;
+
+      v_je_id := gen_random_uuid();
+      v_je_num := 'JV-SRET-' || v_sret.return_number;
+
+      INSERT INTO journal_entries (
+        id, organization_id, branch_id, entry_number, date, reference_type, reference_id,
+        description, total_debit, total_credit, is_balanced, status, created_by
+      ) VALUES (
+        v_je_id, v_org_id, v_branch_id, v_je_num, v_sret.date, 'sales_return', v_sret.id,
+        'إثبات قيد مرتجع مبيعات إشعار دائن ' || v_sret.return_number,
+        ROUND((v_subtotal + v_tax_total + v_ret_cogs)::numeric, 2),
+        ROUND((v_grand_total + v_ret_cogs)::numeric, 2),
+        true, 'posted', v_actor_name
+      );
+
+      INSERT INTO journal_lines (id, journal_entry_id, account_id, account_code, account_name, debit, credit, description)
+      VALUES (
+        gen_random_uuid(), v_je_id, v_sales_acc.id, v_sales_acc.code, v_sales_acc.name_ar,
+        v_subtotal, 0, 'مردودات مبيعات إشعار دائن ' || v_sret.return_number
+      );
+      IF v_tax_total > 0 AND v_vat_acc.id IS NOT NULL THEN
+        INSERT INTO journal_lines (id, journal_entry_id, account_id, account_code, account_name, debit, credit, description)
+        VALUES (
+          gen_random_uuid(), v_je_id, v_vat_acc.id, v_vat_acc.code, v_vat_acc.name_ar,
+          v_tax_total, 0, 'تخفيض ضريبة القيمة المضافة لمرتجع مبيعات ' || v_sret.return_number
+        );
+      END IF;
+      INSERT INTO journal_lines (id, journal_entry_id, account_id, account_code, account_name, debit, credit, description)
+      VALUES (
+        gen_random_uuid(), v_je_id, v_credit_acc.id, v_credit_acc.code, v_credit_acc.name_ar,
+        0, v_grand_total,
+        (CASE WHEN v_refund_method IN ('treasury', 'cash') AND v_treas_id IS NOT NULL THEN '[SUB:treas_' || v_treas_id::text || '] ' ELSE '[SUB:cust_' || v_cust_id::text || '] ' END) ||
+        'تسوية حساب العميل/الخزينة لمرتجع ' || v_sret.return_number || ' - ' || v_cust_name
+      );
+      IF v_ret_cogs > 0 AND v_inv_acc.id IS NOT NULL AND v_cogs_acc.id IS NOT NULL THEN
+        INSERT INTO journal_lines (id, journal_entry_id, account_id, account_code, account_name, debit, credit, description)
+        VALUES
+          (gen_random_uuid(), v_je_id, v_inv_acc.id, v_inv_acc.code, v_inv_acc.name_ar,
+           v_ret_cogs, 0, 'إعادة إدخال بضاعة مرتجعة للمخزن ' || v_sret.return_number),
+          (gen_random_uuid(), v_je_id, v_cogs_acc.id, v_cogs_acc.code, v_cogs_acc.name_ar,
+           0, v_ret_cogs, 'تخفيض تكلفة البضاعة المباعة لمرتجع ' || v_sret.return_number);
+      END IF;
+
+      IF v_orig_inv_id IS NOT NULL THEN
+        PERFORM _erp_recompute_invoice('sales', v_orig_inv_id);
+      END IF;
+
+      PERFORM _erp_sync_balances(v_org_id);
+      PERFORM _erp_write_audit_log(
+        v_org_id, p_actor_user_id, v_actor_name, 'post', 'sales_return', v_sret.id::text,
+        'مرتجع مبيعات رقم ' || v_sret.return_number || ' — ' || v_cust_name || ' (' || v_grand_total::text || ')',
+        NULL, to_jsonb(v_sret)
+      );
+
+      RETURN jsonb_build_object(
+        'success', true,
+        'data', jsonb_build_object(
+          'id', v_sret.id, 'organizationId', v_sret.organization_id, 'branchId', v_sret.branch_id,
+          'returnNumber', v_sret.return_number, 'originalInvoiceId', v_sret.original_invoice_id,
+          'originalInvoiceNumber', v_sret.original_invoice_number, 'date', v_sret.date,
+          'customerId', v_sret.customer_id, 'customerName', v_sret.customer_name,
+          'warehouseId', v_sret.warehouse_id, 'status', v_sret.status,
+          'items', v_item_rows, 'subtotal', v_sret.subtotal, 'taxTotal', v_sret.tax_total,
+          'grandTotal', v_sret.grand_total, 'refundMethod', v_sret.refund_method,
+          'treasuryAccountId', v_sret.treasury_account_id, 'notes', COALESCE(v_sret.notes, ''), 'createdAt', v_sret.created_at
+        )
+      );
+    END;
+    $b$;
+  $f$, v_schema, v_schema);
+
+  EXECUTE format($f$
+    CREATE OR REPLACE FUNCTION %I.post_purchase_return(
+      p_payload JSONB,
+      p_actor_user_id UUID DEFAULT NULL
+    ) RETURNS JSONB
+    LANGUAGE plpgsql
+    SET search_path = %I, pg_temp
+    AS $b$
+    DECLARE
+      v_org_id UUID := COALESCE(NULLIF(p_payload->>'organizationId', '')::uuid, (SELECT id FROM organizations LIMIT 1));
+      v_branch_id UUID := NULLIF(p_payload->>'branchId', '')::uuid;
+      v_wh_id UUID := NULLIF(p_payload->>'warehouseId', '')::uuid;
+      v_req_id UUID := NULLIF(COALESCE(p_payload->>'clientRequestId', p_payload->>'client_request_id'), '')::uuid;
+      v_ret_id UUID := NULLIF(p_payload->>'id', '')::uuid;
+      v_orig_inv_id UUID := NULLIF(p_payload->>'originalInvoiceId', '')::uuid;
+      v_supp_id UUID := NULLIF(p_payload->>'supplierId', '')::uuid;
+      v_treas_id UUID := NULLIF(p_payload->>'treasuryAccountId', '')::uuid;
+      v_refund_method VARCHAR(50) := COALESCE(NULLIF(p_payload->>'refundMethod', ''), 'supplier_balance');
+      v_date DATE := COALESCE(NULLIF(p_payload->>'date', '')::date, CURRENT_DATE);
+      v_fiscal_year INT := EXTRACT(YEAR FROM v_date)::INT;
+      v_ret_num VARCHAR(100) := BTRIM(COALESCE(p_payload->>'returnNumber', ''));
+      v_subtotal NUMERIC(18,2) := ROUND(COALESCE((p_payload->>'subtotal')::numeric, 0), 2);
+      v_tax_total NUMERIC(18,2) := ROUND(COALESCE((p_payload->>'taxTotal')::numeric, 0), 2);
+      v_grand_total NUMERIC(18,2) := ROUND(COALESCE((p_payload->>'grandTotal')::numeric, 0), 2);
+      v_allow_neg_stock BOOLEAN := FALSE;
+      v_existing RECORD;
+      v_orig_inv RECORD;
+      v_req_item RECORD;
+      v_bought_qty NUMERIC;
+      v_already_ret NUMERIC;
+      v_rem_ret NUMERIC;
+      v_pair RECORD;
+      v_curr_qty NUMERIC;
+      v_pret RECORD;
+      v_it JSONB;
+      v_it_id UUID;
+      v_it_prod_id UUID;
+      v_it_wh_id UUID;
+      v_it_qty NUMERIC;
+      v_it_cost NUMERIC(18,2);
+      v_it_tax_amt NUMERIC(18,2);
+      v_it_tax_rate NUMERIC(5,2);
+      v_it_total NUMERIC(18,2);
+      v_prod_name VARCHAR(255);
+      v_item_rows JSONB := '[]'::jsonb;
+      v_supp_name VARCHAR(255);
+      v_debit_acc RECORD;
+      v_inv_acc RECORD;
+      v_vat_acc RECORD;
+      v_treas RECORD;
+      v_je_id UUID;
+      v_je_num VARCHAR(100);
+      v_orig_inv_num VARCHAR(100) := NULL;
+      v_actor_name VARCHAR(255) := COALESCE(NULLIF(p_payload->>'createdBy', ''), 'النظام');
+    BEGIN
+      IF v_req_id IS NOT NULL THEN
+        SELECT * INTO v_existing FROM purchase_returns WHERE organization_id = v_org_id AND client_request_id = v_req_id;
+        IF FOUND THEN
+          RETURN jsonb_build_object('success', true, 'idempotent', true, 'data', to_jsonb(v_existing));
+        END IF;
+      END IF;
+
+      PERFORM _erp_assert_open_period(v_org_id, v_date);
+      IF v_branch_id IS NULL THEN SELECT id INTO v_branch_id FROM branches WHERE organization_id = v_org_id LIMIT 1; END IF;
+      IF v_wh_id IS NULL THEN SELECT id INTO v_wh_id FROM warehouses WHERE organization_id = v_org_id ORDER BY is_default DESC, created_at ASC LIMIT 1; END IF;
+      SELECT COALESCE(allow_negative_stock, FALSE) INTO v_allow_neg_stock FROM organizations WHERE id = v_org_id;
+
+      IF v_supp_id IS NULL THEN SELECT id INTO v_supp_id FROM suppliers WHERE organization_id = v_org_id LIMIT 1; END IF;
+      SELECT name_ar INTO v_supp_name FROM suppliers WHERE id = v_supp_id;
+      v_supp_name := COALESCE(NULLIF(p_payload->>'supplierName', ''), v_supp_name, 'مورد');
+
+      -- 1) Sequence
+      v_ret_num := _erp_resolve_doc_number(v_org_id, 'PRET', v_fiscal_year, v_ret_num);
+
+      -- 2) Treasury (if refund_method treasury/cash)
+      IF v_refund_method IN ('treasury', 'cash') THEN
+        IF v_treas_id IS NULL THEN SELECT id INTO v_treas_id FROM treasury_accounts WHERE organization_id = v_org_id ORDER BY is_default DESC, created_at ASC LIMIT 1; END IF;
+        IF v_treas_id IS NOT NULL THEN SELECT * INTO v_treas FROM treasury_accounts WHERE id = v_treas_id FOR UPDATE; END IF;
+      END IF;
+
+      -- 3) Original invoice & returnable qty validation
+      IF v_orig_inv_id IS NOT NULL THEN
+        SELECT * INTO v_orig_inv FROM purchase_invoices WHERE id = v_orig_inv_id FOR UPDATE;
+        IF NOT FOUND THEN
+          RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'ORIGINAL_INVOICE_NOT_FOUND';
+        END IF;
+        v_orig_inv_num := v_orig_inv.invoice_number;
+        IF position('[TYPE:purchase_order]' IN COALESCE(v_orig_inv.notes, '')) > 0 THEN
+          RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'CANNOT_RETURN_PO';
+        END IF;
+
+        IF jsonb_typeof(p_payload->'items') = 'array' THEN
+          FOR v_req_item IN
+            SELECT (x->>'productId')::uuid AS pid,
+                   MAX(COALESCE(NULLIF(x->>'productName', ''), 'صنف')) AS pname,
+                   SUM(COALESCE((x->>'quantity')::numeric, 0)) AS req_qty
+              FROM jsonb_array_elements(p_payload->'items') x
+             WHERE NULLIF(x->>'productId', '') IS NOT NULL
+             GROUP BY 1
+             ORDER BY 1
+          LOOP
+            SELECT COALESCE(SUM(quantity), 0) INTO v_bought_qty FROM purchase_invoice_items
+             WHERE purchase_invoice_id = v_orig_inv_id AND product_id = v_req_item.pid;
+            IF v_bought_qty <= 0 THEN
+              RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'ITEM_NOT_IN_ORIGINAL_INVOICE',
+                DETAIL = jsonb_build_object('productName', v_req_item.pname, 'invoiceNumber', v_orig_inv.invoice_number)::text;
+            END IF;
+
+            SELECT COALESCE(SUM(pri.quantity), 0) INTO v_already_ret
+              FROM purchase_return_items pri
+              JOIN purchase_returns pr ON pr.id = pri.purchase_return_id
+             WHERE pr.original_invoice_id = v_orig_inv_id
+               AND COALESCE(pr.status, 'completed') <> 'cancelled'
+               AND pri.product_id = v_req_item.pid;
+
+            v_rem_ret := GREATEST(0, v_bought_qty - v_already_ret);
+            IF v_req_item.req_qty > v_rem_ret + 0.0001 THEN
+              RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'RETURN_QTY_EXCEEDS_INVOICE',
+                DETAIL = jsonb_build_object('productName', v_req_item.pname, 'requested', v_req_item.req_qty, 'remaining', v_rem_ret, 'invoiceNumber', v_orig_inv.invoice_number)::text;
+            END IF;
+          END LOOP;
+        END IF;
+      END IF;
+
+      -- 4) Lock products & stock ordered by (product_id, warehouse_id)
+      IF jsonb_typeof(p_payload->'items') = 'array' THEN
+        FOR v_pair IN
+          SELECT DISTINCT (x->>'productId')::uuid AS pid,
+                 COALESCE(NULLIF(x->>'warehouseId', '')::uuid, v_wh_id) AS wid
+            FROM jsonb_array_elements(p_payload->'items') x
+           WHERE NULLIF(x->>'productId', '') IS NOT NULL
+           ORDER BY 1, 2
+        LOOP
+          PERFORM id FROM products WHERE id = v_pair.pid FOR UPDATE;
+          INSERT INTO product_warehouse_stock (product_id, warehouse_id, quantity)
+          VALUES (v_pair.pid, v_pair.wid, 0) ON CONFLICT (product_id, warehouse_id) DO NOTHING;
+          PERFORM quantity FROM product_warehouse_stock WHERE product_id = v_pair.pid AND warehouse_id = v_pair.wid FOR UPDATE;
+        END LOOP;
+
+        IF NOT v_allow_neg_stock THEN
+          FOR v_req_item IN
+            SELECT (x->>'productId')::uuid AS pid,
+                   COALESCE(NULLIF(x->>'warehouseId', '')::uuid, v_wh_id) AS wid,
+                   MAX(COALESCE(NULLIF(x->>'productName', ''), 'صنف')) AS pname,
+                   SUM(COALESCE((x->>'quantity')::numeric, 0)) AS req_qty
+              FROM jsonb_array_elements(p_payload->'items') x
+             WHERE NULLIF(x->>'productId', '') IS NOT NULL
+             GROUP BY 1, 2
+             ORDER BY 1, 2
+          LOOP
+            SELECT COALESCE(quantity, 0) INTO v_curr_qty FROM product_warehouse_stock WHERE product_id = v_req_item.pid AND warehouse_id = v_req_item.wid;
+            IF v_req_item.req_qty > COALESCE(v_curr_qty, 0) + 0.0001 THEN
+              RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'INSUFFICIENT_STOCK',
+                DETAIL = jsonb_build_object('productId', v_req_item.pid, 'productName', v_req_item.pname, 'requested', v_req_item.req_qty, 'available', v_curr_qty)::text;
+            END IF;
+          END LOOP;
+        END IF;
+      END IF;
+
+      INSERT INTO purchase_returns (
+        id, organization_id, branch_id, return_number, original_invoice_id, original_invoice_number,
+        date, supplier_id, supplier_name, warehouse_id, subtotal, tax_total, grand_total,
+        refund_method, treasury_account_id, status, notes, created_by, client_request_id
+      ) VALUES (
+        COALESCE(v_ret_id, gen_random_uuid()), v_org_id, v_branch_id, v_ret_num,
+        v_orig_inv_id, COALESCE(NULLIF(p_payload->>'originalInvoiceNumber', ''), v_orig_inv_num),
+        v_date, v_supp_id, v_supp_name, v_wh_id, v_subtotal, v_tax_total, v_grand_total,
+        v_refund_method, v_treas_id, COALESCE(NULLIF(p_payload->>'status', ''), 'completed'),
+        NULLIF(p_payload->>'notes', ''), v_actor_name, v_req_id
+      ) RETURNING * INTO v_pret;
+
+      IF jsonb_typeof(p_payload->'items') = 'array' THEN
+        FOR v_it IN SELECT * FROM jsonb_array_elements(p_payload->'items') LOOP
+          v_it_id := COALESCE(NULLIF(v_it->>'id', '')::uuid, gen_random_uuid());
+          v_it_prod_id := NULLIF(v_it->>'productId', '')::uuid;
+          v_it_wh_id := COALESCE(NULLIF(v_it->>'warehouseId', '')::uuid, v_wh_id);
+          v_it_qty := COALESCE((v_it->>'quantity')::numeric, 1);
+          v_it_cost := ROUND(COALESCE((v_it->>'unitCost')::numeric, 0), 2);
+          v_it_tax_amt := ROUND(COALESCE((v_it->>'taxAmount')::numeric, 0), 2);
+          v_it_tax_rate := CASE WHEN v_it_tax_amt = 0 THEN 0 ELSE ROUND(COALESCE((v_it->>'taxRate')::numeric, 14), 2) END;
+          v_it_total := ROUND(COALESCE((v_it->>'total')::numeric, 0), 2);
+          SELECT name_ar INTO v_prod_name FROM products WHERE id = v_it_prod_id;
+
+          INSERT INTO purchase_return_items (
+            id, purchase_return_id, product_id, product_name, warehouse_id,
+            quantity, unit_cost, tax_rate, tax_amount, total
+          ) VALUES (
+            v_it_id, v_pret.id, v_it_prod_id, COALESCE(NULLIF(v_it->>'productName', ''), v_prod_name, 'صنف'),
+            v_it_wh_id, ROUND(v_it_qty)::int, v_it_cost, v_it_tax_rate, v_it_tax_amt, v_it_total
+          );
+
+          IF v_it_prod_id IS NOT NULL THEN
+            INSERT INTO stock_movements (
+              id, organization_id, product_id, warehouse_id, movement_type, reference_id,
+              reference_number, date, quantity, unit_cost, total_cost, balance_quantity, notes
+            ) VALUES (
+              gen_random_uuid(), v_org_id, v_it_prod_id, v_it_wh_id, 'purchase_return', v_pret.id,
+              v_pret.return_number, v_pret.date, -ABS(ROUND(v_it_qty)::int), v_it_cost,
+              -ABS(ROUND((v_it_cost * v_it_qty)::numeric, 2)), 0,
+              '[PARTNER:supplier:' || v_supp_id::text || ':' || v_supp_name || '] مرتجع مشتريات إشعار مدين ' || v_pret.return_number
+            );
+
+            UPDATE product_warehouse_stock
+               SET quantity = quantity - ABS(ROUND(v_it_qty)::int)
+             WHERE product_id = v_it_prod_id AND warehouse_id = v_it_wh_id;
+
+            PERFORM _erp_recalc_kardex(v_it_prod_id, v_it_wh_id);
+          END IF;
+
+          v_item_rows := v_item_rows || jsonb_build_object(
+            'id', v_it_id, 'productId', v_it_prod_id,
+            'productName', COALESCE(NULLIF(v_it->>'productName', ''), v_prod_name, 'صنف'),
+            'warehouseId', v_it_wh_id, 'quantity', ROUND(v_it_qty)::int,
+            'unitCost', v_it_cost, 'taxRate', v_it_tax_rate, 'taxAmount', v_it_tax_amt, 'total', v_it_total
+          );
+        END LOOP;
+      END IF;
+
+      -- Post JE
+      SELECT id, code, name_ar INTO v_inv_acc FROM _erp_resolve_leaf_account(v_org_id, ARRAY['1103001', '1130', '1103'], 'assets');
+      SELECT id, code, name_ar INTO v_vat_acc FROM _erp_resolve_leaf_account(v_org_id, ARRAY['1105002', '1140', '1105'], 'assets');
+      IF v_refund_method IN ('treasury', 'cash') THEN
+        IF v_treas.gl_account_id IS NOT NULL THEN
+          SELECT id, code, name_ar INTO v_debit_acc FROM accounts a WHERE a.id = v_treas.gl_account_id
+             AND NOT EXISTS (
+               SELECT 1 FROM accounts c
+                WHERE c.id <> a.id
+                  AND (c.parent_id = a.id OR (c.parent_id IS NULL AND c.organization_id = a.organization_id AND length(c.code) > length(a.code) AND left(c.code, length(a.code)) = a.code))
+             );
+          IF NOT FOUND THEN v_treas.gl_account_id := NULL; END IF;
+        END IF;
+        IF v_treas.gl_account_id IS NULL THEN
+          SELECT id, code, name_ar INTO v_debit_acc FROM _erp_resolve_leaf_account(v_org_id, ARRAY['1101001', '1101002', '1110'], 'assets');
+        END IF;
+      ELSE
+        SELECT id, code, name_ar INTO v_debit_acc FROM _erp_resolve_leaf_account(v_org_id, ARRAY['2101001', '2110', '2101'], 'liabilities');
+      END IF;
+
+      v_je_id := gen_random_uuid();
+      v_je_num := 'JV-PRET-' || v_pret.return_number;
+
+      INSERT INTO journal_entries (
+        id, organization_id, branch_id, entry_number, date, reference_type, reference_id,
+        description, total_debit, total_credit, is_balanced, status, created_by
+      ) VALUES (
+        v_je_id, v_org_id, v_branch_id, v_je_num, v_pret.date, 'purchase_return', v_pret.id,
+        'إثبات قيد مرتجع مشتريات إشعار مدين ' || v_pret.return_number,
+        v_grand_total, ROUND((v_subtotal + v_tax_total)::numeric, 2),
+        true, 'posted', v_actor_name
+      );
+
+      INSERT INTO journal_lines (id, journal_entry_id, account_id, account_code, account_name, debit, credit, description)
+      VALUES
+        (gen_random_uuid(), v_je_id, v_debit_acc.id, v_debit_acc.code, v_debit_acc.name_ar, v_grand_total, 0,
+         (CASE WHEN v_refund_method IN ('treasury', 'cash') AND v_treas_id IS NOT NULL THEN '[SUB:treas_' || v_treas_id::text || '] ' ELSE '[SUB:supp_' || v_supp_id::text || '] ' END) ||
+         'تسوية حساب المورد/الخزينة لمرتجع مشتريات ' || v_pret.return_number || ' - ' || v_supp_name),
+        (gen_random_uuid(), v_je_id, v_inv_acc.id, v_inv_acc.code, v_inv_acc.name_ar, 0, v_subtotal,
+         'إخراج بضاعة مرتجعة من المخزن ' || v_pret.return_number);
+
+      IF v_tax_total > 0 AND v_vat_acc.id IS NOT NULL THEN
+        INSERT INTO journal_lines (id, journal_entry_id, account_id, account_code, account_name, debit, credit, description)
+        VALUES (
+          gen_random_uuid(), v_je_id, v_vat_acc.id, v_vat_acc.code, v_vat_acc.name_ar,
+          0, v_tax_total, 'تخفيض ضريبة المدخلات لمرتجع مشتريات ' || v_pret.return_number
+        );
+      END IF;
+
+      IF v_orig_inv_id IS NOT NULL THEN
+        PERFORM _erp_recompute_invoice('purchase', v_orig_inv_id);
+      END IF;
+
+      PERFORM _erp_sync_balances(v_org_id);
+      PERFORM _erp_write_audit_log(
+        v_org_id, p_actor_user_id, v_actor_name, 'post', 'purchase_return', v_pret.id::text,
+        'مرتجع مشتريات رقم ' || v_pret.return_number || ' — ' || v_supp_name || ' (' || v_grand_total::text || ')',
+        NULL, to_jsonb(v_pret)
+      );
+
+      RETURN jsonb_build_object(
+        'success', true,
+        'data', jsonb_build_object(
+          'id', v_pret.id, 'organizationId', v_pret.organization_id, 'branchId', v_pret.branch_id,
+          'returnNumber', v_pret.return_number, 'originalInvoiceId', v_pret.original_invoice_id,
+          'originalInvoiceNumber', v_pret.original_invoice_number, 'date', v_pret.date,
+          'supplierId', v_pret.supplier_id, 'supplierName', v_pret.supplier_name,
+          'warehouseId', v_pret.warehouse_id, 'status', v_pret.status,
+          'items', v_item_rows, 'subtotal', v_pret.subtotal, 'taxTotal', v_pret.tax_total,
+          'grandTotal', v_pret.grand_total, 'refundMethod', v_pret.refund_method,
+          'treasuryAccountId', v_pret.treasury_account_id, 'notes', COALESCE(v_pret.notes, ''), 'createdAt', v_pret.created_at
+        )
+      );
+    END;
+    $b$;
+  $f$, v_schema, v_schema);
+
+  EXECUTE format($f$
+    CREATE OR REPLACE FUNCTION %I.post_stock_adjustment(
+      p_payload JSONB,
+      p_actor_user_id UUID DEFAULT NULL
+    ) RETURNS JSONB
+    LANGUAGE plpgsql
+    SET search_path = %I, pg_temp
+    AS $b$
+    DECLARE
+      v_org_id UUID := COALESCE(NULLIF(p_payload->>'organizationId', '')::uuid, (SELECT id FROM organizations LIMIT 1));
+      v_branch_id UUID := NULLIF(p_payload->>'branchId', '')::uuid;
+      v_wh_id UUID := NULLIF(p_payload->>'warehouseId', '')::uuid;
+      v_req_id UUID := NULLIF(COALESCE(p_payload->>'clientRequestId', p_payload->>'client_request_id'), '')::uuid;
+      v_adj_id UUID := COALESCE(NULLIF(p_payload->>'id', '')::uuid, gen_random_uuid());
+      v_date DATE := COALESCE(NULLIF(p_payload->>'date', '')::date, CURRENT_DATE);
+      v_fiscal_year INT := EXTRACT(YEAR FROM v_date)::INT;
+      v_reason TEXT := BTRIM(COALESCE(p_payload->>'reason', ''));
+      v_adj_num VARCHAR(100) := BTRIM(COALESCE(p_payload->>'adjustmentNumber', ''));
+      v_allow_neg_stock BOOLEAN := FALSE;
+      v_existing RECORD;
+      v_req_line RECORD;
+      v_prod_rec RECORD;
+      v_sys_qty NUMERIC;
+      v_counted_qty NUMERIC;
+      v_diff_qty NUMERIC;
+      v_unit_cost NUMERIC(18,2);
+      v_tot_cost NUMERIC(18,2);
+      v_adj_rec RECORD;
+      v_inv_acc RECORD;
+      v_gain_acc RECORD;
+      v_loss_acc RECORD;
+      v_je_id UUID;
+      v_total_dr NUMERIC(18,2) := 0;
+      v_total_cr NUMERIC(18,2) := 0;
+      v_line_rows JSONB := '[]'::jsonb;
+      v_ln JSONB;
+      v_je_json JSONB := NULL;
+      v_parent_acc_id UUID;
+      v_actor_name VARCHAR(255) := COALESCE(NULLIF(p_payload->>'createdBy', ''), 'النظام');
+    BEGIN
+      IF v_req_id IS NOT NULL THEN
+        SELECT * INTO v_existing FROM stock_adjustments WHERE organization_id = v_org_id AND client_request_id = v_req_id;
+        IF FOUND THEN
+          RETURN jsonb_build_object('success', true, 'idempotent', true, 'data', to_jsonb(v_existing));
+        END IF;
+      END IF;
+
+      IF v_wh_id IS NULL THEN SELECT id INTO v_wh_id FROM warehouses WHERE organization_id = v_org_id ORDER BY is_default DESC, created_at ASC LIMIT 1; END IF;
+      IF v_wh_id IS NULL THEN RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'WAREHOUSE_REQUIRED'; END IF;
+      IF v_reason = '' THEN RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'ADJUSTMENT_REASON_REQUIRED'; END IF;
+      IF p_payload->'items' IS NULL OR jsonb_typeof(p_payload->'items') <> 'array' OR jsonb_array_length(p_payload->'items') = 0 THEN
+        RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'ADJUSTMENT_ITEMS_REQUIRED';
+      END IF;
+
+      PERFORM _erp_assert_open_period(v_org_id, v_date);
+      IF v_branch_id IS NULL THEN SELECT id INTO v_branch_id FROM branches WHERE organization_id = v_org_id LIMIT 1; END IF;
+      SELECT COALESCE(allow_negative_stock, FALSE) INTO v_allow_neg_stock FROM organizations WHERE id = v_org_id;
+
+      -- 1) Sequence
+      v_adj_num := _erp_resolve_doc_number(v_org_id, 'ADJ', v_fiscal_year, v_adj_num);
+
+      -- 2) Lock products & product_warehouse_stock in ORDER BY product_id
+      FOR v_req_line IN
+        SELECT (x->>'productId')::uuid AS pid,
+               COALESCE((x->>'countedQuantity')::numeric, (x->>'counted_quantity')::numeric) AS counted_q,
+               (x->>'unitCost')::numeric AS req_cost
+          FROM jsonb_array_elements(p_payload->'items') x
+         WHERE NULLIF(x->>'productId', '') IS NOT NULL
+         ORDER BY 1
+      LOOP
+        SELECT id, sku, name_ar, cost_price INTO v_prod_rec FROM products WHERE id = v_req_line.pid FOR UPDATE;
+        IF NOT FOUND THEN
+          RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'PRODUCT_NOT_FOUND';
+        END IF;
+        INSERT INTO product_warehouse_stock (product_id, warehouse_id, quantity)
+        VALUES (v_req_line.pid, v_wh_id, 0) ON CONFLICT (product_id, warehouse_id) DO NOTHING;
+        SELECT COALESCE(quantity, 0) INTO v_sys_qty FROM product_warehouse_stock
+         WHERE product_id = v_req_line.pid AND warehouse_id = v_wh_id FOR UPDATE;
+
+        v_counted_qty := v_req_line.counted_q;
+        IF v_counted_qty IS NULL THEN
+          RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'INVALID_COUNTED_QTY';
+        END IF;
+        IF v_counted_qty < 0 AND NOT v_allow_neg_stock THEN
+          RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'NEGATIVE_STOCK_BLOCKED',
+            DETAIL = jsonb_build_object('productName', v_prod_rec.name_ar, 'countedQuantity', v_counted_qty)::text;
+        END IF;
+
+        v_diff_qty := ROUND((v_counted_qty - v_sys_qty)::numeric, 4);
+        IF ABS(v_diff_qty) < 0.0001 THEN CONTINUE; END IF;
+
+        v_unit_cost := ROUND(COALESCE(v_req_line.req_cost, v_prod_rec.cost_price, 0)::numeric, 2);
+        v_tot_cost := ROUND((ABS(v_diff_qty) * v_unit_cost)::numeric, 2);
+
+        v_line_rows := v_line_rows || jsonb_build_object(
+          'id', gen_random_uuid(),
+          'productId', v_prod_rec.id,
+          'productName', v_prod_rec.name_ar,
+          'sku', COALESCE(v_prod_rec.sku, ''),
+          'systemQuantity', v_sys_qty,
+          'countedQuantity', v_counted_qty,
+          'differenceQuantity', v_diff_qty,
+          'unitCost', v_unit_cost,
+          'totalCost', v_tot_cost
+        );
+      END LOOP;
+
+      IF jsonb_array_length(v_line_rows) = 0 THEN
+        RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'NO_ADJUSTMENT_DIFFERENCE';
+      END IF;
+
+      INSERT INTO stock_adjustments (
+        id, organization_id, branch_id, adjustment_number, date, warehouse_id, reason, status, notes, created_by, client_request_id
+      ) VALUES (
+        v_adj_id, v_org_id, v_branch_id, v_adj_num, v_date, v_wh_id, v_reason, 'posted', NULLIF(p_payload->>'notes', ''), v_actor_name, v_req_id
+      ) RETURNING * INTO v_adj_rec;
+
+      -- Ensure Inventory / Gain / Loss leaf accounts exist
+      SELECT id, code, name_ar INTO v_inv_acc FROM _erp_resolve_leaf_account(v_org_id, ARRAY['1103001', '1130'], 'assets');
+      SELECT id, code, name_ar INTO v_gain_acc FROM _erp_resolve_leaf_account(v_org_id, ARRAY['4201002', '4201001'], NULL);
+      IF v_gain_acc.id IS NULL THEN
+        SELECT id INTO v_parent_acc_id FROM accounts WHERE organization_id = v_org_id AND code IN ('4201','4200','42','4000','4') ORDER BY length(code) DESC LIMIT 1;
+        INSERT INTO accounts (id, organization_id, code, name_ar, name_en, type, parent_id, level, balance, is_active)
+        VALUES (gen_random_uuid(), v_org_id, '4201002', 'أرباح وفروق جرد المخزون', 'Inventory Adjustment Gains', 'revenue', v_parent_acc_id, 4, 0, true)
+        RETURNING id, code, name_ar INTO v_gain_acc;
+      END IF;
+      SELECT id, code, name_ar INTO v_loss_acc FROM _erp_resolve_leaf_account(v_org_id, ARRAY['5203001'], NULL);
+      IF v_loss_acc.id IS NULL THEN
+        SELECT id INTO v_parent_acc_id FROM accounts WHERE organization_id = v_org_id AND code IN ('5203','5200','52','5000','5') ORDER BY length(code) DESC LIMIT 1;
+        INSERT INTO accounts (id, organization_id, code, name_ar, name_en, type, parent_id, level, balance, is_active)
+        VALUES (gen_random_uuid(), v_org_id, '5203001', 'خسائر وعجز وتلف المخزون', 'Inventory Shrinkage Losses', 'expense', v_parent_acc_id, 4, 0, true)
+        RETURNING id, code, name_ar INTO v_loss_acc;
+      END IF;
+
+      IF v_inv_acc.id IS NULL OR v_gain_acc.id IS NULL OR v_loss_acc.id IS NULL THEN
+        RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'COA_ACCOUNTS_MISSING';
+      END IF;
+
+      FOR v_ln IN SELECT * FROM jsonb_array_elements(v_line_rows) LOOP
+        INSERT INTO stock_adjustment_items (
+          id, stock_adjustment_id, product_id, product_name, sku,
+          system_quantity, counted_quantity, difference_quantity, unit_cost, total_cost
+        ) VALUES (
+          (v_ln->>'id')::uuid, v_adj_rec.id, (v_ln->>'productId')::uuid, v_ln->>'productName', v_ln->>'sku',
+          (v_ln->>'systemQuantity')::numeric, (v_ln->>'countedQuantity')::numeric,
+          (v_ln->>'differenceQuantity')::numeric, (v_ln->>'unitCost')::numeric, (v_ln->>'totalCost')::numeric
+        );
+
+        INSERT INTO stock_movements (
+          id, organization_id, product_id, warehouse_id, movement_type, reference_id,
+          reference_number, date, quantity, unit_cost, total_cost, balance_quantity, notes
+        ) VALUES (
+          gen_random_uuid(), v_org_id, (v_ln->>'productId')::uuid, v_wh_id, 'adjustment', v_adj_rec.id,
+          v_adj_rec.adjustment_number, v_adj_rec.date, ROUND((v_ln->>'differenceQuantity')::numeric)::int,
+          (v_ln->>'unitCost')::numeric,
+          CASE WHEN (v_ln->>'differenceQuantity')::numeric >= 0 THEN (v_ln->>'totalCost')::numeric ELSE -(v_ln->>'totalCost')::numeric END,
+          ROUND((v_ln->>'countedQuantity')::numeric)::int,
+          '[ITEM:' || (v_ln->>'productId') || '] تسوية مخزنية ' || v_adj_rec.adjustment_number || ': ' || v_reason
+        );
+
+        UPDATE product_warehouse_stock
+           SET quantity = ROUND((v_ln->>'countedQuantity')::numeric)::int
+         WHERE product_id = (v_ln->>'productId')::uuid AND warehouse_id = v_wh_id;
+
+        PERFORM _erp_recalc_kardex((v_ln->>'productId')::uuid, v_wh_id);
+
+        IF (v_ln->>'totalCost')::numeric > 0 THEN
+          v_total_dr := ROUND((v_total_dr + (v_ln->>'totalCost')::numeric)::numeric, 2);
+          v_total_cr := ROUND((v_total_cr + (v_ln->>'totalCost')::numeric)::numeric, 2);
+        END IF;
+      END LOOP;
+
+      IF v_total_dr > 0 THEN
+        v_je_id := gen_random_uuid();
+        INSERT INTO journal_entries (
+          id, organization_id, branch_id, entry_number, date, reference_type, reference_id,
+          description, total_debit, total_credit, is_balanced, status, created_by
+        ) VALUES (
+          v_je_id, v_org_id, v_branch_id, 'JV-' || v_adj_rec.adjustment_number, v_adj_rec.date, 'adjustment', v_adj_rec.id,
+          'قيد تسوية مخزنية رقم ' || v_adj_rec.adjustment_number || ': ' || v_reason,
+          v_total_dr, v_total_cr, true, 'posted', v_actor_name
+        );
+
+        FOR v_ln IN SELECT * FROM jsonb_array_elements(v_line_rows) LOOP
+          IF (v_ln->>'totalCost')::numeric <= 0 THEN CONTINUE; END IF;
+          IF (v_ln->>'differenceQuantity')::numeric > 0 THEN
+            INSERT INTO journal_lines (id, journal_entry_id, account_id, account_code, account_name, debit, credit, description)
+            VALUES
+              (gen_random_uuid(), v_je_id, v_inv_acc.id, v_inv_acc.code, v_inv_acc.name_ar, (v_ln->>'totalCost')::numeric, 0,
+               '[ITEM:' || (v_ln->>'productId') || '] زيادة جردية ' || v_adj_rec.adjustment_number || ' - ' || (v_ln->>'productName')),
+              (gen_random_uuid(), v_je_id, v_gain_acc.id, v_gain_acc.code, v_gain_acc.name_ar, 0, (v_ln->>'totalCost')::numeric,
+               '[ITEM:' || (v_ln->>'productId') || '] أرباح وفروق جرد ' || v_adj_rec.adjustment_number);
+          ELSE
+            INSERT INTO journal_lines (id, journal_entry_id, account_id, account_code, account_name, debit, credit, description)
+            VALUES
+              (gen_random_uuid(), v_je_id, v_loss_acc.id, v_loss_acc.code, v_loss_acc.name_ar, (v_ln->>'totalCost')::numeric, 0,
+               '[ITEM:' || (v_ln->>'productId') || '] خسائر وعجز جرد ' || v_adj_rec.adjustment_number || ' - ' || (v_ln->>'productName')),
+              (gen_random_uuid(), v_je_id, v_inv_acc.id, v_inv_acc.code, v_inv_acc.name_ar, 0, (v_ln->>'totalCost')::numeric,
+               '[ITEM:' || (v_ln->>'productId') || '] تخفيض مخزون بالتسوية ' || v_adj_rec.adjustment_number);
+          END IF;
+        END LOOP;
+        v_je_json := jsonb_build_object('id', v_je_id, 'entryNumber', 'JV-' || v_adj_rec.adjustment_number, 'totalDebit', v_total_dr, 'totalCredit', v_total_cr);
+      END IF;
+
+      PERFORM _erp_sync_balances(v_org_id);
+      PERFORM _erp_write_audit_log(
+        v_org_id, p_actor_user_id, v_actor_name, 'post', 'stock_adjustment', v_adj_rec.id::text,
+        'مستند تسوية مخزون رقم ' || v_adj_rec.adjustment_number || ' (' || jsonb_array_length(v_line_rows)::text || ' أصناف) — ' || v_reason,
+        NULL, to_jsonb(v_adj_rec) || jsonb_build_object('items', v_line_rows)
+      );
+
+      RETURN jsonb_build_object(
+        'success', true,
+        'data', jsonb_build_object(
+          'id', v_adj_rec.id, 'organizationId', v_adj_rec.organization_id, 'branchId', v_adj_rec.branch_id,
+          'adjustmentNumber', v_adj_rec.adjustment_number, 'date', v_adj_rec.date, 'warehouseId', v_adj_rec.warehouse_id,
+          'reason', v_adj_rec.reason, 'status', v_adj_rec.status, 'notes', COALESCE(v_adj_rec.notes, ''),
+          'items', v_line_rows, 'createdBy', COALESCE(v_adj_rec.created_by, ''), 'createdAt', v_adj_rec.created_at
+        ),
+        'journalEntry', v_je_json
+      );
+    END;
+    $b$;
+  $f$, v_schema, v_schema);
+
+    FOREACH v_fn IN ARRAY ARRAY[
+      '_erp_next_doc_number(uuid, varchar, int)',
+      '_erp_resolve_doc_number(uuid, varchar, int, text)',
+      'next_document_number(uuid, varchar, int)',
+      'resolve_document_number(uuid, varchar, int, text)',
+      'post_sales_invoice(jsonb, uuid)',
+      'post_purchase_invoice(jsonb, uuid)',
+      'post_cash_receipt(jsonb, uuid)',
+      'post_cash_payment(jsonb, uuid)',
+      'post_sales_return(jsonb, uuid)',
+      'post_purchase_return(jsonb, uuid)',
+      'post_stock_adjustment(jsonb, uuid)'
+    ] LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %I.%s FROM PUBLIC', v_schema, v_fn);
+      IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+        EXECUTE format('REVOKE ALL ON FUNCTION %I.%s FROM anon', v_schema, v_fn);
+      END IF;
+      IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+        EXECUTE format('REVOKE ALL ON FUNCTION %I.%s FROM authenticated', v_schema, v_fn);
+      END IF;
+      IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
+        EXECUTE format('GRANT EXECUTE ON FUNCTION %I.%s TO service_role', v_schema, v_fn);
+      END IF;
+      IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'postgres') THEN
+        EXECUTE format('GRANT EXECUTE ON FUNCTION %I.%s TO postgres', v_schema, v_fn);
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;

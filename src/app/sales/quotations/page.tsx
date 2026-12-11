@@ -299,13 +299,11 @@ export default function SalesQuotationsPage() {
         setEditingQuote(null);
         showToast(isAr ? `تم تحديث عرض السعر ${editingQuote.invoiceNumber} بنجاح` : "Quotation updated successfully", "success");
       } else {
-        const quoteNumber = `QUOT-${new Date().getFullYear()}-${(quotationsList.length + 1).toString().padStart(4, "0")}`;
-
         const created = await createSalesInvoice({
           organizationId: organization.id,
           branchId: activeBranchId,
           invoiceType: "quotation",
-          invoiceNumber: quoteNumber,
+          invoiceNumber: "",
           date,
           dueDate,
           customerId: cust.id,
@@ -330,7 +328,7 @@ export default function SalesQuotationsPage() {
 
         setIsAddModalOpen(false);
         setSelectedQuote(created);
-        showToast(isAr ? `تم إنشاء عرض السعر (${quoteNumber}) بنجاح` : "Quotation created successfully", "success");
+        showToast(isAr ? `تم إنشاء عرض السعر (${created?.invoiceNumber || ""}) بنجاح` : "Quotation created successfully", "success");
       }
     } catch (err: any) {
       console.error("Failed to save quotation:", err);

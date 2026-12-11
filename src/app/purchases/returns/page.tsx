@@ -245,13 +245,12 @@ export default function PurchaseReturnsPage() {
     setIsSubmitting(true);
 
     try {
-      const returnNumber = `PRET-${new Date().getFullYear()}-${(purchaseReturns.length + 1).toString().padStart(4, "0")}`;
       const originalInv = purchaseInvoices.find(i => i.id === originalInvoiceId);
 
       const created = await addPurchaseReturn({
         organizationId: organization.id,
         branchId: activeBranchId,
-        returnNumber,
+        returnNumber: "",
         originalInvoiceId: originalInvoiceId || undefined,
         originalInvoiceNumber: originalInv?.invoiceNumber || undefined,
         date,

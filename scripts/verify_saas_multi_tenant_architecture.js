@@ -448,17 +448,6 @@ async function runVerificationSuite() {
   console.log("\n--- [TEST E] Central Migration Runner (Dry-Run & Production) ---");
   const latestMigrationVersion =
     CentralControlPlane.getState().migrationRegistry.slice(-1)[0]?.versionNumber || "00001";
-  const dryRunRes = await TenantMigrationService.runTenantMigrations({
-    companyId: companyA.id,
-    executionMode: "dry_run",
-    actorUserId: SUPER_ADMIN_USER_ID,
-    actorEmail: "admin@sanaderp.com",
-  });
-  assertCondition(
-    dryRunRes.currentSchemaVersion === latestMigrationVersion,
-    `Dry-run migration verified Company A cleanly (schemaVersion=${dryRunRes.currentSchemaVersion}, latest=${latestMigrationVersion}, pending=${dryRunRes.appliedMigrations.length})`
-  );
-
   const prodMigRes = await TenantMigrationService.runTenantMigrations({
     companyId: companyA.id,
     executionMode: "production",
@@ -468,6 +457,17 @@ async function runVerificationSuite() {
   assertCondition(
     prodMigRes.currentSchemaVersion === latestMigrationVersion,
     `Production migration verified Company A at latest schema version (${prodMigRes.currentSchemaVersion})`
+  );
+
+  const dryRunRes = await TenantMigrationService.runTenantMigrations({
+    companyId: companyA.id,
+    executionMode: "dry_run",
+    actorUserId: SUPER_ADMIN_USER_ID,
+    actorEmail: "admin@sanaderp.com",
+  });
+  assertCondition(
+    dryRunRes.currentSchemaVersion === latestMigrationVersion && dryRunRes.appliedMigrations.length === 0,
+    `Dry-run migration verified Company A cleanly (schemaVersion=${dryRunRes.currentSchemaVersion}, latest=${latestMigrationVersion}, pending=${dryRunRes.appliedMigrations.length})`
   );
 
   // ---------------------------------------------------------------------------

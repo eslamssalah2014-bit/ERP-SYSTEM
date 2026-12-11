@@ -36,6 +36,11 @@ import {
   insertJournalEntryWithLinesAtomic,
   updateJournalEntryWithLinesAtomic,
 } from "@/lib/server/atomic-journal";
+import {
+  releaseSequentialDocumentNumberAtomic,
+  resolveSequentialDocumentNumberAtomic,
+  type DocumentPrefix,
+} from "@/lib/server/atomic-sequences";
 import { executeAtomicRpcAction, mapRpcErrorToArabic, supportsRpcAction } from "@/lib/server/rpc-posting";
 import fs from "fs";
 import path from "path";
@@ -2822,8 +2827,8 @@ function isLegacyRandomNumber(numStr: string | null | undefined, prefix: string)
 }
 
 async function getNextSequentialNumber(
-  prefix: "INV" | "POS" | "PINV" | "QUOT" | "PO" | "SRET" | "PRET" | "RCP" | "PAY" | "CHK" | "MOV" | "JE" | "ADJ",
-  tableName:
+  prefix: DocumentPrefix,
+  _tableName:
     | "sales_invoices"
     | "purchase_invoices"
     | "sales_returns"
@@ -2834,64 +2839,19 @@ async function getNextSequentialNumber(
     | "stock_movements"
     | "journal_entries"
     | "stock_adjustments",
-  numberColumn: string,
+  _numberColumn: string,
   orgId?: string | null,
-  dateStr?: string | null
+  dateStr?: string | null,
+  requestedNumber?: string | null
 ): Promise<string> {
-  const yearNum = dateStr && /^\d{4}/.test(dateStr) ? dateStr.slice(0, 4) : String(new Date().getFullYear());
-  const yearPrefix = `${prefix}-${yearNum}-`;
   const effectiveOrgId = remapLegacyUuidForActiveTenant(orgId || null) || getActiveTenantDefaults().organizationId;
-
-  if (!supabaseAdmin) return `${yearPrefix}0001`;
-
-  // Collect all existing numbers for this org & table so we never collide
-  const existingSet = new Set<string>();
-  let maxSeq = 0;
-  const seqRegex = new RegExp(`^${prefix}-${yearNum}-(\\d+)$`);
-  const { data: rows } = await supabaseAdmin
-    .from(tableName)
-    .select(numberColumn)
-    .eq("organization_id", effectiveOrgId);
-
-  if (rows && rows.length > 0) {
-    for (const r of rows) {
-      const numStr = (r as any)[numberColumn];
-      if (typeof numStr === "string" && numStr.trim()) {
-        existingSet.add(numStr.trim());
-        const m = seqRegex.exec(numStr.trim());
-        if (m) {
-          const val = parseInt(m[1], 10);
-          if (!isNaN(val) && val > maxSeq) {
-            maxSeq = val;
-          }
-        }
-      }
-    }
-  }
-
-  if (typeof (supabaseAdmin as any).rpc === "function") {
-    try {
-      const { data: rpcNum, error: rpcErr } = await (supabaseAdmin as any).rpc("next_document_number", {
-        p_org_id: effectiveOrgId,
-        p_prefix: prefix,
-        p_year: Number(yearNum) || new Date().getFullYear(),
-      });
-      if (!rpcErr && typeof rpcNum === "string" && rpcNum.trim()) {
-        const candidate = rpcNum.trim();
-        if (!existingSet.has(candidate)) {
-          return candidate;
-        }
-      }
-    } catch {
-      // Fallback when running on pre-RPC/isolated client
-    }
-  }
-
-  let nextSeq = maxSeq + 1;
-  while (existingSet.has(`${yearPrefix}${nextSeq.toString().padStart(4, "0")}`)) {
-    nextSeq += 1;
-  }
-  return `${yearPrefix}${nextSeq.toString().padStart(4, "0")}`;
+  const resolved = await resolveSequentialDocumentNumberAtomic(supabaseAdmin, {
+    organizationId: effectiveOrgId,
+    prefix,
+    dateStr,
+    requestedNumber,
+  });
+  return resolved.documentNumber;
 }
 
 // ==========================================
@@ -4703,14 +4663,16 @@ export async function POST(request: Request) {
           const taggedNotes = `[TYPE:${invType}][DISC:${discountType || "percentage"}:${Number(discountValue) || 0}]${payTag}${shiftTag} ${cleanRawNotes}`.trim();
 
           let finalInvoiceNumber = (invoiceNumber || existingSalesRow?.invoice_number || "").trim();
-          const numPrefix = invType === "quotation" ? "QUOT" : isPosSale ? "POS" : "INV";
-          if (
-            !finalInvoiceNumber ||
-            isLegacyRandomNumber(finalInvoiceNumber, "INV") ||
-            isLegacyRandomNumber(finalInvoiceNumber, "POS") ||
-            isLegacyRandomNumber(finalInvoiceNumber, "QUOT")
-          ) {
-            finalInvoiceNumber = await getNextSequentialNumber(numPrefix, "sales_invoices", "invoice_number", validOrgId, effDate);
+          const numPrefix: DocumentPrefix = invType === "quotation" ? "QUOT" : isPosSale ? "POS" : "INV";
+          let seqAllocSales: { documentNumber: string; fiscalYear: number; allocatedByCounter: boolean } | null = null;
+          if (!existingSalesRow) {
+            seqAllocSales = await resolveSequentialDocumentNumberAtomic(supabaseAdmin, {
+              organizationId: validOrgId,
+              prefix: numPrefix,
+              dateStr: effDate,
+              requestedNumber: finalInvoiceNumber,
+            });
+            finalInvoiceNumber = seqAllocSales.documentNumber;
           }
 
           const initialPaidAtCreation =
@@ -4769,21 +4731,23 @@ export async function POST(request: Request) {
             created_by: createdBy || null,
           });
 
-          let invUpRes = await supabaseAdmin
-            .from("sales_invoices")
-            .upsert([insertRow], { onConflict: "id" })
-            .select()
-            .single();
-          if (invUpRes.error && isMissingTableOrColumnErr(invUpRes.error)) {
-            const legacyRow = { ...insertRow };
-            delete legacyRow.pos_shift_id;
-            delete legacyRow.returned_amount;
-            delete legacyRow.initial_paid_amount;
-            invUpRes = await supabaseAdmin.from("sales_invoices").upsert([legacyRow], { onConflict: "id" }).select().single();
-          }
-          const { data: inv, error: invErr } = invUpRes;
-
-          if (invErr) throw invErr;
+          let inv: any = null;
+          const mappedItems: any[] = [];
+          try {
+            let invUpRes = await supabaseAdmin
+              .from("sales_invoices")
+              .upsert([insertRow], { onConflict: "id" })
+              .select()
+              .single();
+            if (invUpRes.error && isMissingTableOrColumnErr(invUpRes.error)) {
+              const legacyRow = { ...insertRow };
+              delete legacyRow.pos_shift_id;
+              delete legacyRow.returned_amount;
+              delete legacyRow.initial_paid_amount;
+              invUpRes = await supabaseAdmin.from("sales_invoices").upsert([legacyRow], { onConflict: "id" }).select().single();
+            }
+            inv = invUpRes.data;
+            if (invUpRes.error) throw invUpRes.error;
 
           if (validId && inv?.id) {
             const { data: previousItems } = await supabaseAdmin
@@ -4816,8 +4780,6 @@ export async function POST(request: Request) {
             await supabaseAdmin.from("sales_invoice_items").delete().eq("sales_invoice_id", validId);
             await supabaseAdmin.from("stock_movements").delete().eq("reference_id", validId);
           }
-
-          const mappedItems: any[] = [];
 
           // Insert Line Items, Update Stock & Create Stock Movements (only if not a quotation)
           if (items && items.length > 0 && inv?.id) {
@@ -5021,6 +4983,24 @@ export async function POST(request: Request) {
             }
             await syncStoredBalancesFromJournal(supabaseAdmin);
           }
+          } catch (salesPostErr) {
+            if (!existingSalesRow) {
+              if (inv?.id) {
+                await supabaseAdmin.from("stock_movements").delete().eq("reference_id", inv.id).catch(() => { });
+                await supabaseAdmin.from("sales_invoice_items").delete().eq("sales_invoice_id", inv.id).catch(() => { });
+                await supabaseAdmin.from("sales_invoices").delete().eq("id", inv.id).catch(() => { });
+              }
+              if (seqAllocSales?.allocatedByCounter) {
+                await releaseSequentialDocumentNumberAtomic(supabaseAdmin, {
+                  organizationId: validOrgId,
+                  prefix: numPrefix,
+                  fiscalYear: seqAllocSales.fiscalYear,
+                  documentNumber: finalInvoiceNumber,
+                });
+              }
+            }
+            throw salesPostErr;
+          }
 
           const mappedInvoice = mapSalesInvoice(inv, mappedItems);
           await recordAuditLog({
@@ -5046,6 +5026,28 @@ export async function POST(request: Request) {
             .select("id, notes, customer_id, status, due_amount")
             .eq("id", validId)
             .maybeSingle();
+
+          const [{ data: linkedAllocs }, { data: linkedReturns }] = await Promise.all([
+            supabaseAdmin
+              .from("voucher_allocations")
+              .select("id")
+              .in("voucher_type", ["cash_receipt", "receipt"])
+              .eq("invoice_id", validId)
+              .limit(1),
+            supabaseAdmin
+              .from("sales_returns")
+              .select("id, status")
+              .eq("original_invoice_id", validId),
+          ]);
+          const hasActiveSalesRet = (linkedReturns || []).some((r: any) => String(r?.status || "completed") !== "cancelled");
+          if ((linkedAllocs && linkedAllocs.length > 0) || hasActiveSalesRet) {
+            throw new ArabicBusinessError(
+              "لا يمكن حذف الفاتورة لوجود سندات أو مرتجعات مرتبطة بها — احذفها أولاً",
+              400,
+              "INVOICE_HAS_LINKED_DOCS"
+            );
+          }
+
           const isDeletingQuotation = Boolean(delInvRow?.notes && delInvRow.notes.includes("[TYPE:quotation]"));
 
           // 1. Restore product warehouse stock before deleting (ONLY for actual invoices, NEVER quotations)
@@ -5183,10 +5185,13 @@ export async function POST(request: Request) {
           }
 
           const retDate = date || new Date().toISOString().split("T")[0];
-          let finalReturnNum = (returnNumber || "").trim();
-          if (!finalReturnNum || isLegacyRandomNumber(finalReturnNum, "SRET")) {
-            finalReturnNum = await getNextSequentialNumber("SRET", "sales_returns", "return_number", validOrgId, retDate);
-          }
+          const seqAllocSret = await resolveSequentialDocumentNumberAtomic(supabaseAdmin, {
+            organizationId: validOrgId,
+            prefix: "SRET",
+            dateStr: retDate,
+            requestedNumber: (returnNumber || "").trim(),
+          });
+          const finalReturnNum = seqAllocSret.documentNumber;
 
           const insertRow: any = {
             organization_id: validOrgId,
@@ -5214,112 +5219,137 @@ export async function POST(request: Request) {
             .insert([insertRow])
             .select()
             .single();
-          if (retErr || !sret) throw retErr || new Error("Failed to insert sales return");
+          if (retErr || !sret) {
+            if (seqAllocSret.allocatedByCounter) {
+              await releaseSequentialDocumentNumberAtomic(supabaseAdmin, {
+                organizationId: validOrgId,
+                prefix: "SRET",
+                fiscalYear: seqAllocSret.fiscalYear,
+                documentNumber: finalReturnNum,
+              });
+            }
+            throw retErr || new Error("Failed to insert sales return");
+          }
 
           const mappedItems: any[] = [];
-          if (items && items.length > 0 && sret?.id) {
-            const itemRows = items.map((it: any) => {
-              const rawRate = it.taxRate !== undefined ? it.taxRate : it.tax_rate;
-              const parsedRate = (rawRate !== undefined && rawRate !== null && !isNaN(Number(rawRate))) ? Number(rawRate) : 14;
-              const parsedTaxAmt = roundMoney(it.taxAmount);
-              return {
-                id: cleanUUID(it.id, generateId()),
-                sales_return_id: sret.id,
-                product_id: cleanUUID(it.productId, null),
-                product_name: it.productName || "صنف",
-                warehouse_id: cleanUUID(it.warehouseId, validWhId),
-                quantity: Number(it.quantity) || 1,
-                unit_price: roundMoney(it.unitPrice),
-                cost_price: roundMoney(it.costPrice),
-                tax_rate: parsedTaxAmt === 0 ? 0 : parsedRate,
-                tax_amount: parsedTaxAmt,
-                total: roundMoney(it.total),
-              };
-            });
-
-            const { error: sriErr } = await supabaseAdmin.from("sales_return_items").insert(itemRows);
-            if (sriErr) throw sriErr;
-
-            for (const it of itemRows) {
-              mappedItems.push({
-                id: it.id,
-                productId: it.product_id,
-                productName: it.product_name,
-                warehouseId: it.warehouse_id,
-                quantity: it.quantity,
-                unitPrice: it.unit_price,
-                costPrice: it.cost_price,
-                taxRate: it.tax_rate,
-                taxAmount: it.tax_amount,
-                total: it.total,
+          try {
+            if (items && items.length > 0 && sret?.id) {
+              const itemRows = items.map((it: any) => {
+                const rawRate = it.taxRate !== undefined ? it.taxRate : it.tax_rate;
+                const parsedRate = (rawRate !== undefined && rawRate !== null && !isNaN(Number(rawRate))) ? Number(rawRate) : 14;
+                const parsedTaxAmt = roundMoney(it.taxAmount);
+                return {
+                  id: cleanUUID(it.id, generateId()),
+                  sales_return_id: sret.id,
+                  product_id: cleanUUID(it.productId, null),
+                  product_name: it.productName || "صنف",
+                  warehouse_id: cleanUUID(it.warehouseId, validWhId),
+                  quantity: Number(it.quantity) || 1,
+                  unit_price: roundMoney(it.unitPrice),
+                  cost_price: roundMoney(it.costPrice),
+                  tax_rate: parsedTaxAmt === 0 ? 0 : parsedRate,
+                  tax_amount: parsedTaxAmt,
+                  total: roundMoney(it.total),
+                };
               });
 
-              if (it.product_id) {
-                const movRow = sanitizeRowForTable("stock_movements", {
-                  organization_id: validOrgId,
-                  product_id: it.product_id,
-                  warehouse_id: it.warehouse_id,
-                  movement_type: "sales_return",
-                  reference_id: sret.id,
-                  reference_number: sret.return_number,
-                  date: sret.date,
-                  quantity: Math.abs(it.quantity),
-                  unit_cost: it.cost_price || it.unit_price,
-                  total_cost: Math.abs((it.cost_price || it.unit_price) * it.quantity),
-                  balance_quantity: 0,
-                  notes: `[PARTNER:customer:${validCustId || ""}:${customerName || ""}] مرتجع مبيعات إشعار دائن ${sret.return_number}`,
+              const { error: sriErr } = await supabaseAdmin.from("sales_return_items").insert(itemRows);
+              if (sriErr) throw sriErr;
+
+              for (const it of itemRows) {
+                mappedItems.push({
+                  id: it.id,
+                  productId: it.product_id,
+                  productName: it.product_name,
+                  warehouseId: it.warehouse_id,
+                  quantity: it.quantity,
+                  unitPrice: it.unit_price,
+                  costPrice: it.cost_price,
+                  taxRate: it.tax_rate,
+                  taxAmount: it.tax_amount,
+                  total: it.total,
                 });
-                const { error: smErr } = await supabaseAdmin.from("stock_movements").insert([movRow]);
-                if (smErr) console.error("Error inserting sales return stock movement:", smErr);
 
-                const { data: currentStockRow } = await supabaseAdmin
-                  .from("product_warehouse_stock")
-                  .select("quantity")
-                  .eq("product_id", it.product_id)
-                  .eq("warehouse_id", it.warehouse_id)
-                  .maybeSingle();
-
-                const newStock = (Number(currentStockRow?.quantity) || 0) + it.quantity;
-                await supabaseAdmin
-                  .from("product_warehouse_stock")
-                  .upsert([{
+                if (it.product_id) {
+                  const movRow = sanitizeRowForTable("stock_movements", {
+                    organization_id: validOrgId,
                     product_id: it.product_id,
                     warehouse_id: it.warehouse_id,
-                    quantity: newStock,
-                  }], { onConflict: "product_id,warehouse_id" });
+                    movement_type: "sales_return",
+                    reference_id: sret.id,
+                    reference_number: sret.return_number,
+                    date: sret.date,
+                    quantity: Math.abs(it.quantity),
+                    unit_cost: it.cost_price || it.unit_price,
+                    total_cost: Math.abs((it.cost_price || it.unit_price) * it.quantity),
+                    balance_quantity: 0,
+                    notes: `[PARTNER:customer:${validCustId || ""}:${customerName || ""}] مرتجع مبيعات إشعار دائن ${sret.return_number}`,
+                  });
+                  const { error: smErr } = await supabaseAdmin.from("stock_movements").insert([movRow]);
+                  if (smErr) console.error("Error inserting sales return stock movement:", smErr);
 
-                await recalculateProductStockMovementRunningBalances(it.product_id, it.warehouse_id);
+                  const { data: currentStockRow } = await supabaseAdmin
+                    .from("product_warehouse_stock")
+                    .select("quantity")
+                    .eq("product_id", it.product_id)
+                    .eq("warehouse_id", it.warehouse_id)
+                    .maybeSingle();
+
+                  const newStock = (Number(currentStockRow?.quantity) || 0) + it.quantity;
+                  await supabaseAdmin
+                    .from("product_warehouse_stock")
+                    .upsert([{
+                      product_id: it.product_id,
+                      warehouse_id: it.warehouse_id,
+                      quantity: newStock,
+                    }], { onConflict: "product_id,warehouse_id" });
+
+                  await recalculateProductStockMovementRunningBalances(it.product_id, it.warehouse_id);
+                }
               }
             }
-          }
 
-          // Adjust Customer Balance or Treasury
-          if (validCustId && (refundMethod === "customer_balance" || !refundMethod)) {
-            const { data: c } = await supabaseAdmin.from("customers").select("current_balance").eq("id", validCustId).maybeSingle();
-            if (c) {
-              await supabaseAdmin.from("customers").update({
-                current_balance: subMoney(Number(c.current_balance) || 0, numGrandTotal)
-              }).eq("id", validCustId);
-            }
-          } else if (refundMethod === "treasury" && treasuryAccountId) {
-            const validTr = cleanUUID(treasuryAccountId, getTenantTreasuryIdFallback());
-            if (validTr) {
-              const { data: t } = await supabaseAdmin.from("treasury_accounts").select("balance").eq("id", validTr).maybeSingle();
-              if (t) {
-                await supabaseAdmin.from("treasury_accounts").update({
-                  balance: subMoney(Number(t.balance) || 0, numGrandTotal)
-                }).eq("id", validTr);
+            // Adjust Customer Balance or Treasury
+            if (validCustId && (refundMethod === "customer_balance" || !refundMethod)) {
+              const { data: c } = await supabaseAdmin.from("customers").select("current_balance").eq("id", validCustId).maybeSingle();
+              if (c) {
+                await supabaseAdmin.from("customers").update({
+                  current_balance: subMoney(Number(c.current_balance) || 0, numGrandTotal)
+                }).eq("id", validCustId);
+              }
+            } else if (refundMethod === "treasury" && treasuryAccountId) {
+              const validTr = cleanUUID(treasuryAccountId, getTenantTreasuryIdFallback());
+              if (validTr) {
+                const { data: t } = await supabaseAdmin.from("treasury_accounts").select("balance").eq("id", validTr).maybeSingle();
+                if (t) {
+                  await supabaseAdmin.from("treasury_accounts").update({
+                    balance: subMoney(Number(t.balance) || 0, numGrandTotal)
+                  }).eq("id", validTr);
+                }
               }
             }
-          }
 
-          // Auto-post live journal entry for sales return & recompute original invoice (N7)
-          if (sret?.id) {
-            await autoPostDocumentJournal("sales_return", sret, mappedItems, validOrgId || getTenantOrgIdFallback(), validBranchId || getTenantBranchIdFallback() || "");
-            if (validOriginalInvId) {
-              await recomputeSingleInvoiceFromDB(supabaseAdmin, "sales", validOriginalInvId);
+            // Auto-post live journal entry for sales return & recompute original invoice (N7)
+            if (sret?.id) {
+              await autoPostDocumentJournal("sales_return", sret, mappedItems, validOrgId || getTenantOrgIdFallback(), validBranchId || getTenantBranchIdFallback() || "");
+              if (validOriginalInvId) {
+                await recomputeSingleInvoiceFromDB(supabaseAdmin, "sales", validOriginalInvId);
+              }
+              await syncStoredBalancesFromJournal(supabaseAdmin);
             }
-            await syncStoredBalancesFromJournal(supabaseAdmin);
+          } catch (sretPostErr) {
+            await supabaseAdmin.from("stock_movements").delete().eq("reference_id", sret.id).catch(() => { });
+            await supabaseAdmin.from("sales_return_items").delete().eq("sales_return_id", sret.id).catch(() => { });
+            await supabaseAdmin.from("sales_returns").delete().eq("id", sret.id).catch(() => { });
+            if (seqAllocSret.allocatedByCounter) {
+              await releaseSequentialDocumentNumberAtomic(supabaseAdmin, {
+                organizationId: validOrgId,
+                prefix: "SRET",
+                fiscalYear: seqAllocSret.fiscalYear,
+                documentNumber: finalReturnNum,
+              });
+            }
+            throw sretPostErr;
           }
 
           const mappedRet = mapSalesReturn(sret, mappedItems);
@@ -5432,13 +5462,16 @@ export async function POST(request: Request) {
 
           const purDate = date || new Date().toISOString().split("T")[0];
           let finalInvoiceNumber = (invoiceNumber || existingPurchaseRow?.invoice_number || "").trim();
-          const numPrefix = pType === "purchase_order" ? "PO" : "PINV";
-          if (
-            !finalInvoiceNumber ||
-            isLegacyRandomNumber(finalInvoiceNumber, "PINV") ||
-            isLegacyRandomNumber(finalInvoiceNumber, "PO")
-          ) {
-            finalInvoiceNumber = await getNextSequentialNumber(numPrefix, "purchase_invoices", "invoice_number", validOrgId, purDate);
+          const numPrefix: DocumentPrefix = pType === "purchase_order" ? "PO" : "PINV";
+          let seqAllocPurch: { documentNumber: string; fiscalYear: number; allocatedByCounter: boolean } | null = null;
+          if (!existingPurchaseRow) {
+            seqAllocPurch = await resolveSequentialDocumentNumberAtomic(supabaseAdmin, {
+              organizationId: validOrgId,
+              prefix: numPrefix,
+              dateStr: purDate,
+              requestedNumber: finalInvoiceNumber,
+            });
+            finalInvoiceNumber = seqAllocPurch.documentNumber;
           }
 
           const cleanRawPNotes = String(notes || "").replace(/\[TYPE:[^\]]*\]/g, "").replace(/\[DISC:[^\]]*\]/g, "").trim();
@@ -5497,20 +5530,22 @@ export async function POST(request: Request) {
             created_by: createdBy || null,
           });
 
-          let pInvRes = await supabaseAdmin
-            .from("purchase_invoices")
-            .upsert([insertRow], { onConflict: "id" })
-            .select()
-            .single();
-          if (pInvRes.error && isMissingTableOrColumnErr(pInvRes.error)) {
-            const legacyRow = { ...insertRow };
-            delete legacyRow.returned_amount;
-            delete legacyRow.initial_paid_amount;
-            pInvRes = await supabaseAdmin.from("purchase_invoices").upsert([legacyRow], { onConflict: "id" }).select().single();
-          }
-          const { data: pinv, error: pinvErr } = pInvRes;
-
-          if (pinvErr) throw pinvErr;
+          let pinv: any = null;
+          const mappedItems: any[] = [];
+          try {
+            let pInvRes = await supabaseAdmin
+              .from("purchase_invoices")
+              .upsert([insertRow], { onConflict: "id" })
+              .select()
+              .single();
+            if (pInvRes.error && isMissingTableOrColumnErr(pInvRes.error)) {
+              const legacyRow = { ...insertRow };
+              delete legacyRow.returned_amount;
+              delete legacyRow.initial_paid_amount;
+              pInvRes = await supabaseAdmin.from("purchase_invoices").upsert([legacyRow], { onConflict: "id" }).select().single();
+            }
+            pinv = pInvRes.data;
+            if (pInvRes.error) throw pInvRes.error;
 
           if (validId && pinv?.id) {
             const { data: previousItems } = await supabaseAdmin
@@ -5544,7 +5579,6 @@ export async function POST(request: Request) {
             await supabaseAdmin.from("stock_movements").delete().eq("reference_id", validId);
           }
 
-          const mappedItems: any[] = [];
           if (items && items.length > 0 && pinv?.id) {
             const itemRows = items.map((it: any) => {
               const rowId = cleanUUID(it.id, generateId());
@@ -5686,6 +5720,24 @@ export async function POST(request: Request) {
             }
             await syncStoredBalancesFromJournal(supabaseAdmin);
           }
+          } catch (purchPostErr) {
+            if (!existingPurchaseRow) {
+              if (pinv?.id) {
+                await supabaseAdmin.from("stock_movements").delete().eq("reference_id", pinv.id).catch(() => { });
+                await supabaseAdmin.from("purchase_invoice_items").delete().eq("purchase_invoice_id", pinv.id).catch(() => { });
+                await supabaseAdmin.from("purchase_invoices").delete().eq("id", pinv.id).catch(() => { });
+              }
+              if (seqAllocPurch?.allocatedByCounter) {
+                await releaseSequentialDocumentNumberAtomic(supabaseAdmin, {
+                  organizationId: validOrgId,
+                  prefix: numPrefix,
+                  fiscalYear: seqAllocPurch.fiscalYear,
+                  documentNumber: finalInvoiceNumber,
+                });
+              }
+            }
+            throw purchPostErr;
+          }
 
           const mappedPInv = mapPurchaseInvoice(pinv, mappedItems);
           await recordAuditLog({
@@ -5710,6 +5762,28 @@ export async function POST(request: Request) {
             .select("id, notes, supplier_id, status, due_amount")
             .eq("id", validId)
             .maybeSingle();
+
+          const [{ data: linkedPurchAllocs }, { data: linkedPurchReturns }] = await Promise.all([
+            supabaseAdmin
+              .from("voucher_allocations")
+              .select("id")
+              .in("voucher_type", ["cash_payment", "payment"])
+              .eq("invoice_id", validId)
+              .limit(1),
+            supabaseAdmin
+              .from("purchase_returns")
+              .select("id, status")
+              .eq("original_invoice_id", validId),
+          ]);
+          const hasActivePurchRet = (linkedPurchReturns || []).some((r: any) => String(r?.status || "completed") !== "cancelled");
+          if ((linkedPurchAllocs && linkedPurchAllocs.length > 0) || hasActivePurchRet) {
+            throw new ArabicBusinessError(
+              "لا يمكن حذف الفاتورة لوجود سندات أو مرتجعات مرتبطة بها — احذفها أولاً",
+              400,
+              "INVOICE_HAS_LINKED_DOCS"
+            );
+          }
+
           const isDeletingPO = Boolean(delPRow?.notes && delPRow.notes.includes("[TYPE:purchase_order]"));
 
           const { data: oldItems } = await supabaseAdmin
@@ -5845,10 +5919,13 @@ export async function POST(request: Request) {
           }
 
           const retDate = date || new Date().toISOString().split("T")[0];
-          let finalReturnNum = (returnNumber || "").trim();
-          if (!finalReturnNum || isLegacyRandomNumber(finalReturnNum, "PRET")) {
-            finalReturnNum = await getNextSequentialNumber("PRET", "purchase_returns", "return_number", validOrgId, retDate);
-          }
+          const seqAllocPret = await resolveSequentialDocumentNumberAtomic(supabaseAdmin, {
+            organizationId: validOrgId,
+            prefix: "PRET",
+            dateStr: retDate,
+            requestedNumber: (returnNumber || "").trim(),
+          });
+          const finalReturnNum = seqAllocPret.documentNumber;
 
           const insertRow: any = {
             organization_id: validOrgId,
@@ -5876,10 +5953,21 @@ export async function POST(request: Request) {
             .insert([insertRow])
             .select()
             .single();
-          if (retErr || !pret) throw retErr || new Error("Failed to insert purchase return");
+          if (retErr || !pret) {
+            if (seqAllocPret.allocatedByCounter) {
+              await releaseSequentialDocumentNumberAtomic(supabaseAdmin, {
+                organizationId: validOrgId,
+                prefix: "PRET",
+                fiscalYear: seqAllocPret.fiscalYear,
+                documentNumber: finalReturnNum,
+              });
+            }
+            throw retErr || new Error("Failed to insert purchase return");
+          }
 
           const mappedItems: any[] = [];
-          if (items && items.length > 0 && pret?.id) {
+          try {
+            if (items && items.length > 0 && pret?.id) {
             const itemRows = items.map((it: any) => {
               const rawRate = it.taxRate !== undefined ? it.taxRate : it.tax_rate;
               const parsedRate = (rawRate !== undefined && rawRate !== null && !isNaN(Number(rawRate))) ? Number(rawRate) : 14;
@@ -5982,12 +6070,26 @@ export async function POST(request: Request) {
           }
 
           // Auto-post live journal entry for purchase return & recompute original invoice (N7)
-          if (pret?.id) {
-            await autoPostDocumentJournal("purchase_return", pret, mappedItems, validOrgId || getTenantOrgIdFallback(), validBranchId || getTenantBranchIdFallback() || "");
-            if (validOriginalInvId) {
-              await recomputeSingleInvoiceFromDB(supabaseAdmin, "purchase", validOriginalInvId);
+            if (pret?.id) {
+              await autoPostDocumentJournal("purchase_return", pret, mappedItems, validOrgId || getTenantOrgIdFallback(), validBranchId || getTenantBranchIdFallback() || "");
+              if (validOriginalInvId) {
+                await recomputeSingleInvoiceFromDB(supabaseAdmin, "purchase", validOriginalInvId);
+              }
+              await syncStoredBalancesFromJournal(supabaseAdmin);
             }
-            await syncStoredBalancesFromJournal(supabaseAdmin);
+          } catch (pretPostErr) {
+            await supabaseAdmin.from("stock_movements").delete().eq("reference_id", pret.id).catch(() => { });
+            await supabaseAdmin.from("purchase_return_items").delete().eq("purchase_return_id", pret.id).catch(() => { });
+            await supabaseAdmin.from("purchase_returns").delete().eq("id", pret.id).catch(() => { });
+            if (seqAllocPret.allocatedByCounter) {
+              await releaseSequentialDocumentNumberAtomic(supabaseAdmin, {
+                organizationId: validOrgId,
+                prefix: "PRET",
+                fiscalYear: seqAllocPret.fiscalYear,
+                documentNumber: finalReturnNum,
+              });
+            }
+            throw pretPostErr;
           }
 
           const mappedPRet = mapPurchaseReturn(pret, mappedItems);
@@ -6201,11 +6303,6 @@ export async function POST(request: Request) {
             throw new ArabicBusinessError("الخزينة أو الحساب البنكي المختار غير موجود.", 400, "TREASURY_NOT_FOUND");
           }
 
-          let finalReceiptNum = (receiptNumber || "").trim();
-          if (isLegacyRandomNumber(finalReceiptNum, "RCP")) {
-            finalReceiptNum = await getNextSequentialNumber("RCP", "cash_receipts", "receipt_number", validOrgId, rcpDate);
-          }
-
           // Resolve valid credit account in tenant COA (leaf accounts only; fallback to 1102001 Customers)
           const { data: rcpAccounts } = await supabaseAdmin.from("accounts").select("id, code, parent_id, type");
           const allRcpAccs = rcpAccounts || [];
@@ -6230,6 +6327,14 @@ export async function POST(request: Request) {
             voucherAmount: numAmount,
             allocations: rawAllocList,
           });
+
+          const seqAllocRcp = await resolveSequentialDocumentNumberAtomic(supabaseAdmin, {
+            organizationId: validOrgId,
+            prefix: "RCP",
+            dateStr: rcpDate,
+            requestedNumber: (receiptNumber || "").trim(),
+          });
+          const finalReceiptNum = seqAllocRcp.documentNumber;
 
           const cleanNotes = stripAllocTagFromNotes(notes);
 
@@ -6256,7 +6361,17 @@ export async function POST(request: Request) {
             .select()
             .single();
 
-          if (rcpErr) throw rcpErr;
+          if (rcpErr) {
+            if (seqAllocRcp.allocatedByCounter) {
+              await releaseSequentialDocumentNumberAtomic(supabaseAdmin, {
+                organizationId: validOrgId,
+                prefix: "RCP",
+                fiscalYear: seqAllocRcp.fiscalYear,
+                documentNumber: finalReceiptNum,
+              });
+            }
+            throw rcpErr;
+          }
 
           let mappedJE: any = null;
           let appliedAllocs = false;
@@ -6296,6 +6411,14 @@ export async function POST(request: Request) {
             }
             if (rcp?.id) {
               await supabaseAdmin.from("cash_receipts").delete().eq("id", rcp.id);
+            }
+            if (seqAllocRcp.allocatedByCounter) {
+              await releaseSequentialDocumentNumberAtomic(supabaseAdmin, {
+                organizationId: validOrgId,
+                prefix: "RCP",
+                fiscalYear: seqAllocRcp.fiscalYear,
+                documentNumber: finalReceiptNum,
+              });
             }
             throw postErr;
           }
@@ -6441,11 +6564,6 @@ export async function POST(request: Request) {
             );
           }
 
-          let finalPayNum = (paymentNumber || "").trim();
-          if (isLegacyRandomNumber(finalPayNum, "PAY")) {
-            finalPayNum = await getNextSequentialNumber("PAY", "cash_payments", "payment_number", validOrgId, payDate);
-          }
-
           // Resolve valid debit account in tenant COA (leaf accounts only; fallback to 2101001 Suppliers or 5202001/5201001 Expense)
           const { data: payAccounts } = await supabaseAdmin.from("accounts").select("id, code, parent_id, type");
           const allPayAccs = payAccounts || [];
@@ -6470,6 +6588,15 @@ export async function POST(request: Request) {
             voucherAmount: roundMoney(numAmount),
             allocations: rawAllocList,
           });
+
+          const seqAllocPay = await resolveSequentialDocumentNumberAtomic(supabaseAdmin, {
+            organizationId: validOrgId,
+            prefix: "PAY",
+            dateStr: payDate,
+            requestedNumber: (paymentNumber || "").trim(),
+          });
+          const finalPayNum = seqAllocPay.documentNumber;
+
           const cleanNotes = stripAllocTagFromNotes(notes);
 
           const insertRow: any = {
@@ -6495,7 +6622,17 @@ export async function POST(request: Request) {
             .select()
             .single();
 
-          if (payErr) throw payErr;
+          if (payErr) {
+            if (seqAllocPay.allocatedByCounter) {
+              await releaseSequentialDocumentNumberAtomic(supabaseAdmin, {
+                organizationId: validOrgId,
+                prefix: "PAY",
+                fiscalYear: seqAllocPay.fiscalYear,
+                documentNumber: finalPayNum,
+              });
+            }
+            throw payErr;
+          }
 
           let mappedJE: any = null;
           let appliedAllocs = false;
@@ -6535,6 +6672,14 @@ export async function POST(request: Request) {
             }
             if (pay?.id) {
               await supabaseAdmin.from("cash_payments").delete().eq("id", pay.id);
+            }
+            if (seqAllocPay.allocatedByCounter) {
+              await releaseSequentialDocumentNumberAtomic(supabaseAdmin, {
+                organizationId: validOrgId,
+                prefix: "PAY",
+                fiscalYear: seqAllocPay.fiscalYear,
+                documentNumber: finalPayNum,
+              });
             }
             throw postErr;
           }
@@ -6891,9 +7036,6 @@ export async function POST(request: Request) {
           const validRefId = cleanUUID(referenceId, null);
           const jeDate = date || new Date().toISOString().split("T")[0];
           let finalEntryNum = (entryNumber || "").trim();
-          if (isLegacyRandomNumber(finalEntryNum, "JE")) {
-            finalEntryNum = await getNextSequentialNumber("JE", "journal_entries", "entry_number", validOrgId, jeDate);
-          }
           const effRefType = referenceType || "manual";
 
           // N5: Central leaf-account enforcement & Step 4 unlinked inventory check BEFORE any insert
@@ -6970,6 +7112,14 @@ export async function POST(request: Request) {
             return noCacheResponse({ success: true, data: mapJournalEntry(fullJE, mappedLines) });
           }
 
+          const seqAllocJe = await resolveSequentialDocumentNumberAtomic(supabaseAdmin, {
+            organizationId: validOrgId,
+            prefix: "JE",
+            dateStr: jeDate,
+            requestedNumber: finalEntryNum,
+          });
+          finalEntryNum = seqAllocJe.documentNumber;
+
           const pendingJeId = validId || generateId();
           const lineRows = (Array.isArray(lines) ? lines : []).map((l: any) => ({
             id: cleanUUID(l.id, generateId()),
@@ -6983,26 +7133,40 @@ export async function POST(request: Request) {
             description: l.description || null,
           }));
 
-          const { entry: je } = await insertJournalEntryWithLinesAtomic(
-            supabaseAdmin,
-            {
-              id: pendingJeId,
-              organization_id: validOrgId,
-              branch_id: validBranchId,
-              entry_number: finalEntryNum,
-              date: date || new Date().toISOString().split("T")[0],
-              reference_type: referenceType || "manual",
-              reference_id: validRefId,
-              description: description || "قيد يومية عام",
-              total_debit: Number(totalDebit) || 0,
-              total_credit: Number(totalCredit) || 0,
-              is_balanced: Boolean(isBalanced),
-              status: status || "posted",
-              created_by: createdBy || null,
-            },
-            lineRows,
-            "create_journal_entry"
-          );
+          let je: any;
+          try {
+            const res = await insertJournalEntryWithLinesAtomic(
+              supabaseAdmin,
+              {
+                id: pendingJeId,
+                organization_id: validOrgId,
+                branch_id: validBranchId,
+                entry_number: finalEntryNum,
+                date: date || new Date().toISOString().split("T")[0],
+                reference_type: referenceType || "manual",
+                reference_id: validRefId,
+                description: description || "قيد يومية عام",
+                total_debit: Number(totalDebit) || 0,
+                total_credit: Number(totalCredit) || 0,
+                is_balanced: Boolean(isBalanced),
+                status: status || "posted",
+                created_by: createdBy || null,
+              },
+              lineRows,
+              "create_journal_entry"
+            );
+            je = res.entry;
+          } catch (jeErr) {
+            if (seqAllocJe.allocatedByCounter) {
+              await releaseSequentialDocumentNumberAtomic(supabaseAdmin, {
+                organizationId: validOrgId,
+                prefix: "JE",
+                fiscalYear: seqAllocJe.fiscalYear,
+                documentNumber: finalEntryNum,
+              });
+            }
+            throw jeErr;
+          }
 
           const mappedLines = lineRows.map((l: any) => ({
             id: l.id,
@@ -7523,10 +7687,13 @@ export async function POST(request: Request) {
             movType === "opening_balance" && !date
               ? getFiscalYearOpeningDate(tenantStore.context.company.fiscalYearStart)
               : date || new Date().toISOString().split("T")[0];
-          let finalMovNum = (referenceNumber || "").trim();
-          if (isLegacyRandomNumber(finalMovNum, "MOV")) {
-            finalMovNum = await getNextSequentialNumber("MOV", "stock_movements", "reference_number", validOrgId, smDate);
-          }
+          const seqAllocMov = await resolveSequentialDocumentNumberAtomic(supabaseAdmin, {
+            organizationId: validOrgId,
+            prefix: "MOV",
+            dateStr: smDate,
+            requestedNumber: (referenceNumber || "").trim(),
+          });
+          const finalMovNum = seqAllocMov.documentNumber;
 
           const rawRow = {
             organization_id: validOrgId,
@@ -7629,10 +7796,6 @@ export async function POST(request: Request) {
           }
 
           const policies = await getTenantBusinessPolicies(validOrgId);
-          let finalAdjNum = (adjustmentNumber || "").trim();
-          if (!finalAdjNum || isLegacyRandomNumber(finalAdjNum, "ADJ")) {
-            finalAdjNum = await getNextSequentialNumber("ADJ", "stock_adjustments", "adjustment_number", validOrgId, adjDate);
-          }
 
           const resolvedLines: any[] = [];
           for (const rawLine of items) {
@@ -7688,6 +7851,14 @@ export async function POST(request: Request) {
             throw new ArabicBusinessError("لا توجد فروقات جردية بين رصيد النظام والكمية المعدودة.", 400, "NO_ADJUSTMENT_DIFFERENCE");
           }
 
+          const seqAllocAdj = await resolveSequentialDocumentNumberAtomic(supabaseAdmin, {
+            organizationId: validOrgId,
+            prefix: "ADJ",
+            dateStr: adjDate,
+            requestedNumber: (adjustmentNumber || "").trim(),
+          });
+          const finalAdjNum = seqAllocAdj.documentNumber;
+
           // Insert document header & lines
           const { data: adjRow, error: adjErr } = await supabaseAdmin
             .from("stock_adjustments")
@@ -7705,7 +7876,17 @@ export async function POST(request: Request) {
             }])
             .select()
             .single();
-          if (adjErr) throw adjErr;
+          if (adjErr) {
+            if (seqAllocAdj.allocatedByCounter) {
+              await releaseSequentialDocumentNumberAtomic(supabaseAdmin, {
+                organizationId: validOrgId,
+                prefix: "ADJ",
+                fiscalYear: seqAllocAdj.fiscalYear,
+                documentNumber: finalAdjNum,
+              });
+            }
+            throw adjErr;
+          }
 
           const insertedSmIds: string[] = [];
           let createdJeId: string | null = null;
@@ -7884,6 +8065,14 @@ export async function POST(request: Request) {
                 .catch(() => { });
             }
             await supabaseAdmin.from("stock_adjustments").delete().eq("id", adjRow.id).catch(() => { });
+            if (seqAllocAdj.allocatedByCounter) {
+              await releaseSequentialDocumentNumberAtomic(supabaseAdmin, {
+                organizationId: validOrgId,
+                prefix: "ADJ",
+                fiscalYear: seqAllocAdj.fiscalYear,
+                documentNumber: finalAdjNum,
+              });
+            }
             throw err;
           }
         }

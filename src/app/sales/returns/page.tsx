@@ -249,13 +249,12 @@ export default function SalesReturnsPage() {
     setIsSubmitting(true);
 
     try {
-      const returnNumber = `SRET-${new Date().getFullYear()}-${(salesReturns.length + 1).toString().padStart(4, "0")}`;
       const originalInv = salesInvoices.find(i => i.id === originalInvoiceId);
 
       const created = await addSalesReturn({
         organizationId: organization.id,
         branchId: activeBranchId,
-        returnNumber,
+        returnNumber: "",
         originalInvoiceId: originalInvoiceId || undefined,
         originalInvoiceNumber: originalInv?.invoiceNumber || undefined,
         date,
