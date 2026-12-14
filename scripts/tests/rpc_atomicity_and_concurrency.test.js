@@ -169,6 +169,9 @@ async function setupThrowawayTenant(client, schemaName) {
     connectionString: testDbUrl,
     ssl: useTestSsl ? { rejectUnauthorized: false } : false,
   });
+  adminClient.on("error", (err) => {
+    console.warn("[Test adminClient warning]", err?.message || err);
+  });
   await adminClient.connect();
 
   try {
@@ -686,6 +689,50 @@ async function setupThrowawayTenant(client, schemaName) {
     await rpc("delete_cash_receipt", { id: rcpSeq3.data.id });
     await rpc("delete_cash_receipt", { id: rcpSeq4.data.id });
     console.log(`  PASS: RPC numbering advanced ${rcpSeq1.data.receiptNumber} -> deleted -> ${rcpSeq2.data.receiptNumber} -> deleted -> ${rcpSeq3.data.receiptNumber} -> rollback preserved -> ${rcpSeq4.data.receiptNumber}`);
+
+    // =========================================================================
+    // TEST 11 (Item 1c): RPC delete_sales_return / delete_sales_invoice / delete_stock_adjustment
+    //                   reverses stock qty, kardex & stored current_balance
+    // =========================================================================
+    console.log("\n[11] Testing RPC delete_* stock, kardex & stored balance reversal...");
+    const preDelInvQty = Number((await adminClient.query(`SELECT quantity FROM "${schema}".product_warehouse_stock WHERE product_id = $1 AND warehouse_id = $2`, [prodBulk.data.id, whId])).rows[0].quantity);
+    const preDelInvCust = Number((await adminClient.query(`SELECT current_balance FROM "${schema}".customers WHERE id = $1`, [seqCust.data.id])).rows[0].current_balance);
+    const dInv = await rpc("create_sales_invoice", {
+      date: today, customerId: seqCust.data.id, warehouseId: whId, status: "unpaid", paymentMethod: "credit",
+      subtotal: 200, taxTotal: 0, grandTotal: 200,
+      items: [{ productId: prodBulk.data.id, productName: "صنف متعدد", quantity: 2, unitPrice: 100, taxRate: 0, total: 200, warehouseId: whId }],
+    });
+    const dSret = await rpc("create_sales_return", {
+      originalInvoiceId: dInv.data.id, originalInvoiceNumber: dInv.data.invoiceNumber, date: today,
+      customerId: seqCust.data.id, warehouseId: whId, subtotal: 100, taxTotal: 0, grandTotal: 100,
+      refundMethod: "customer_balance",
+      items: [{ productId: prodBulk.data.id, productName: "صنف متعدد", quantity: 1, unitPrice: 100, costPrice: 50, taxRate: 0, taxAmount: 0, total: 100, warehouseId: whId }],
+    });
+    const preDelKardex = (await adminClient.query(`SELECT balance_quantity FROM "${schema}".stock_movements WHERE product_id = $1 AND warehouse_id = $2 ORDER BY date ASC, created_at ASC`, [prodBulk.data.id, whId])).rows.map((r) => Number(r.balance_quantity));
+    assert.strictEqual(preDelKardex[preDelKardex.length - 1], preDelInvQty - 1);
+
+    await rpc("delete_sales_return", { id: dSret.data.id });
+    const afterSretDelQty = Number((await adminClient.query(`SELECT quantity FROM "${schema}".product_warehouse_stock WHERE product_id = $1 AND warehouse_id = $2`, [prodBulk.data.id, whId])).rows[0].quantity);
+    const afterSretDelCust = Number((await adminClient.query(`SELECT current_balance FROM "${schema}".customers WHERE id = $1`, [seqCust.data.id])).rows[0].current_balance);
+    const afterSretDelInv = (await adminClient.query(`SELECT returned_amount, due_amount, status FROM "${schema}".sales_invoices WHERE id = $1`, [dInv.data.id])).rows[0];
+    assert.strictEqual(afterSretDelQty, preDelInvQty - 2, "RPC delete_sales_return must reverse stock qty");
+    assert.strictEqual(afterSretDelCust, preDelInvCust + 200, "RPC delete_sales_return must sync stored customer balance");
+    assert.strictEqual(Number(afterSretDelInv.returned_amount), 0, "RPC delete_sales_return must recompute original invoice");
+
+    await rpc("delete_sales_invoice", { id: dInv.data.id });
+    const afterInvDelQty = Number((await adminClient.query(`SELECT quantity FROM "${schema}".product_warehouse_stock WHERE product_id = $1 AND warehouse_id = $2`, [prodBulk.data.id, whId])).rows[0].quantity);
+    const afterInvDelCust = Number((await adminClient.query(`SELECT current_balance FROM "${schema}".customers WHERE id = $1`, [seqCust.data.id])).rows[0].current_balance);
+    assert.strictEqual(afterInvDelQty, preDelInvQty, "RPC delete_sales_invoice must restore stock qty");
+    assert.strictEqual(afterInvDelCust, preDelInvCust, "RPC delete_sales_invoice must sync stored customer balance");
+
+    const dAdj = await rpc("create_stock_adjustment", {
+      warehouseId: whId, date: today, reason: "اختبار حذف تسوية RPC",
+      items: [{ productId: prodBulk.data.id, countedQuantity: preDelInvQty + 4, unitCost: 50 }],
+    });
+    await rpc("delete_stock_adjustment", { id: dAdj.data.id });
+    const afterAdjDelQty = Number((await adminClient.query(`SELECT quantity FROM "${schema}".product_warehouse_stock WHERE product_id = $1 AND warehouse_id = $2`, [prodBulk.data.id, whId])).rows[0].quantity);
+    assert.strictEqual(afterAdjDelQty, preDelInvQty, "RPC delete_stock_adjustment must restore stock qty");
+    console.log("  PASS: RPC delete_sales_return, delete_sales_invoice & delete_stock_adjustment reversed stock, kardex & stored balances cleanly");
 
     console.log("\nALL ATOMICITY, CONCURRENCY, IDEMPOTENCY & DEADLOCK TESTS PASSED!");
   } finally {

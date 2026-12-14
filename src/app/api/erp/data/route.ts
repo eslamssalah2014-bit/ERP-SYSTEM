@@ -4986,9 +4986,9 @@ export async function POST(request: Request) {
           } catch (salesPostErr) {
             if (!existingSalesRow) {
               if (inv?.id) {
-                await supabaseAdmin.from("stock_movements").delete().eq("reference_id", inv.id).catch(() => { });
-                await supabaseAdmin.from("sales_invoice_items").delete().eq("sales_invoice_id", inv.id).catch(() => { });
-                await supabaseAdmin.from("sales_invoices").delete().eq("id", inv.id).catch(() => { });
+                try { await supabaseAdmin.from("stock_movements").delete().eq("reference_id", inv.id); } catch {}
+                try { await supabaseAdmin.from("sales_invoice_items").delete().eq("sales_invoice_id", inv.id); } catch {}
+                try { await supabaseAdmin.from("sales_invoices").delete().eq("id", inv.id); } catch {}
               }
               if (seqAllocSales?.allocatedByCounter) {
                 await releaseSequentialDocumentNumberAtomic(supabaseAdmin, {
@@ -5023,7 +5023,7 @@ export async function POST(request: Request) {
           // Check whether record being deleted is a quotation (non-posting)
           const { data: delInvRow } = await supabaseAdmin
             .from("sales_invoices")
-            .select("id, notes, customer_id, status, due_amount")
+            .select("id, notes, customer_id, warehouse_id, status, due_amount")
             .eq("id", validId)
             .maybeSingle();
 
@@ -5056,14 +5056,16 @@ export async function POST(request: Request) {
             .select("product_id, warehouse_id, quantity")
             .eq("sales_invoice_id", validId);
 
+          const affectedSalesPairs: Array<{ pid: string; wid: string }> = [];
           if (!isDeletingQuotation && oldItems && oldItems.length > 0) {
             for (const it of oldItems) {
-              if (it.product_id && it.warehouse_id) {
+              const effWh = it.warehouse_id || delInvRow?.warehouse_id || getTenantWarehouseIdFallback();
+              if (it.product_id && effWh) {
                 const { data: currStock } = await supabaseAdmin
                   .from("product_warehouse_stock")
                   .select("quantity")
                   .eq("product_id", it.product_id)
-                  .eq("warehouse_id", it.warehouse_id)
+                  .eq("warehouse_id", effWh)
                   .maybeSingle();
 
                 const restoredQty = (Number(currStock?.quantity) || 0) + Number(it.quantity);
@@ -5071,9 +5073,10 @@ export async function POST(request: Request) {
                   .from("product_warehouse_stock")
                   .upsert([{
                     product_id: it.product_id,
-                    warehouse_id: it.warehouse_id,
+                    warehouse_id: effWh,
                     quantity: restoredQty,
                   }], { onConflict: "product_id,warehouse_id" });
+                affectedSalesPairs.push({ pid: it.product_id, wid: effWh });
               }
             }
           }
@@ -5089,6 +5092,11 @@ export async function POST(request: Request) {
 
           const { error: delErr } = await supabaseAdmin.from("sales_invoices").delete().eq("id", validId);
           if (delErr) throw delErr;
+
+          for (const pair of affectedSalesPairs) {
+            await recalculateProductStockMovementRunningBalances(pair.pid, pair.wid);
+          }
+          await syncStoredBalancesFromJournal(supabaseAdmin);
 
           await recordAuditLog({
             entityType: "sales_invoice",
@@ -5338,9 +5346,9 @@ export async function POST(request: Request) {
               await syncStoredBalancesFromJournal(supabaseAdmin);
             }
           } catch (sretPostErr) {
-            await supabaseAdmin.from("stock_movements").delete().eq("reference_id", sret.id).catch(() => { });
-            await supabaseAdmin.from("sales_return_items").delete().eq("sales_return_id", sret.id).catch(() => { });
-            await supabaseAdmin.from("sales_returns").delete().eq("id", sret.id).catch(() => { });
+            try { await supabaseAdmin.from("stock_movements").delete().eq("reference_id", sret.id); } catch {}
+            try { await supabaseAdmin.from("sales_return_items").delete().eq("sales_return_id", sret.id); } catch {}
+            try { await supabaseAdmin.from("sales_returns").delete().eq("id", sret.id); } catch {}
             if (seqAllocSret.allocatedByCounter) {
               await releaseSequentialDocumentNumberAtomic(supabaseAdmin, {
                 organizationId: validOrgId,
@@ -5371,47 +5379,61 @@ export async function POST(request: Request) {
           const validId = cleanUUID(rawId, rawId || null);
           if (!validId) return noCacheResponse({ success: false, message: "Valid sales return ID is required" }, 400);
 
-          const { data: oldSRetItems } = await supabaseAdmin
-            .from("sales_return_items")
-            .select("product_id, warehouse_id, quantity")
-            .eq("sales_return_id", validId);
+          const [{ data: prevSRet }, { data: oldSRetItems }, { data: oldSRetMovs }] = await Promise.all([
+            supabaseAdmin
+              .from("sales_returns")
+              .select("id, original_invoice_id, return_number, warehouse_id")
+              .eq("id", validId)
+              .maybeSingle(),
+            supabaseAdmin
+              .from("sales_return_items")
+              .select("product_id, warehouse_id, quantity")
+              .eq("sales_return_id", validId),
+            supabaseAdmin
+              .from("stock_movements")
+              .select("product_id, warehouse_id, quantity")
+              .eq("reference_id", validId),
+          ]);
 
-          if (oldSRetItems && oldSRetItems.length > 0) {
-            for (const it of oldSRetItems) {
-              if (it.product_id && it.warehouse_id) {
-                const { data: currStock } = await supabaseAdmin
-                  .from("product_warehouse_stock")
-                  .select("quantity")
-                  .eq("product_id", it.product_id)
-                  .eq("warehouse_id", it.warehouse_id)
-                  .maybeSingle();
-                const revertedQty = (Number(currStock?.quantity) || 0) - (Number(it.quantity) || 0);
-                await supabaseAdmin
-                  .from("product_warehouse_stock")
-                  .upsert([{ product_id: it.product_id, warehouse_id: it.warehouse_id, quantity: revertedQty }], { onConflict: "product_id,warehouse_id" });
-              }
-            }
-          }
+          const revSources =
+            oldSRetItems && oldSRetItems.length > 0
+              ? oldSRetItems
+              : (oldSRetMovs || []).map((m: any) => ({
+                  product_id: m.product_id,
+                  warehouse_id: m.warehouse_id,
+                  quantity: Math.abs(Number(m.quantity) || 0),
+                }));
 
-          const { data: prevSRet } = await supabaseAdmin
-            .from("sales_returns")
-            .select("id, original_invoice_id, return_number")
-            .eq("id", validId)
-            .maybeSingle();
-
-          for (const it of oldSRetItems || []) {
-            if (it.product_id && it.warehouse_id) {
-              await recalculateProductStockMovementRunningBalances(it.product_id, it.warehouse_id);
+          const affectedSretPairs: Array<{ pid: string; wid: string }> = [];
+          for (const it of revSources) {
+            const effWh = it.warehouse_id || prevSRet?.warehouse_id || getTenantWarehouseIdFallback();
+            if (it.product_id && effWh) {
+              const { data: currStock } = await supabaseAdmin
+                .from("product_warehouse_stock")
+                .select("quantity")
+                .eq("product_id", it.product_id)
+                .eq("warehouse_id", effWh)
+                .maybeSingle();
+              const revertedQty = (Number(currStock?.quantity) || 0) - (Number(it.quantity) || 0);
+              const { error: revStockErr } = await supabaseAdmin
+                .from("product_warehouse_stock")
+                .upsert([{ product_id: it.product_id, warehouse_id: effWh, quantity: revertedQty }], { onConflict: "product_id,warehouse_id" });
+              if (revStockErr) throw revStockErr;
+              affectedSretPairs.push({ pid: it.product_id, wid: effWh });
             }
           }
 
           await supabaseAdmin.from("sales_return_items").delete().eq("sales_return_id", validId);
-          await supabaseAdmin.from("sales_returns").delete().eq("id", validId);
           await supabaseAdmin.from("stock_movements").delete().eq("reference_id", validId);
+          await supabaseAdmin.from("sales_returns").delete().eq("id", validId);
 
           const { data: oldJEs } = await supabaseAdmin.from("journal_entries").select("id").eq("reference_id", validId);
           if (oldJEs && oldJEs.length > 0) {
             await deleteJournalEntriesByIdsAtomic(supabaseAdmin, oldJEs.map((j: any) => j.id));
+          }
+
+          for (const pair of affectedSretPairs) {
+            await recalculateProductStockMovementRunningBalances(pair.pid, pair.wid);
           }
 
           if (prevSRet?.original_invoice_id) {
@@ -5723,9 +5745,9 @@ export async function POST(request: Request) {
           } catch (purchPostErr) {
             if (!existingPurchaseRow) {
               if (pinv?.id) {
-                await supabaseAdmin.from("stock_movements").delete().eq("reference_id", pinv.id).catch(() => { });
-                await supabaseAdmin.from("purchase_invoice_items").delete().eq("purchase_invoice_id", pinv.id).catch(() => { });
-                await supabaseAdmin.from("purchase_invoices").delete().eq("id", pinv.id).catch(() => { });
+                try { await supabaseAdmin.from("stock_movements").delete().eq("reference_id", pinv.id); } catch {}
+                try { await supabaseAdmin.from("purchase_invoice_items").delete().eq("purchase_invoice_id", pinv.id); } catch {}
+                try { await supabaseAdmin.from("purchase_invoices").delete().eq("id", pinv.id); } catch {}
               }
               if (seqAllocPurch?.allocatedByCounter) {
                 await releaseSequentialDocumentNumberAtomic(supabaseAdmin, {
@@ -5759,7 +5781,7 @@ export async function POST(request: Request) {
 
           const { data: delPRow } = await supabaseAdmin
             .from("purchase_invoices")
-            .select("id, notes, supplier_id, status, due_amount")
+            .select("id, notes, supplier_id, warehouse_id, status, due_amount")
             .eq("id", validId)
             .maybeSingle();
 
@@ -5791,24 +5813,28 @@ export async function POST(request: Request) {
             .select("product_id, warehouse_id, quantity")
             .eq("purchase_invoice_id", validId);
 
+          const affectedPurchPairs: Array<{ pid: string; wid: string }> = [];
           if (!isDeletingPO && oldItems && oldItems.length > 0) {
             for (const it of oldItems) {
-              if (it.product_id && it.warehouse_id) {
+              const effWh = it.warehouse_id || delPRow?.warehouse_id || getTenantWarehouseIdFallback();
+              if (it.product_id && effWh) {
                 const { data: currStock } = await supabaseAdmin
                   .from("product_warehouse_stock")
                   .select("quantity")
                   .eq("product_id", it.product_id)
-                  .eq("warehouse_id", it.warehouse_id)
+                  .eq("warehouse_id", effWh)
                   .maybeSingle();
 
-                const revertedQty = Math.max(0, (Number(currStock?.quantity) || 0) - Number(it.quantity));
-                await supabaseAdmin
+                const revertedQty = (Number(currStock?.quantity) || 0) - Number(it.quantity);
+                const { error: revPurErr } = await supabaseAdmin
                   .from("product_warehouse_stock")
                   .upsert([{
                     product_id: it.product_id,
-                    warehouse_id: it.warehouse_id,
+                    warehouse_id: effWh,
                     quantity: revertedQty,
                   }], { onConflict: "product_id,warehouse_id" });
+                if (revPurErr) throw revPurErr;
+                affectedPurchPairs.push({ pid: it.product_id, wid: effWh });
               }
             }
           }
@@ -5824,6 +5850,9 @@ export async function POST(request: Request) {
           const { error: delErr } = await supabaseAdmin.from("purchase_invoices").delete().eq("id", validId);
           if (delErr) throw delErr;
 
+          for (const pair of affectedPurchPairs) {
+            await recalculateProductStockMovementRunningBalances(pair.pid, pair.wid);
+          }
           await syncStoredBalancesFromJournal(supabaseAdmin);
           await recordAuditLog({
             entityType: "purchase_invoice",
@@ -6078,9 +6107,9 @@ export async function POST(request: Request) {
               await syncStoredBalancesFromJournal(supabaseAdmin);
             }
           } catch (pretPostErr) {
-            await supabaseAdmin.from("stock_movements").delete().eq("reference_id", pret.id).catch(() => { });
-            await supabaseAdmin.from("purchase_return_items").delete().eq("purchase_return_id", pret.id).catch(() => { });
-            await supabaseAdmin.from("purchase_returns").delete().eq("id", pret.id).catch(() => { });
+            try { await supabaseAdmin.from("stock_movements").delete().eq("reference_id", pret.id); } catch {}
+            try { await supabaseAdmin.from("purchase_return_items").delete().eq("purchase_return_id", pret.id); } catch {}
+            try { await supabaseAdmin.from("purchase_returns").delete().eq("id", pret.id); } catch {}
             if (seqAllocPret.allocatedByCounter) {
               await releaseSequentialDocumentNumberAtomic(supabaseAdmin, {
                 organizationId: validOrgId,
@@ -6111,26 +6140,46 @@ export async function POST(request: Request) {
           const validId = cleanUUID(rawId, rawId || null);
           if (!validId) return noCacheResponse({ success: false, message: "Valid purchase return ID is required" }, 400);
 
-          const { data: prevPRet } = await supabaseAdmin.from("purchase_returns").select("id, original_invoice_id").eq("id", validId).maybeSingle();
-          const { data: oldPRetItems } = await supabaseAdmin
-            .from("purchase_return_items")
-            .select("product_id, warehouse_id, quantity")
-            .eq("purchase_return_id", validId);
+          const [{ data: prevPRet }, { data: oldPRetItems }, { data: oldPRetMovs }] = await Promise.all([
+            supabaseAdmin
+              .from("purchase_returns")
+              .select("id, original_invoice_id, return_number, warehouse_id")
+              .eq("id", validId)
+              .maybeSingle(),
+            supabaseAdmin
+              .from("purchase_return_items")
+              .select("product_id, warehouse_id, quantity")
+              .eq("purchase_return_id", validId),
+            supabaseAdmin
+              .from("stock_movements")
+              .select("product_id, warehouse_id, quantity")
+              .eq("reference_id", validId),
+          ]);
 
-          if (oldPRetItems && oldPRetItems.length > 0) {
-            for (const it of oldPRetItems) {
-              if (it.product_id && it.warehouse_id) {
-                const { data: currStock } = await supabaseAdmin
-                  .from("product_warehouse_stock")
-                  .select("quantity")
-                  .eq("product_id", it.product_id)
-                  .eq("warehouse_id", it.warehouse_id)
-                  .maybeSingle();
-                const restoredQty = (Number(currStock?.quantity) || 0) + (Number(it.quantity) || 0);
-                await supabaseAdmin
-                  .from("product_warehouse_stock")
-                  .upsert([{ product_id: it.product_id, warehouse_id: it.warehouse_id, quantity: restoredQty }], { onConflict: "product_id,warehouse_id" });
-              }
+          const revPRetSources =
+            oldPRetItems && oldPRetItems.length > 0
+              ? oldPRetItems
+              : (oldPRetMovs || []).map((m: any) => ({
+                  product_id: m.product_id,
+                  warehouse_id: m.warehouse_id,
+                  quantity: Math.abs(Number(m.quantity) || 0),
+                }));
+
+          const affectedPretPairs: Array<{ pid: string; wid: string }> = [];
+          for (const it of revPRetSources) {
+            const effWh = it.warehouse_id || prevPRet?.warehouse_id || getTenantWarehouseIdFallback();
+            if (it.product_id && effWh) {
+              const { data: currStock } = await supabaseAdmin
+                .from("product_warehouse_stock")
+                .select("quantity")
+                .eq("product_id", it.product_id)
+                .eq("warehouse_id", effWh)
+                .maybeSingle();
+              const restoredQty = (Number(currStock?.quantity) || 0) + (Number(it.quantity) || 0);
+              await supabaseAdmin
+                .from("product_warehouse_stock")
+                .upsert([{ product_id: it.product_id, warehouse_id: effWh, quantity: restoredQty }], { onConflict: "product_id,warehouse_id" });
+              affectedPretPairs.push({ pid: it.product_id, wid: effWh });
             }
           }
 
@@ -6142,10 +6191,8 @@ export async function POST(request: Request) {
           }
           await supabaseAdmin.from("stock_movements").delete().eq("reference_id", validId);
 
-          for (const it of oldPRetItems || []) {
-            if (it.product_id && it.warehouse_id) {
-              await recalculateProductStockMovementRunningBalances(it.product_id, it.warehouse_id);
-            }
+          for (const pair of affectedPretPairs) {
+            await recalculateProductStockMovementRunningBalances(pair.pid, pair.wid);
           }
 
           // Clean up journal lines & entries
@@ -7011,8 +7058,13 @@ export async function POST(request: Request) {
           if (!validId) return noCacheResponse({ success: false, message: "Valid check ID is required" }, 400);
 
           const { data: prevCheck } = await supabaseAdmin.from("check_records").select("id, check_number, amount, type").eq("id", validId).maybeSingle();
+          const { data: oldCheckJEs } = await supabaseAdmin.from("journal_entries").select("id").eq("reference_id", validId);
+          if (oldCheckJEs && oldCheckJEs.length > 0) {
+            await deleteJournalEntriesByIdsAtomic(supabaseAdmin, oldCheckJEs.map((j: any) => j.id));
+          }
           const { error: delErr } = await supabaseAdmin.from("check_records").delete().eq("id", validId);
           if (delErr) throw delErr;
+          await syncStoredBalancesFromJournal(supabaseAdmin);
 
           await recordAuditLog({
             entityType: "check",
@@ -8056,15 +8108,16 @@ export async function POST(request: Request) {
               await deleteJournalEntriesByIdsAtomic(supabaseAdmin, [createdJeId]).catch(() => { });
             }
             if (insertedSmIds.length > 0) {
-              await supabaseAdmin.from("stock_movements").delete().in("id", insertedSmIds).catch(() => { });
+              try { await supabaseAdmin.from("stock_movements").delete().in("id", insertedSmIds); } catch {}
             }
             for (const ln of resolvedLines) {
-              await supabaseAdmin
-                .from("product_warehouse_stock")
-                .upsert([{ product_id: ln.product_id, warehouse_id: validWhId, quantity: ln.system_quantity }], { onConflict: "product_id,warehouse_id" })
-                .catch(() => { });
+              try {
+                await supabaseAdmin
+                  .from("product_warehouse_stock")
+                  .upsert([{ product_id: ln.product_id, warehouse_id: validWhId, quantity: ln.system_quantity }], { onConflict: "product_id,warehouse_id" });
+              } catch {}
             }
-            await supabaseAdmin.from("stock_adjustments").delete().eq("id", adjRow.id).catch(() => { });
+            try { await supabaseAdmin.from("stock_adjustments").delete().eq("id", adjRow.id); } catch {}
             if (seqAllocAdj.allocatedByCounter) {
               await releaseSequentialDocumentNumberAtomic(supabaseAdmin, {
                 organizationId: validOrgId,
@@ -8075,6 +8128,81 @@ export async function POST(request: Request) {
             }
             throw err;
           }
+        }
+
+        case "delete_stock_adjustment": {
+          const rawId = extractEntityId(payload);
+          const validId = cleanUUID(rawId, rawId || null);
+          if (!validId) return noCacheResponse({ success: false, message: "Valid stock adjustment ID is required" }, 400);
+
+          const [{ data: prevAdj }, { data: oldAdjItems }, { data: oldAdjMovs }] = await Promise.all([
+            supabaseAdmin.from("stock_adjustments").select("*").eq("id", validId).maybeSingle(),
+            supabaseAdmin
+              .from("stock_adjustment_items")
+              .select("product_id, difference_quantity")
+              .eq("stock_adjustment_id", validId),
+            supabaseAdmin
+              .from("stock_movements")
+              .select("product_id, warehouse_id, quantity")
+              .eq("reference_id", validId),
+          ]);
+
+          const revItems =
+            oldAdjItems && oldAdjItems.length > 0
+              ? oldAdjItems.map((it: any) => ({
+                  product_id: it.product_id,
+                  warehouse_id: prevAdj?.warehouse_id || getTenantWarehouseIdFallback(),
+                  diff_qty: Number(it.difference_quantity) || 0,
+                }))
+              : (oldAdjMovs || []).map((m: any) => ({
+                  product_id: m.product_id,
+                  warehouse_id: m.warehouse_id || prevAdj?.warehouse_id || getTenantWarehouseIdFallback(),
+                  diff_qty: Number(m.quantity) || 0,
+                }));
+
+          const affectedAdjPairs: Array<{ pid: string; wid: string }> = [];
+          for (const it of revItems) {
+            if (it.product_id && it.warehouse_id) {
+              const { data: currStock } = await supabaseAdmin
+                .from("product_warehouse_stock")
+                .select("quantity")
+                .eq("product_id", it.product_id)
+                .eq("warehouse_id", it.warehouse_id)
+                .maybeSingle();
+              const revertedQty = (Number(currStock?.quantity) || 0) - it.diff_qty;
+              const { error: revAdjErr } = await supabaseAdmin
+                .from("product_warehouse_stock")
+                .upsert([{ product_id: it.product_id, warehouse_id: it.warehouse_id, quantity: revertedQty }], { onConflict: "product_id,warehouse_id" });
+              if (revAdjErr) throw revAdjErr;
+              affectedAdjPairs.push({ pid: it.product_id, wid: it.warehouse_id });
+            }
+          }
+
+          await supabaseAdmin.from("stock_adjustment_items").delete().eq("stock_adjustment_id", validId);
+          await supabaseAdmin.from("stock_movements").delete().eq("reference_id", validId);
+
+          const { data: oldAdjJEs } = await supabaseAdmin.from("journal_entries").select("id").eq("reference_id", validId);
+          if (oldAdjJEs && oldAdjJEs.length > 0) {
+            await deleteJournalEntriesByIdsAtomic(supabaseAdmin, oldAdjJEs.map((j: any) => j.id));
+          }
+
+          await supabaseAdmin.from("stock_adjustments").delete().eq("id", validId);
+
+          for (const pair of affectedAdjPairs) {
+            await recalculateProductStockMovementRunningBalances(pair.pid, pair.wid);
+          }
+          await syncStoredBalancesFromJournal(supabaseAdmin);
+
+          await recordAuditLog({
+            entityType: "stock_adjustment",
+            entityId: validId,
+            action: "delete",
+            summary: `حذف تسوية مخزون: ${prevAdj?.adjustment_number || validId}`,
+            before: prevAdj || { id: validId },
+            after: null,
+            organizationId: prevAdj?.organization_id || activeTenantOrgId,
+          });
+          return noCacheResponse({ success: true, id: validId });
         }
 
         // ==========================================

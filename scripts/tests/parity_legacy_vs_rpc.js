@@ -115,6 +115,10 @@ const {
 } = require("../../src/lib/accounting-engine.ts");
 const { computeAllBalancesFromLedger } = require("../../src/lib/server/ledger-balances.ts");
 const { executeAtomicRpcAction } = require("../../src/lib/server/rpc-posting.ts");
+const {
+  resolveSequentialDocumentNumberAtomic,
+  releaseSequentialDocumentNumberAtomic,
+} = require("../../src/lib/server/atomic-sequences.ts");
 const signupRoute = require("../../src/app/api/saas/signup/route.ts");
 const erpRoute = require("../../src/app/api/erp/data/route.ts");
 
@@ -1599,6 +1603,113 @@ function normalizeJournalSignatures(jes) {
       );
       console.log(`  PASS [${mode.label}]: ${r1.data.receiptNumber} -> deleted -> ${r2Res.data.receiptNumber}; rollback did not burn INV (${preFailInv.data.invoiceNumber} -> fail -> ${afterFailInv.data.invoiceNumber})`);
     }
+
+    // =========================================================================
+    // ITEM 1a/1b/1c: Delete SRET / Sales Invoice / Stock Adjustment Reverses Stock, Kardex & Stored Balances (BOTH Engines)
+    // =========================================================================
+    console.log("\n=== ITEM 1: Delete SRET / Sales Invoice / Stock Adjustment Stock, Kardex & Balance Sync (Legacy & RPC) ===");
+    for (const mode of [
+      { label: "legacy", sch: legacySchema, run: execLegacy, cid: cust1.legacy.data.id, pid: prodA.legacy.data.id },
+      { label: "rpc", sch: rpcSchema, run: execRpc, cid: cust1.rpc.data.id, pid: prodA.rpc.data.id },
+    ]) {
+      const readState = async () =>
+        withPg(async (c) => {
+          await c.query(`SET search_path TO "${mode.sch}", pg_temp`);
+          const st = (await c.query(`SELECT quantity FROM product_warehouse_stock WHERE product_id = $1 AND warehouse_id = $2`, [mode.pid, whId])).rows[0];
+          const kx = (await c.query(`SELECT movement_type, quantity, balance_quantity FROM stock_movements WHERE product_id = $1 AND warehouse_id = $2 ORDER BY date ASC, created_at ASC`, [mode.pid, whId])).rows;
+          const cu = (await c.query(`SELECT current_balance FROM customers WHERE id = $1`, [mode.cid])).rows[0];
+          return {
+            qty: Number(st?.quantity || 0),
+            kardex: kx.map((r) => `${r.movement_type}:${Number(r.quantity)}=>${Number(r.balance_quantity)}`),
+            custBal: rnd2(cu?.current_balance || 0),
+          };
+        });
+
+      const base = await readState();
+      const sInv = await mode.run("create_sales_invoice", {
+        organizationId: orgId, branchId, invoiceType: "tax_invoice", invoiceNumber: "", date: today, dueDate: today,
+        customerId: mode.cid, customerName: "عميل التطابق", warehouseId: whId,
+        status: "unpaid", paymentMethod: "credit", subtotal: 200, discountTotal: 0, taxTotal: 0, grandTotal: 200, paidAmount: 0, dueAmount: 200,
+        items: [{ productId: mode.pid, productName: "صنف أ", quantity: 2, unitPrice: 100, costPrice: 100, taxRate: 0, taxAmount: 0, total: 200, warehouseId: whId }],
+        clientRequestId: crypto.randomUUID(),
+      });
+      const preSret = await readState();
+      assert.strictEqual(preSret.qty, base.qty - 2, `[${mode.label}] inv must decrement qty by 2`);
+      assert.strictEqual(preSret.custBal, rnd2(base.custBal + 200), `[${mode.label}] inv must increment stored customer balance by 200`);
+
+      const sRet = await mode.run("create_sales_return", {
+        organizationId: orgId, branchId, originalInvoiceId: sInv.data.id, originalInvoiceNumber: sInv.data.invoiceNumber,
+        date: today, customerId: mode.cid, customerName: "عميل التطابق", warehouseId: whId,
+        subtotal: 100, taxTotal: 0, grandTotal: 100, refundMethod: "customer_balance",
+        items: [{ productId: mode.pid, productName: "صنف أ", quantity: 1, unitPrice: 100, costPrice: 100, taxRate: 0, taxAmount: 0, total: 100, warehouseId: whId }],
+        clientRequestId: crypto.randomUUID(),
+      });
+      const midSret = await readState();
+      assert.strictEqual(midSret.qty, preSret.qty + 1, `[${mode.label}] SRET must increment stock by 1`);
+      assert.strictEqual(midSret.custBal, rnd2(preSret.custBal - 100), `[${mode.label}] SRET must lower stored customer balance by 100`);
+
+      // Delete SRET -> stock, kardex, invoice, & stored balance must return to exact pre-return state!
+      await mode.run("delete_sales_return", { id: sRet.data.id });
+      const postDelSret = await readState();
+      assert.strictEqual(postDelSret.qty, preSret.qty, `[${mode.label}] delete_sales_return must restore qty ${preSret.qty}, got ${postDelSret.qty}`);
+      assert.deepStrictEqual(postDelSret.kardex, preSret.kardex, `[${mode.label}] delete_sales_return must restore exact kardex running balances`);
+      assert.strictEqual(postDelSret.custBal, preSret.custBal, `[${mode.label}] delete_sales_return must restore stored custBal ${preSret.custBal}, got ${postDelSret.custBal}`);
+
+      // Delete sales invoice -> stock, kardex, & stored balance must return to base state!
+      await mode.run("delete_sales_invoice", { id: sInv.data.id });
+      const postDelInv = await readState();
+      assert.strictEqual(postDelInv.qty, base.qty, `[${mode.label}] delete_sales_invoice must restore qty ${base.qty}, got ${postDelInv.qty}`);
+      assert.deepStrictEqual(postDelInv.kardex, base.kardex, `[${mode.label}] delete_sales_invoice must restore exact kardex`);
+      assert.strictEqual(postDelInv.custBal, base.custBal, `[${mode.label}] delete_sales_invoice must re-sync stored custBal to ${base.custBal}, got ${postDelInv.custBal}`);
+
+      // Create stock adjustment (+3) -> delete_stock_adjustment -> stock & kardex return to base state!
+      const sAdj = await mode.run("create_stock_adjustment", {
+        organizationId: orgId, branchId, warehouseId: whId, date: today, reason: "اختبار حذف تسوية",
+        items: [{ productId: mode.pid, countedQuantity: base.qty + 3, unitCost: 100 }],
+        clientRequestId: crypto.randomUUID(),
+      });
+      const midAdj = await readState();
+      assert.strictEqual(midAdj.qty, base.qty + 3, `[${mode.label}] adjustment must add 3`);
+      await mode.run("delete_stock_adjustment", { id: sAdj.data.id });
+      const postDelAdj = await readState();
+      assert.strictEqual(postDelAdj.qty, base.qty, `[${mode.label}] delete_stock_adjustment must reverse stock qty to ${base.qty}, got ${postDelAdj.qty}`);
+      assert.deepStrictEqual(postDelAdj.kardex, base.kardex, `[${mode.label}] delete_stock_adjustment must restore exact kardex`);
+      console.log(`  PASS [${mode.label}]: SRET delete, INV delete, & ADJ delete reversed stock, kardex & stored balances cleanly`);
+    }
+
+    // =========================================================================
+    // ITEM 2: Legacy Sequence Release Compare-And-Set Race Test
+    // =========================================================================
+    console.log("\n=== ITEM 2: Legacy sequence release compare-and-set race test ===");
+    const legacyPgRef = { __connectionMode: "schema_per_tenant", __schemaName: legacySchema };
+    const seqA = await resolveSequentialDocumentNumberAtomic(legacyPgRef, { organizationId: orgId, prefix: "PAY", dateStr: today, requestedNumber: "" });
+    const nSeqA = parseInt(seqA.documentNumber.split("-").pop(), 10);
+    const seqB = await resolveSequentialDocumentNumberAtomic(legacyPgRef, { organizationId: orgId, prefix: "PAY", dateStr: today, requestedNumber: "" });
+    const nSeqB = parseInt(seqB.documentNumber.split("-").pop(), 10);
+    assert.strictEqual(nSeqB, nSeqA + 1, `Expected B to take N+1 (${nSeqA + 1}), got ${nSeqB}`);
+
+    // A fails AFTER B already took N+1 -> CAS release MUST leave last_number at N+1!
+    await releaseSequentialDocumentNumberAtomic(legacyPgRef, {
+      organizationId: orgId, prefix: "PAY", fiscalYear: seqA.fiscalYear, documentNumber: seqA.documentNumber,
+    });
+    const seqAfterRace = await withPg(async (c) => {
+      await c.query(`SET search_path TO "${legacySchema}", pg_temp`);
+      return Number((await c.query(`SELECT last_number FROM document_sequences WHERE organization_id = $1 AND prefix = 'PAY' AND fiscal_year = $2`, [orgId, seqA.fiscalYear])).rows[0].last_number);
+    });
+    assert.strictEqual(seqAfterRace, nSeqB, `CAS release must leave last_number at ${nSeqB} when B already incremented, got ${seqAfterRace}`);
+
+    const seqC = await resolveSequentialDocumentNumberAtomic(legacyPgRef, { organizationId: orgId, prefix: "PAY", dateStr: today, requestedNumber: "" });
+    const nSeqC = parseInt(seqC.documentNumber.split("-").pop(), 10);
+    assert.strictEqual(nSeqC, nSeqA + 2, `Next number after A failed & B took N+1 must be N+2 (${nSeqA + 2}), got ${nSeqC}`);
+
+    // Uncontended release (D takes N+3, D fails alone) -> CAS decrements cleanly back to N+2, next gets N+3
+    const seqD = await resolveSequentialDocumentNumberAtomic(legacyPgRef, { organizationId: orgId, prefix: "PAY", dateStr: today, requestedNumber: "" });
+    await releaseSequentialDocumentNumberAtomic(legacyPgRef, {
+      organizationId: orgId, prefix: "PAY", fiscalYear: seqD.fiscalYear, documentNumber: seqD.documentNumber,
+    });
+    const seqD2 = await resolveSequentialDocumentNumberAtomic(legacyPgRef, { organizationId: orgId, prefix: "PAY", dateStr: today, requestedNumber: "" });
+    assert.strictEqual(seqD2.documentNumber, seqD.documentNumber, `Uncontended CAS release must allow reusing unissued ${seqD.documentNumber}, got ${seqD2.documentNumber}`);
+    console.log(`  PASS: CAS sequence release verified (A=${seqA.documentNumber}, B=${seqB.documentNumber}, A failed -> gap kept, next C=${seqC.documentNumber}; uncontended D=${seqD.documentNumber} released cleanly)`);
 
     console.log("\nALL PARITY & 00014 LEGACY TRIGGER CHECKS PASSED WITH 0 DIFF!");
   } finally {

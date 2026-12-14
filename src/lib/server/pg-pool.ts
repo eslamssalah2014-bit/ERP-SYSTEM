@@ -33,11 +33,19 @@ export function getPgPool(): Pool {
     max: 6,
     idleTimeoutMillis: 10000,
     connectionTimeoutMillis: 30000,
+    keepAlive: true,
+    keepAliveInitialDelayMillis: 10000,
     ssl: isLocal ? false : { rejectUnauthorized: false },
   });
 
   pool.on("error", (err) => {
     console.warn("[pg-pool] Idle client connection error:", err?.message || err);
+  });
+
+  pool.on("connect", (client) => {
+    client.on("error", (err) => {
+      console.warn("[pg-pool] Checked-out client socket error:", err?.message || err);
+    });
   });
 
   globalForPg.__sanadPgPool = pool;
