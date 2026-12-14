@@ -187,6 +187,13 @@ function buildDefaultMigrationRegistry(): MigrationRegistryItem[] {
       sqlFilename: '00014_block_invoice_delete_with_links.sql',
       isDestructive: false,
     },
+    {
+      versionNumber: '00015',
+      migrationName: 'Fix Treasury Ledger Sync for Cash/POS Sales Invoices',
+      description: 'Updates _erp_sync_balances so treasury_accounts.balance matches ledger-balances.ts across legacy cash/POS sales_invoice lines and sole non-default treasuries.',
+      sqlFilename: '00015_fix_sync_treasury_balances.sql',
+      isDestructive: false,
+    },
   ];
 
   return definitions.map((def, idx) => {
@@ -319,7 +326,7 @@ function createInitialControlPlaneState(): CentralControlPlaneState {
         versionNumber: '2.5.0',
         releaseTitle: 'Sanad ERP – Enterprise Multi-Tenant SaaS Architecture',
         releaseNotes: 'Central Authentication, Schema-per-Tenant Engine, Encrypted Secret Vault, Super Admin Portal, and Automated Migrations.',
-        requiredSchemaVersion: '00014',
+        requiredSchemaVersion: '00015',
         minCompatibleSchemaVersion: '00011',
         releaseStatus: 'current',
         releasedAt: now,

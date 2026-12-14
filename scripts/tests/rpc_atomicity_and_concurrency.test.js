@@ -734,6 +734,42 @@ async function setupThrowawayTenant(client, schemaName) {
     assert.strictEqual(afterAdjDelQty, preDelInvQty, "RPC delete_stock_adjustment must restore stock qty");
     console.log("  PASS: RPC delete_sales_return, delete_sales_invoice & delete_stock_adjustment reversed stock, kardex & stored balances cleanly");
 
+    console.log("\n[12] Testing _erp_sync_balances preserves legacy cash/POS sales_invoice without [SUB:treas_] tag...");
+    const cashSafeRow = (await adminClient.query(
+      `SELECT id, balance, gl_account_id FROM "${schema}".treasury_accounts WHERE organization_id = $1 AND type IN ('cash','cash_box') ORDER BY is_default DESC LIMIT 1`,
+      [orgId]
+    )).rows[0];
+    const salesGlRow = (await adminClient.query(
+      `SELECT id FROM "${schema}".accounts WHERE organization_id = $1 AND code = '4101001' LIMIT 1`,
+      [orgId]
+    )).rows[0];
+    const preSafeBal12 = Number(cashSafeRow.balance);
+    const legacyPosInvId = crypto.randomUUID();
+    const legacyPosJeId = crypto.randomUUID();
+    await adminClient.query(
+      `INSERT INTO "${schema}".sales_invoices (id, organization_id, branch_id, invoice_number, date, due_date, customer_id, customer_name, warehouse_id, subtotal, discount_total, tax_total, grand_total, paid_amount, due_amount, status, notes, created_by)
+       VALUES ($1, $2, $3, 'POS-LEGACY-9001', $4, $4, $5, 'عميل تسلسل', $6, 150, 0, 0, 150, 150, 0, 'paid', '[POSPAY:cash]', $7)`,
+      [legacyPosInvId, orgId, branchId, today, seqCust.data.id, whId, userId]
+    );
+    await adminClient.query("BEGIN");
+    await adminClient.query(
+      `INSERT INTO "${schema}".journal_entries (id, organization_id, branch_id, entry_number, date, description, reference_type, reference_id, total_debit, total_credit, is_balanced, status)
+       VALUES ($1, $2, $3, 'JV-POS-LEGACY-9001', $4, 'Legacy POS sale without SUB tag', 'sales_invoice', $5, 150, 150, true, 'posted')`,
+      [legacyPosJeId, orgId, branchId, today, legacyPosInvId]
+    );
+    await adminClient.query(
+      `INSERT INTO "${schema}".journal_lines (id, journal_entry_id, account_id, account_code, account_name, debit, credit, description)
+       VALUES
+         ($1, $2, $3, '1101001', 'الخزينة الرئيسية', 150, 0, 'تحصيل نقدي فاتورة POS-LEGACY-9001'),
+         ($4, $2, $5, '4101001', 'إيراد المبيعات', 0, 150, 'إيراد POS-LEGACY-9001')`,
+      [crypto.randomUUID(), legacyPosJeId, cashSafeRow.gl_account_id, crypto.randomUUID(), salesGlRow.id]
+    );
+    await adminClient.query("COMMIT");
+    await adminClient.query(`SELECT "${schema}"._erp_sync_balances($1)`, [orgId]);
+    const afterSafeBal12 = Number((await adminClient.query(`SELECT balance FROM "${schema}".treasury_accounts WHERE id = $1`, [cashSafeRow.id])).rows[0].balance);
+    assert.strictEqual(afterSafeBal12, Math.round((preSafeBal12 + 150) * 100) / 100, "_erp_sync_balances must preserve legacy cash/POS sales_invoice without [SUB:treas_] tag");
+    console.log(`  PASS: _erp_sync_balances preserved legacy cash/POS sales_invoice (${preSafeBal12} -> ${afterSafeBal12})`);
+
     console.log("\nALL ATOMICITY, CONCURRENCY, IDEMPOTENCY & DEADLOCK TESTS PASSED!");
   } finally {
     await adminClient.query("SET search_path TO public").catch(() => {});
