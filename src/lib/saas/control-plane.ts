@@ -194,6 +194,13 @@ function buildDefaultMigrationRegistry(): MigrationRegistryItem[] {
       sqlFilename: '00015_fix_sync_treasury_balances.sql',
       isDestructive: false,
     },
+    {
+      versionNumber: '00016',
+      migrationName: 'Persist sales_invoices.treasury_account_id Column',
+      description: 'Adds nullable FK sales_invoices.treasury_account_id, persists it in post_sales_invoice, and updates _erp_sync_balances to use the column instead of notes JSON.',
+      sqlFilename: '00016_sales_invoice_treasury_account.sql',
+      isDestructive: false,
+    },
   ];
 
   return definitions.map((def, idx) => {
@@ -326,7 +333,7 @@ function createInitialControlPlaneState(): CentralControlPlaneState {
         versionNumber: '2.5.0',
         releaseTitle: 'Sanad ERP – Enterprise Multi-Tenant SaaS Architecture',
         releaseNotes: 'Central Authentication, Schema-per-Tenant Engine, Encrypted Secret Vault, Super Admin Portal, and Automated Migrations.',
-        requiredSchemaVersion: '00015',
+        requiredSchemaVersion: '00016',
         minCompatibleSchemaVersion: '00011',
         releaseStatus: 'current',
         releasedAt: now,

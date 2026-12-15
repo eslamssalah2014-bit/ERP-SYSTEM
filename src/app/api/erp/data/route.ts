@@ -339,7 +339,7 @@ const PHYSICAL_TABLE_COLUMNS: Record<string, string[]> = {
   sales_invoices: [
     "id", "organization_id", "branch_id", "invoice_number", "date",
     "due_date", "customer_id", "customer_name", "customer_tax_number",
-    "sales_rep_id", "sales_rep_name", "warehouse_id", "pos_shift_id", "status",
+    "sales_rep_id", "sales_rep_name", "warehouse_id", "pos_shift_id", "treasury_account_id", "status",
     "subtotal", "discount_total", "tax_total", "grand_total",
     "paid_amount", "returned_amount", "initial_paid_amount", "due_amount", "qr_code_payload", "notes",
     "created_by", "created_at"
@@ -609,7 +609,7 @@ async function autoPostDocumentJournal(
             ? parsedPay.paymentSplits
             : resolveSalesPaymentSplits({
               paymentMethod: parsedPay.paymentMethod,
-              treasuryAccountId: parsedPay.treasuryAccountId,
+              treasuryAccountId: doc.treasury_account_id || parsedPay.treasuryAccountId,
               status: doc.status,
               grandTotal,
               paidAmount: Number(doc.paid_amount) || 0,
@@ -1838,7 +1838,7 @@ function mapSalesInvoice(inv: any, items: any[] = []) {
     warehouseId: inv.warehouse_id,
     status: inv.status,
     paymentMethod: parsedPosPay.paymentMethod,
-    treasuryAccountId: parsedPosPay.treasuryAccountId,
+    treasuryAccountId: inv.treasury_account_id || parsedPosPay.treasuryAccountId,
     paymentSplits: parsedPosPay.paymentSplits,
     items: items,
     subtotal: Number(inv.subtotal) || 0,
@@ -4718,6 +4718,7 @@ export async function POST(request: Request) {
             sales_rep_name: salesRepName || null,
             warehouse_id: validWhId,
             pos_shift_id: isPosSale && invType !== "quotation" ? linkedPosShiftId : null,
+            treasury_account_id: invType !== "quotation" && initialPaidAtCreation > 0 ? cleanUUID(resolvedPay.treasuryAccountId, null) : null,
             status: resolvedNewStatus,
             subtotal: roundMoney(subtotal),
             discount_total: roundMoney(discountTotal),
@@ -4742,6 +4743,7 @@ export async function POST(request: Request) {
             if (invUpRes.error && isMissingTableOrColumnErr(invUpRes.error)) {
               const legacyRow = { ...insertRow };
               delete legacyRow.pos_shift_id;
+              delete legacyRow.treasury_account_id;
               delete legacyRow.returned_amount;
               delete legacyRow.initial_paid_amount;
               invUpRes = await supabaseAdmin.from("sales_invoices").upsert([legacyRow], { onConflict: "id" }).select().single();

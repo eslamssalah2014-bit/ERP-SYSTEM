@@ -147,7 +147,9 @@ async function main() {
         safeFetch("customers", "id,code,name_ar,name_en,current_balance"),
         safeFetch("suppliers", "id,code,name_ar,name_en,current_balance"),
         safeFetch("treasury_accounts", "id,code,name_ar,type,gl_account_id,balance,is_default"),
-        safeFetch("sales_invoices", "id,customer_id,notes"),
+        safeFetch("sales_invoices", "id,customer_id,treasury_account_id,notes").catch(() =>
+          safeFetch("sales_invoices", "id,customer_id,notes")
+        ),
         safeFetch("sales_returns", "id,customer_id,treasury_account_id", true),
         safeFetch("purchase_invoices", "id,supplier_id"),
         safeFetch("purchase_returns", "id,supplier_id,treasury_account_id", true),

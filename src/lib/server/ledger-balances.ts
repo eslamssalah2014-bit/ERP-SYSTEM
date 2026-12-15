@@ -291,13 +291,18 @@ export function computeAllBalancesFromLedger(dataset: {
         else if (refType === "cash_payment") trId = payById.get(refId)?.treasury_account_id || null;
         else if (refType === "sales_invoice") {
           const inv = salesById.get(refId);
-          const splits = parsePosPaySplitsFromNotes(inv?.notes);
-          const matchingSplit = splits.find((sp) => {
-            if (!sp.treasuryAccountId) return false;
-            const tObj = treasuryById.get(sp.treasuryAccountId);
-            return tObj?.gl_account_id === line.account_id || (sp.method === "cash" && code === "1101001") || (sp.method === "card" && code === "1101002");
-          });
-          if (matchingSplit?.treasuryAccountId) trId = matchingSplit.treasuryAccountId;
+          if (inv?.treasury_account_id) {
+            trId = inv.treasury_account_id;
+          } else {
+            // Fallback only for pre-00016 rows where treasury_account_id was not yet backfilled
+            const splits = parsePosPaySplitsFromNotes(inv?.notes);
+            const matchingSplit = splits.find((sp) => {
+              if (!sp.treasuryAccountId) return false;
+              const tObj = treasuryById.get(sp.treasuryAccountId);
+              return tObj?.gl_account_id === line.account_id || (sp.method === "cash" && code === "1101001") || (sp.method === "card" && code === "1101002");
+            });
+            if (matchingSplit?.treasuryAccountId) trId = matchingSplit.treasuryAccountId;
+          }
         } else if (refType === "sales_return") {
           trId = sretById.get(refId)?.treasury_account_id || null;
         } else if (refType === "purchase_return") {
@@ -394,7 +399,13 @@ export async function fetchAllBalancesFromLedger(
     client.from("customers").select("id,name_ar,name_en,current_balance"),
     client.from("suppliers").select("id,name_ar,name_en,current_balance"),
     client.from("treasury_accounts").select("id,code,name_ar,type,gl_account_id,balance,is_default"),
-    client.from("sales_invoices").select("id,customer_id,notes"),
+    (async () => {
+      const r = await client.from("sales_invoices").select("id,customer_id,treasury_account_id,notes");
+      if (r?.error && (String(r.error.message || "").includes("treasury_account_id") || String(r.error.message || "").includes("does not exist"))) {
+        return client.from("sales_invoices").select("id,customer_id,notes");
+      }
+      return r;
+    })(),
     client.from("sales_returns").select("id,customer_id,treasury_account_id"),
     client.from("purchase_invoices").select("id,supplier_id"),
     client.from("purchase_returns").select("id,supplier_id,treasury_account_id"),
@@ -449,7 +460,13 @@ export async function syncStoredBalancesFromJournal(
     client.from("customers").select("id,name_ar,name_en,current_balance"),
     client.from("suppliers").select("id,name_ar,name_en,current_balance"),
     client.from("treasury_accounts").select("id,code,name_ar,type,gl_account_id,balance,is_default"),
-    client.from("sales_invoices").select("id,customer_id,notes"),
+    (async () => {
+      const r = await client.from("sales_invoices").select("id,customer_id,treasury_account_id,notes");
+      if (r?.error && (String(r.error.message || "").includes("treasury_account_id") || String(r.error.message || "").includes("does not exist"))) {
+        return client.from("sales_invoices").select("id,customer_id,notes");
+      }
+      return r;
+    })(),
     client.from("sales_returns").select("id,customer_id,treasury_account_id"),
     client.from("purchase_invoices").select("id,supplier_id"),
     client.from("purchase_returns").select("id,supplier_id,treasury_account_id"),
