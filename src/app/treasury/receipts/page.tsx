@@ -28,6 +28,11 @@ import {
 import Link from "next/link";
 import { CashReceipt } from "@/types/erp";
 import SearchableSelect, { SearchableOption } from "@/components/ui/SearchableSelect";
+import {
+  getSavedVoucherAllocationsByInvoice,
+  getEffectiveMaxAllocationForInvoice,
+  validateVoucherAllocationForm,
+} from "@/lib/voucher-allocation-edit";
 
 export default function CashReceiptsPage() {
   const {
@@ -146,12 +151,20 @@ export default function CashReceiptsPage() {
     return `${pfx}${String(maxN + 1).padStart(4, "0")}`;
   };
 
+  const savedVoucherAllocsByInv = React.useMemo(
+    () => getSavedVoucherAllocationsByInvoice(editingReceipt?.invoiceAllocations),
+    [editingReceipt]
+  );
+
   const openCustomerInvoices = React.useMemo(() => {
     if (!formData.customerId) return [];
     return salesInvoices.filter(
-      (inv) => inv.customerId === formData.customerId && inv.invoiceType !== "quotation" && (Number(inv.dueAmount) || 0) > 0.01
+      (inv) =>
+        inv.customerId === formData.customerId &&
+        inv.invoiceType !== "quotation" &&
+        getEffectiveMaxAllocationForInvoice(inv.dueAmount, savedVoucherAllocsByInv[inv.id] || 0) > 0.01
     );
-  }, [salesInvoices, formData.customerId]);
+  }, [salesInvoices, formData.customerId, savedVoucherAllocsByInv]);
 
   const handleOpenCreateModal = () => {
     setEditingReceipt(null);
@@ -238,18 +251,17 @@ export default function CashReceiptsPage() {
     const invoiceAllocations = Object.entries(allocations)
       .filter(([, amt]) => Number(amt) > 0)
       .map(([invoiceId, amt]) => ({ invoiceId, amount: Math.round(Number(amt) * 100) / 100 }));
-    const allocTotal = Math.round(invoiceAllocations.reduce((s, a) => s + a.amount, 0) * 100) / 100;
 
-    if (formData.amount <= 0) {
-      setFormError(isAr ? "يرجى إدخال مبلغ صحيح أكبر من الصفر" : "Please enter a valid amount greater than 0");
-      return;
-    }
-    if (allocTotal > Math.round(Number(formData.amount) * 100) / 100 + 0.005) {
-      setFormError(
-        isAr
-          ? `مجموع التوزيعات على الفواتير (${allocTotal.toFixed(2)}) يتجاوز قيمة السند (${Number(formData.amount).toFixed(2)}).`
-          : `Allocations total (${allocTotal.toFixed(2)}) exceeds voucher amount (${Number(formData.amount).toFixed(2)}).`
-      );
+    const invoicesById = new Map(salesInvoices.map((inv) => [inv.id, inv]));
+    const allocValidation = validateVoucherAllocationForm({
+      isAr,
+      voucherAmount: Number(formData.amount) || 0,
+      allocations: invoiceAllocations,
+      invoicesById,
+      savedVoucherAllocsByInvoice: savedVoucherAllocsByInv,
+    });
+    if (!allocValidation.valid) {
+      setFormError(allocValidation.errorMessage);
       return;
     }
     if (!formData.treasuryAccountId) {
@@ -722,54 +734,70 @@ export default function CashReceiptsPage() {
                 </div>
                 <div className="max-h-32 overflow-y-auto space-y-1">
                   {openCustomerInvoices.map((inv) => {
+                    const isChecked = Object.prototype.hasOwnProperty.call(allocations, inv.id);
                     const allocVal = allocations[inv.id] || 0;
+                    const ownSavedAlloc = savedVoucherAllocsByInv[inv.id] || 0;
+                    const effectiveMaxDue = getEffectiveMaxAllocationForInvoice(inv.dueAmount, ownSavedAlloc);
+                    const exceedsMax = isChecked && allocVal > effectiveMaxDue + 0.005;
                     return (
-                      <div key={inv.id} className="flex items-center justify-between gap-2 px-2 py-1.5 rounded bg-[var(--bg-surface)] border border-[var(--border)]">
-                        <label className="flex items-center gap-2 cursor-pointer flex-1">
-                          <input
-                            type="checkbox"
-                            checked={allocVal > 0}
-                            onChange={(e) => {
-                              const nextAmt = e.target.checked ? Math.round((Number(inv.dueAmount) || 0) * 100) / 100 : 0;
-                              setAllocations((prev) => {
-                                const updated = { ...prev, [inv.id]: nextAmt };
-                                const nextSum = Math.round(
-                                  Object.values(updated).reduce((s, v) => s + (Number(v) || 0), 0) * 100
-                                ) / 100;
-                                setFormData((fd) => ({ ...fd, amount: nextSum > 0 ? nextSum : fd.amount }));
-                                return updated;
-                              });
-                            }}
-                            className="accent-[var(--brand)]"
-                          />
-                          <span className="font-mono font-semibold text-[var(--text-primary)]">{inv.invoiceNumber}</span>
-                          <span className="text-[var(--text-secondary)]">
-                            ({isAr ? "متبقي:" : "Due:"} {formatCurrency(inv.dueAmount, organization.currency, locale)})
-                          </span>
-                        </label>
-                        {allocVal > 0 && (
-                          <input
-                            type="number"
-                            step="0.01"
-                            min="0"
-                            max={inv.dueAmount}
-                            value={allocVal}
-                            onChange={(e) => {
-                              const capped = Math.max(
-                                0,
-                                Math.min(Number(inv.dueAmount) || 0, parseFloat(e.target.value) || 0)
-                              );
-                              setAllocations((prev) => {
-                                const updated = { ...prev, [inv.id]: Math.round(capped * 100) / 100 };
-                                const nextSum = Math.round(
-                                  Object.values(updated).reduce((s, v) => s + (Number(v) || 0), 0) * 100
-                                ) / 100;
-                                setFormData((fd) => ({ ...fd, amount: nextSum > 0 ? nextSum : fd.amount }));
-                                return updated;
-                              });
-                            }}
-                            className="w-24 bg-[var(--bg-subtle)] border border-[var(--border-strong)] rounded px-2 py-1 text-xs font-mono text-end"
-                          />
+                      <div key={inv.id} className="px-2 py-1.5 rounded bg-[var(--bg-surface)] border border-[var(--border)] space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="flex items-center gap-2 cursor-pointer flex-1">
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={(e) => {
+                                setAllocations((prev) => {
+                                  const updated = { ...prev };
+                                  if (e.target.checked) {
+                                    updated[inv.id] = effectiveMaxDue;
+                                  } else {
+                                    delete updated[inv.id];
+                                  }
+                                  const nextSum = Math.round(
+                                    Object.values(updated).reduce((s, v) => s + (Number(v) || 0), 0) * 100
+                                  ) / 100;
+                                  setFormData((fd) => ({ ...fd, amount: nextSum > 0 ? nextSum : fd.amount }));
+                                  return updated;
+                                });
+                              }}
+                              className="accent-[var(--brand)]"
+                            />
+                            <span className="font-mono font-semibold text-[var(--text-primary)]">{inv.invoiceNumber}</span>
+                            <span className="text-[var(--text-secondary)]">
+                              ({isAr ? "متبقي:" : "Due:"} {formatCurrency(inv.dueAmount, organization.currency, locale)}
+                              {ownSavedAlloc > 0
+                                ? ` · ${isAr ? "حد السند:" : "Max:"} ${formatCurrency(effectiveMaxDue, organization.currency, locale)}`
+                                : ""})
+                            </span>
+                          </label>
+                          {isChecked && (
+                            <input
+                              type="number"
+                              step="0.01"
+                              min="0"
+                              value={allocVal}
+                              onChange={(e) => {
+                                const rawVal = e.target.value === "" ? 0 : Math.max(0, Math.round((parseFloat(e.target.value) || 0) * 100) / 100);
+                                setAllocations((prev) => {
+                                  const updated = { ...prev, [inv.id]: rawVal };
+                                  const nextSum = Math.round(
+                                    Object.values(updated).reduce((s, v) => s + (Number(v) || 0), 0) * 100
+                                  ) / 100;
+                                  setFormData((fd) => ({ ...fd, amount: nextSum > 0 ? nextSum : fd.amount }));
+                                  return updated;
+                                });
+                              }}
+                              className={`w-24 bg-[var(--bg-subtle)] border rounded px-2 py-1 text-xs font-mono text-end ${exceedsMax ? "border-[var(--negative)] text-[var(--negative)]" : "border-[var(--border-strong)]"}`}
+                            />
+                          )}
+                        </div>
+                        {exceedsMax && (
+                          <div className="text-[11px] font-semibold text-[var(--negative)]">
+                            {isAr
+                              ? `المبلغ المخصص (${allocVal.toFixed(2)}) يتجاوز الحد الأقصى المتاح للفاتورة (${effectiveMaxDue.toFixed(2)}).`
+                              : `Allocated (${allocVal.toFixed(2)}) exceeds maximum due (${effectiveMaxDue.toFixed(2)}).`}
+                          </div>
                         )}
                       </div>
                     );

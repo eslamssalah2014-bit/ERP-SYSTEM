@@ -685,6 +685,73 @@ async function run() {
       `Paid-at-creation invoice kept status=paid after same-invoice partial return (status=${dirAfterRet.status}, paid=${dirAfterRet.paid_amount}, ret=${dirAfterRet.returned_amount}, due=${dirAfterRet.due_amount})`
     );
 
+    // =========================================================================
+    // REGRESSION: UI Receipt/Payment Edit Allocation Cap & Signed total_cost
+    // =========================================================================
+    console.log("\n--- Testing Edit Allocation Cap UI Helpers & Stock Decrease total_cost Sign ---");
+    const {
+      getEffectiveMaxAllocationForInvoice,
+      validateVoucherAllocationForm,
+    } = require("../../src/lib/voucher-allocation-edit.ts");
+
+    // Repro: INV-2026-0007 (912), RCP-2026-0006 saved 500 -> remaining due = 412.
+    // On edit, max must be 412 + 500 = 912 (NOT capped at 412!).
+    const editMax = getEffectiveMaxAllocationForInvoice(412, 500);
+    assert(editMax === 912, `Expected edit max 412 + 500 = 912, got ${editMax}`);
+
+    const map912 = new Map([["inv-7", { invoiceNumber: "INV-2026-0007", dueAmount: 412 }]]);
+    const ok600 = validateVoucherAllocationForm({
+      isAr: true,
+      voucherAmount: 600,
+      allocations: [{ invoiceId: "inv-7", amount: 600 }],
+      invoicesById: map912,
+      savedVoucherAllocsByInvoice: { "inv-7": 500 },
+    });
+    assert(ok600.valid === true, "Editing allocation from 500 -> 600 on 912 invoice (due 412) must pass validation");
+
+    const bad950 = validateVoucherAllocationForm({
+      isAr: true,
+      voucherAmount: 950,
+      allocations: [{ invoiceId: "inv-7", amount: 950 }],
+      invoicesById: map912,
+      savedVoucherAllocsByInvoice: { "inv-7": 500 },
+    });
+    assert(
+      bad950.valid === false && bad950.errorMessage.includes("912.00") && bad950.errorMessage.includes("يتجاوز"),
+      `Expected Arabic max-exceeded error for 950 > 912, got: ${JSON.stringify(bad950)}`
+    );
+
+    // Kardex sign regression: create_stock_movement with negative qty must store negative total_cost
+    const negSmRes = await erpRoute.POST(
+      makeReq("http://localhost:3000/api/erp/data", "POST", headers, {
+        action: "create_stock_movement",
+        payload: {
+          organizationId: orgId,
+          productId: prodId,
+          warehouseId: whId,
+          movementType: "adjustment",
+          referenceNumber: "ADJ-PROD-002-9968",
+          date: `${year}-03-19`,
+          quantity: -3,
+          unitCost: 20,
+          notes: "تسوية جردية بالعجز (-3)",
+        },
+      })
+    );
+    const negSmJson = await negSmRes.json();
+    assert(negSmRes.status === 200 && negSmJson.success, `create_stock_movement(-3) failed: ${JSON.stringify(negSmJson)}`);
+    assert(
+      Number(negSmJson.data?.totalCost) === -60,
+      `Negative adjustment qty=-3, unitCost=20 must return totalCost=-60, got ${negSmJson.data?.totalCost}`
+    );
+    const snapNegSm = IsolatedTenantDatabaseEngine.loadSnapshot(testCompanyId);
+    const savedNegSm = snapNegSm.tables.stock_movements.find((m) => m.id === negSmJson.data.id);
+    assert(
+      Number(savedNegSm?.total_cost) === -60,
+      `Persisted stock_movements.total_cost must be -60 (not +60), got ${savedNegSm?.total_cost}`
+    );
+    console.log("  PASS: Edit allocation cap (412+500=912) + Arabic error + negative total_cost (-60) verified");
+
     console.log("\nALL AUDIT FIXES (N3-N10 & UI-1) TESTS PASSED!");
   } finally {
     if (testCompanyId) {

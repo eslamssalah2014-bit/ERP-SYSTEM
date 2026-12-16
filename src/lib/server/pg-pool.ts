@@ -31,10 +31,12 @@ export function getPgPool(): Pool {
   const pool = new Pool({
     connectionString: connStr,
     max: 6,
-    idleTimeoutMillis: 10000,
+    idleTimeoutMillis: 30000,
+    allowExitOnIdle: true,
     connectionTimeoutMillis: 30000,
+    query_timeout: 30000,
     keepAlive: true,
-    keepAliveInitialDelayMillis: 10000,
+    keepAliveInitialDelayMillis: 5000,
     ssl: isLocal ? false : { rejectUnauthorized: false },
   });
 
@@ -82,21 +84,39 @@ export async function withTenantTransaction<T>(
   }
 
   const pool = getPgPool();
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    await client.query(`SET LOCAL search_path = "${safeSchema}", extensions, public, pg_temp`);
-    const result = await fn(client);
-    await client.query("COMMIT");
-    return result;
-  } catch (err) {
+  const isSocketErr = (e: any) =>
+    ["ECONNRESET", "EPIPE", "ETIMEDOUT", "ECONNREFUSED"].includes(String(e?.code || "")) ||
+    /Connection terminated|socket|ECONNRESET/i.test(String(e?.message || ""));
+
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const client = await pool.connect();
+    let startedTx = false;
+    let clientErr: any = null;
     try {
-      await client.query("ROLLBACK");
-    } catch {
-      // Ignore rollback errors after failed statement
+      await client.query("BEGIN");
+      await client.query(`SET LOCAL search_path = "${safeSchema}", extensions, public, pg_temp`);
+      startedTx = true;
+      const result = await fn(client);
+      await client.query("COMMIT");
+      return result;
+    } catch (err: any) {
+      clientErr = err;
+      try {
+        if (!isSocketErr(err)) await client.query("ROLLBACK");
+      } catch {
+        // Ignore rollback errors after failed statement
+      }
+      if (attempt === 1 && !startedTx && isSocketErr(err)) {
+        continue;
+      }
+      throw err;
+    } finally {
+      if (clientErr && isSocketErr(clientErr)) {
+        client.release(true);
+      } else {
+        client.release();
+      }
     }
-    throw err;
-  } finally {
-    client.release();
   }
+  throw new Error("UNREACHABLE_TX_RETRY");
 }

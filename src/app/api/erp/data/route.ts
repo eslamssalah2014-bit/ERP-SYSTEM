@@ -625,12 +625,18 @@ async function autoPostDocumentJournal(
             : treasuries.find((t: any) => isBankTreasuryType(t) && t.is_default) || treasuries.find(isBankTreasuryType));
         if (chosen?.gl_account_id) {
           const gl = accounts.find((a: any) => a.id === chosen.gl_account_id);
-          if (gl) return gl;
+          if (gl) return { gl, treasuryId: chosen.id as string | undefined };
         }
         if (kind === "card") {
-          return findAccByCodeOrder(["1101002", "1101", "1115"], "assets") || treasuryAcc;
+          return {
+            gl: findAccByCodeOrder(["1101002", "1101", "1115"], "assets") || treasuryAcc,
+            treasuryId: chosen?.id as string | undefined,
+          };
         }
-        return findAccByCodeOrder(["1101001", "1101", "1110"], "assets") || treasuryAcc;
+        return {
+          gl: findAccByCodeOrder(["1101001", "1101", "1110"], "assets") || treasuryAcc,
+          treasuryId: chosen?.id as string | undefined,
+        };
       };
 
       if (splits.length > 0) {
@@ -638,24 +644,26 @@ async function autoPostDocumentJournal(
           const amt = Number(sp.amount) || 0;
           if (amt <= 0) continue;
           if (sp.method === "cash") {
-            const cashGl = findTreasuryGlAcc(sp.treasuryAccountId, "cash");
+            const { gl: cashGl, treasuryId: resolvedCashTrId } = findTreasuryGlAcc(sp.treasuryAccountId, "cash");
+            const subTag = resolvedCashTrId ? `[SUB:treas_${resolvedCashTrId}] ` : "";
             lines.push({
               account_id: cashGl.id,
               account_code: cashGl.code,
               account_name: cashGl.name_ar,
               debit: amt,
               credit: 0,
-              description: `تحصيل نقدي فاتورة مبيعات ${doc.invoice_number} - ${doc.customer_name}`,
+              description: `${subTag}تحصيل نقدي فاتورة مبيعات ${doc.invoice_number} - ${doc.customer_name}`,
             });
           } else if (sp.method === "card") {
-            const cardGl = findTreasuryGlAcc(sp.treasuryAccountId, "card");
+            const { gl: cardGl, treasuryId: resolvedCardTrId } = findTreasuryGlAcc(sp.treasuryAccountId, "card");
+            const subTag = resolvedCardTrId ? `[SUB:treas_${resolvedCardTrId}] ` : "";
             lines.push({
               account_id: cardGl.id,
               account_code: cardGl.code,
               account_name: cardGl.name_ar,
               debit: amt,
               credit: 0,
-              description: `تحصيل شبكة/بطاقة فاتورة مبيعات ${doc.invoice_number} - ${doc.customer_name}`,
+              description: `${subTag}تحصيل شبكة/بطاقة فاتورة مبيعات ${doc.invoice_number} - ${doc.customer_name}`,
             });
           } else {
             lines.push({
@@ -3599,11 +3607,18 @@ export async function POST(request: Request) {
           if (!validId) return noCacheResponse({ success: false, message: "Valid stock movement ID required" }, 400);
 
           const { data: prevSm } = await supabaseAdmin.from("stock_movements").select("*").eq("id", validId).maybeSingle();
+          const effQty = quantity !== undefined ? Number(quantity) : Number(prevSm?.quantity || 0);
+          const effCost = unitCost !== undefined ? Number(unitCost) : Number(prevSm?.unit_cost || 0);
           const updateRow: any = {};
           if (movementType !== undefined) updateRow.movement_type = movementType;
-          if (quantity !== undefined) updateRow.quantity = Number(quantity);
-          if (unitCost !== undefined) updateRow.unit_cost = Number(unitCost);
-          if (totalCost !== undefined) updateRow.total_cost = Number(totalCost);
+          if (quantity !== undefined) updateRow.quantity = effQty;
+          if (unitCost !== undefined) updateRow.unit_cost = effCost;
+          if (totalCost !== undefined) {
+            const tcNum = roundMoney(Number(totalCost));
+            updateRow.total_cost = effQty < 0 && tcNum > 0 ? -tcNum : effQty > 0 && tcNum < 0 ? Math.abs(tcNum) : tcNum;
+          } else if (quantity !== undefined || unitCost !== undefined) {
+            updateRow.total_cost = roundMoney(effQty * effCost);
+          }
           if (notes !== undefined) updateRow.notes = notes;
 
           const { data: sm, error: smErr } = await supabaseAdmin
@@ -4881,8 +4896,14 @@ export async function POST(request: Request) {
               try { return JSON.parse(m[1]); } catch { return null; }
             };
             const prevPayMeta = prevWasPosting ? parsePosPay(existingSalesRow?.notes) : null;
-            const prevSplits: Array<{ method: string; amount: number; treasuryAccountId?: string }> =
+            const prevSplitsRaw: Array<{ method: string; amount: number; treasuryAccountId?: string }> =
               Array.isArray(prevPayMeta?.paymentSplits) ? prevPayMeta.paymentSplits : [];
+            const prevSplits =
+              prevSplitsRaw.length > 0
+                ? prevSplitsRaw
+                : prevWasPosting && existingSalesRow?.treasury_account_id && Number(existingSalesRow?.initial_paid_amount) > 0
+                  ? [{ method: "cash", amount: Number(existingSalesRow.initial_paid_amount), treasuryAccountId: existingSalesRow.treasury_account_id }]
+                  : [];
             const prevCreditDue = prevWasPosting
               ? (prevSplits.length > 0
                 ? prevSplits.filter((sp) => sp.method === "credit").reduce((s, sp) => s + (Number(sp.amount) || 0), 0)
@@ -7759,7 +7780,7 @@ export async function POST(request: Request) {
             date: smDate,
             quantity: numQty,
             unit_cost: effectiveCost,
-            total_cost: Math.abs(numQty * effectiveCost),
+            total_cost: roundMoney(numQty * effectiveCost),
             balance_quantity: nextQty,
             notes: notes || "حركة مخزون",
           };

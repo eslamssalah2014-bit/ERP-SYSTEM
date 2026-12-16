@@ -305,9 +305,14 @@ function createPgSupabaseClient(pool, schemaName) {
     maybeSingle() { this.expectMaybeSingle = true; this.wantReturn = true; return this; }
 
     async _exec() {
-      const client = await pool.connect();
-      try {
-        await client.query(`SET search_path = ${safeSchema}, extensions, public`);
+      const isTransientSock = (e) =>
+        ["ECONNRESET", "EPIPE", "ETIMEDOUT", "ECONNREFUSED"].includes(String(e?.code || "")) ||
+        /ECONNRESET|Connection terminated|query read timeout/i.test(String(e?.message || ""));
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        const client = await pool.connect();
+        let sockFailed = false;
+        try {
+          await client.query(`SET search_path = ${safeSchema}, extensions, public`);
         const params = [];
 
         if (this.op === "select") {
@@ -397,6 +402,10 @@ function createPgSupabaseClient(pool, schemaName) {
         }
         return { data: null, error: null };
       } catch (err) {
+        if (isTransientSock(err)) {
+          sockFailed = true;
+          if (attempt === 1 && this.op === "select") continue;
+        }
         return {
           data: null,
           error: {
@@ -407,7 +416,8 @@ function createPgSupabaseClient(pool, schemaName) {
           },
         };
       } finally {
-        client.release();
+        client.release(sockFailed);
+      }
       }
     }
 
@@ -862,11 +872,23 @@ function normalizeJournalSignatures(jes) {
   const rpcSchema = `tenant_parity_rpc_${tsNow}`;
   const pgPool = getPgPool();
   const withPg = async (fn) => {
-    const c = await pgPool.connect();
-    try {
-      return await fn(c);
-    } finally {
-      c.release();
+    const isSock = (e) =>
+      ["ECONNRESET", "EPIPE", "ETIMEDOUT", "ECONNREFUSED"].includes(String(e?.code || "")) ||
+      /ECONNRESET|Connection terminated|query read timeout/i.test(String(e?.message || ""));
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      const c = await pgPool.connect();
+      let failedSock = false;
+      try {
+        return await fn(c);
+      } catch (e) {
+        if (isSock(e)) {
+          failedSock = true;
+          if (attempt === 1) continue;
+        }
+        throw e;
+      } finally {
+        c.release(failedSock);
+      }
     }
   };
 
@@ -910,9 +932,10 @@ function normalizeJournalSignatures(jes) {
     const custPos = initData.customers.find((c) => c.code === "CUST-POS");
     const user = CentralControlPlane.getState().users.find((u) => u.id === signupJson.user.id);
 
-    // 2. Provision BOTH schemas in real Postgres with 00013 DDL + all backstop triggers!
+    // 2. Provision BOTH schemas in real Postgres with 00013..00016 DDL + all backstop triggers!
     await withPg((c) => seedSchemaFromBaseline(c, legacySchema, initData, user, "legacy"));
     await withPg((c) => seedSchemaFromBaseline(c, rpcSchema, initData, user, "rpc"));
+    console.log("  Seeded legacy & rpc schemas, running steps A..J...");
 
     // Configure control-plane state locally for schema_per_tenant + route TenantConnectionManager
     // for legacyCompanyId straight to real Postgres legacySchema (with 00013 triggers active).
@@ -921,7 +944,7 @@ function normalizeJournalSignatures(jes) {
     if (regRow) {
       regRow.connectionMode = "schema_per_tenant";
       regRow.schemaName = legacySchema;
-      regRow.schemaVersion = "00014";
+      regRow.schemaVersion = "00016";
     }
     CentralControlPlane.saveState(st);
 
@@ -950,7 +973,7 @@ function normalizeJournalSignatures(jes) {
         organizationId: orgId,
         actorUserId: user?.id || null,
         actorName: user?.fullName || "مدير التطابق",
-        tenantSchemaVersion: "00014",
+        tenantSchemaVersion: "00016",
       });
     };
 
@@ -1710,6 +1733,172 @@ function normalizeJournalSignatures(jes) {
     const seqD2 = await resolveSequentialDocumentNumberAtomic(legacyPgRef, { organizationId: orgId, prefix: "PAY", dateStr: today, requestedNumber: "" });
     assert.strictEqual(seqD2.documentNumber, seqD.documentNumber, `Uncontended CAS release must allow reusing unissued ${seqD.documentNumber}, got ${seqD2.documentNumber}`);
     console.log(`  PASS: CAS sequence release verified (A=${seqA.documentNumber}, B=${seqB.documentNumber}, A failed -> gap kept, next C=${seqC.documentNumber}; uncontended D=${seqD.documentNumber} released cleanly)`);
+
+    // =========================================================================
+    // ITEM 3: Split POS Payment (cash -> SAFE, card -> BANK) + Delete (Legacy & RPC)
+    // =========================================================================
+    console.log("\n=== ITEM 3: Split POS payment attribution to two treasuries + delete (Legacy & RPC) ===");
+    const mainBank = initData.treasuryAccounts.find((t) => t.type === "bank" || t.type === "bank_account");
+    assert.ok(mainSafe && mainBank, "Expected both SAFE and BANK treasury accounts in parity tenant");
+    for (const mode of [
+      { label: "legacy", sch: legacySchema, pid: prodA.legacy.data.id, cid: cust1.legacy.data.id, run: execLegacy },
+      { label: "rpc", sch: rpcSchema, pid: prodA.rpc.data.id, cid: cust1.rpc.data.id, run: execRpc },
+    ]) {
+      const readTreasuries = async () => withPg(async (c) => {
+        await c.query(`SET search_path TO "${mode.sch}", pg_temp`);
+        const trRows = (await c.query(`SELECT id, code, balance FROM treasury_accounts WHERE id = ANY($1) ORDER BY code`, [[mainSafe.id, mainBank.id]])).rows;
+        const map = {};
+        for (const r of trRows) map[r.id] = rnd2(r.balance);
+        return map;
+      });
+      const beforeSplit = await readTreasuries();
+      const splitInv = await mode.run("post_pos_sale", {
+        isPos: true,
+        organizationId: orgId,
+        branchId,
+        warehouseId: whId,
+        date: today,
+        dueDate: today,
+        customerId: mode.cid,
+        customerName: "عميل التطابق",
+        invoiceType: "tax_invoice",
+        paymentMethod: "split",
+        treasuryAccountId: mainSafe.id,
+        cardTreasuryId: mainBank.id,
+        subtotal: 100,
+        discountTotal: 0,
+        taxTotal: 14,
+        grandTotal: 114,
+        paidAmount: 114,
+        dueAmount: 0,
+        status: "paid",
+        paymentSplits: [
+          { method: "cash", amount: 60, treasuryAccountId: mainSafe.id },
+          { method: "card", amount: 54, treasuryAccountId: mainBank.id },
+        ],
+        items: [{ productId: mode.pid, productName: "صنف أ", sku: "SKU-A", quantity: 1, unitPrice: 100, costPrice: 100, taxRate: 14, taxAmount: 14, total: 114, warehouseId: whId }],
+        clientRequestId: crypto.randomUUID(),
+      });
+      const invMetaCheck = await withPg(async (c) => {
+        await c.query(`SET search_path TO "${mode.sch}", pg_temp`);
+        const hdr = (await c.query(`SELECT treasury_account_id FROM sales_invoices WHERE id = $1`, [splitInv.data.id])).rows[0];
+        const jls = (await c.query(`
+          SELECT jl.debit, jl.description
+            FROM journal_lines jl
+            JOIN journal_entries je ON je.id = jl.journal_entry_id
+           WHERE je.reference_id = $1 AND jl.debit > 0
+        `, [splitInv.data.id])).rows;
+        return { hdr, jls };
+      });
+      assert.strictEqual(invMetaCheck.hdr.treasury_account_id, mainSafe.id, `[${mode.label}] split POS stores primary cash treasury on header`);
+      assert.ok(invMetaCheck.jls.some((l) => String(l.description || "").includes(`[SUB:treas_${mainSafe.id}]`) && rnd2(l.debit) === 60), `[${mode.label}] split POS cash JE line tagged with SAFE`);
+      assert.ok(invMetaCheck.jls.some((l) => String(l.description || "").includes(`[SUB:treas_${mainBank.id}]`) && rnd2(l.debit) === 54), `[${mode.label}] split POS card JE line tagged with BANK`);
+      const midSplit = await readTreasuries();
+      assert.strictEqual(midSplit[mainSafe.id], rnd2(beforeSplit[mainSafe.id] + 60), `[${mode.label}] split POS cash portion must increase SAFE by +60`);
+      assert.strictEqual(midSplit[mainBank.id], rnd2(beforeSplit[mainBank.id] + 54), `[${mode.label}] split POS card portion must increase BANK by +54`);
+
+      await mode.run("delete_sales_invoice", { id: splitInv.data.id });
+      const afterDelSplit = await readTreasuries();
+      assert.strictEqual(afterDelSplit[mainSafe.id], beforeSplit[mainSafe.id], `[${mode.label}] deleting split POS must restore SAFE`);
+      assert.strictEqual(afterDelSplit[mainBank.id], beforeSplit[mainBank.id], `[${mode.label}] deleting split POS must restore BANK`);
+      console.log(`  PASS [${mode.label}]: Split POS payment (+60 SAFE, +54 BANK with per-line [SUB:treas_]) and delete reversed both treasuries accurately`);
+    }
+
+    // =========================================================================
+    // ITEM 4: Voucher Edit Allocation Cap (remaining + own saved allocation) in Legacy & RPC
+    // =========================================================================
+    console.log("\n=== ITEM 4: Receipt/payment edit allocation cap (500 on 912 invoice -> edit to 600 allowed, 913 rejected) ===");
+    for (const mode of [
+      { label: "legacy", sch: legacySchema, pid: prodA.legacy.data.id, cid: cust1.legacy.data.id, sid: supp1.legacy.data.id, run: execLegacy, runErr: execLegacyExpectErr },
+      {
+        label: "rpc",
+        sch: rpcSchema,
+        pid: prodA.rpc.data.id,
+        cid: cust1.rpc.data.id,
+        sid: supp1.rpc.data.id,
+        run: execRpc,
+        runErr: async (a, p) => {
+          let failed = false;
+          try {
+            const res = await execRpc(a, p);
+            if (!res?.success) failed = true;
+          } catch {
+            failed = true;
+          }
+          assert.strictEqual(failed, true, `[rpc] Expected error for action ${a}`);
+        },
+      },
+    ]) {
+      const capInv = await mode.run("create_sales_invoice", {
+        organizationId: orgId, branchId, warehouseId: whId, date: today, dueDate: today,
+        customerId: mode.cid, customerName: "عميل التطابق", invoiceType: "tax_invoice", paymentMethod: "credit",
+        subtotal: 800, discountTotal: 0, taxTotal: 112, grandTotal: 912, paidAmount: 0, dueAmount: 912, status: "unpaid",
+        items: [{ productId: mode.pid, productName: "صنف أ", sku: "SKU-A", quantity: 1, unitPrice: 800, costPrice: 100, taxRate: 14, taxAmount: 112, total: 912, warehouseId: whId }],
+        clientRequestId: crypto.randomUUID(),
+      });
+      const capRcp = await mode.run("create_cash_receipt", {
+        organizationId: orgId, branchId, date: today, treasuryAccountId: mainSafe.id,
+        customerId: mode.cid, receivedFrom: "عميل التطابق", amount: 500,
+        invoiceAllocations: [{ invoiceId: capInv.data.id, amount: 500 }],
+        clientRequestId: crypto.randomUUID(),
+      });
+      await mode.run("update_cash_receipt", {
+        id: capRcp.data.id, organizationId: orgId, branchId, date: today, treasuryAccountId: mainSafe.id,
+        customerId: mode.cid, receivedFrom: "عميل التطابق", amount: 600,
+        invoiceAllocations: [{ invoiceId: capInv.data.id, amount: 600 }],
+      });
+      const invAfter600 = await withPg(async (c) => {
+        await c.query(`SET search_path TO "${mode.sch}", pg_temp`);
+        return (await c.query(`SELECT paid_amount, due_amount FROM sales_invoices WHERE id = $1`, [capInv.data.id])).rows[0];
+      });
+      assert.strictEqual(Number(invAfter600.paid_amount), 600, `[${mode.label}] edit allocation 500->600 must persist paid=600`);
+      assert.strictEqual(Number(invAfter600.due_amount), 312, `[${mode.label}] remaining due must be 312`);
+
+      await mode.runErr("update_cash_receipt", {
+        id: capRcp.data.id, organizationId: orgId, branchId, date: today, treasuryAccountId: mainSafe.id,
+        customerId: mode.cid, receivedFrom: "عميل التطابق", amount: 913,
+        invoiceAllocations: [{ invoiceId: capInv.data.id, amount: 913 }],
+      });
+
+      // Keep capRcp (+600) in mainSafe until after supplier payment tests (capPay needs >= 300)
+      // Same edit cap check for supplier payment -> purchase_invoice (credit 400 -> pay 200 -> edit 300)
+      const capPinv = await mode.run("create_purchase_invoice", {
+        organizationId: orgId, branchId, warehouseId: whId, date: today, dueDate: today,
+        supplierId: mode.sid, supplierName: "مورد التطابق", invoiceType: "tax_invoice", paymentMethod: "credit",
+        subtotal: 400, discountTotal: 0, taxTotal: 0, grandTotal: 400, paidAmount: 0, dueAmount: 400, status: "unpaid",
+        items: [{ productId: mode.pid, productName: "صنف أ", quantity: 4, unitCost: 100, taxRate: 0, taxAmount: 0, total: 400, warehouseId: whId }],
+        clientRequestId: crypto.randomUUID(),
+      });
+      const capPay = await mode.run("create_cash_payment", {
+        organizationId: orgId, branchId, date: today, treasuryAccountId: mainSafe.id,
+        supplierId: mode.sid, paidTo: "مورد التطابق", amount: 200,
+        invoiceAllocations: [{ invoiceId: capPinv.data.id, amount: 200 }],
+        clientRequestId: crypto.randomUUID(),
+      });
+      await mode.run("update_cash_payment", {
+        id: capPay.data.id, organizationId: orgId, branchId, date: today, treasuryAccountId: mainSafe.id,
+        supplierId: mode.sid, paidTo: "مورد التطابق", amount: 300,
+        invoiceAllocations: [{ invoiceId: capPinv.data.id, amount: 300 }],
+      });
+      const pinvAfter300 = await withPg(async (c) => {
+        await c.query(`SET search_path TO "${mode.sch}", pg_temp`);
+        return (await c.query(`SELECT paid_amount, due_amount FROM purchase_invoices WHERE id = $1`, [capPinv.data.id])).rows[0];
+      });
+      assert.strictEqual(Number(pinvAfter300.paid_amount), 300, `[${mode.label}] edit payment 200->300 must persist paid=300`);
+      assert.strictEqual(Number(pinvAfter300.due_amount), 100, `[${mode.label}] remaining due must be 100`);
+
+      await mode.runErr("update_cash_payment", {
+        id: capPay.data.id, organizationId: orgId, branchId, date: today, treasuryAccountId: mainSafe.id,
+        supplierId: mode.sid, paidTo: "مورد التطابق", amount: 401,
+        invoiceAllocations: [{ invoiceId: capPinv.data.id, amount: 401 }],
+      });
+
+      await mode.run("delete_cash_payment", { id: capPay.data.id });
+      await mode.run("delete_purchase_invoice", { id: capPinv.data.id });
+      await mode.run("delete_cash_receipt", { id: capRcp.data.id });
+      await mode.run("delete_sales_invoice", { id: capInv.data.id });
+      console.log(`  PASS [${mode.label}]: Receipt (500->600/912) & Payment (200->300/400) edit caps passed cleanly`);
+    }
 
     console.log("\nALL PARITY & 00014 LEGACY TRIGGER CHECKS PASSED WITH 0 DIFF!");
   } finally {
